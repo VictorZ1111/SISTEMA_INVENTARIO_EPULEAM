@@ -14,9 +14,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
+import { consultarCodigoAccesoApi } from "../../api/usuariosApi";
 import { nombreVisualUsuario } from "../../utilidades/nombresVisuales";
 import { obtenerIconoBodega } from "../../dominio/inventarioVisual";
 import "../../estilos/usuarios-administracion.css";
@@ -72,7 +73,7 @@ function esAdministradorGeneral(usuario: Usuario) {
   return Boolean(usuario.esAdministradorGeneral) ||
     usuario.correo.trim().toLowerCase() === CORREO_ADMINISTRADOR_GENERAL;
 }
-const REGEX_CODIGO = /^[A-Za-z]{2}\d{5}[^A-Za-z0-9]$/;
+const REGEX_CODIGO = /^(?=(?:[^A-Za-z]*[A-Za-z]){2}[^A-Za-z]*$)(?=(?:\D*\d){5}\D*$)\S{8}$/;
 
 const formularioInicial: FormularioUsuario = {
   nombres: "",
@@ -102,7 +103,13 @@ function generarCodigoAcceso(rol: RolUsuario) {
   const especiales = ["!", "@", "#", "$", "%", "&", "*"];
   const especial = especiales[Math.floor(Math.random() * especiales.length)];
 
-  return `${prefijo}${numeros}${especial}`;
+  // El formato no exige un prefijo fijo: distribuir letras, números y símbolo libremente.
+  const caracteres = [...prefijo, ...numeros, especial];
+  for (let i = caracteres.length - 1; i > 0; i--) {
+    const indice = Math.floor(Math.random() * (i + 1));
+    [caracteres[i], caracteres[indice]] = [caracteres[indice], caracteres[i]];
+  }
+  return caracteres.join("");
 }
 
 function obtenerCorreoUsuarioPorRol(rol: RolUsuario) {
@@ -114,18 +121,34 @@ function obtenerCorreoUsuarioPorRol(rol: RolUsuario) {
 type FiltroAcceso = "todos" | "activo" | "inactivo";
 
 /** Estado operativo: respeta la cuenta, la excepción temporal y el horario real de Ecuador. */
-function obtenerEstadoAcceso(usuario: Usuario, ahora: number): { texto: string; activo: boolean; temporal: boolean } {
-  if (usuario.estado !== "activo") return { texto: "Inhabilitado", activo: false, temporal: false };
-  const excepcionVigente = usuario.accesoTemporalHasta &&
-    new Date(usuario.accesoTemporalHasta).getTime() > ahora;
-  if (excepcionVigente && usuario.accesoTemporalPermitido !== null && usuario.accesoTemporalPermitido !== undefined) {
-    return usuario.accesoTemporalPermitido
-      ? { texto: "Activo temporalmente", activo: true, temporal: true }
-      : { texto: "Inhabilitado temporalmente", activo: false, temporal: true };
-  }
-  return estaDentroDeHorario(usuario.horarioAcceso ?? null, new Date(ahora))
+function obtenerEstadoAcceso(usuario: Usuario, _ahora: number): { texto: string; activo: boolean; temporal: boolean } {
+  // El estado de cuenta no depende del horario de solicitudes ni de sus excepciones.
+  return usuario.estado === "activo"
     ? { texto: "Activo", activo: true, temporal: false }
-    : { texto: "Fuera de horario", activo: false, temporal: false };
+    : { texto: "Inhabilitado", activo: false, temporal: false };
+}
+
+/** Estado visible de solicitudes; coincide con la prioridad de validación del backend. */
+function obtenerEstadoSolicitudes(usuario: Usuario, ahora: number): {
+  texto: string;
+  variante: "habilitado" | "restringido" | "temporal";
+} {
+  if (usuario.estado !== "activo") {
+    return { texto: "Restringidas", variante: "restringido" };
+  }
+
+  const vencimiento = usuario.accesoTemporalHasta
+    ? new Date(usuario.accesoTemporalHasta).getTime()
+    : 0;
+  if (vencimiento > ahora && usuario.accesoTemporalPermitido != null) {
+    return usuario.accesoTemporalPermitido
+      ? { texto: "Habilitadas temporalmente", variante: "temporal" }
+      : { texto: "Restringidas temporalmente", variante: "restringido" };
+  }
+
+  return estaDentroDeHorario(usuario.horarioAcceso ?? null, new Date(ahora))
+    ? { texto: "Habilitadas", variante: "habilitado" }
+    : { texto: "Fuera de horario", variante: "restringido" };
 }
 
 /** Separa para el formulario sin cambiar el campo nombre existente en PostgreSQL. */
@@ -174,6 +197,13 @@ function esAsignacionPermitidaPorRol(rol: RolUsuario, bodega: string) {
   return false;
 }
 
+function nombreVisibleAsignacion(nombre: string, rol: RolUsuario): string {
+  if (rol !== "responsable") return nombre;
+  if (nombre === "Bodega Limpieza" || nombre === "Sucursal Limpieza") return "Limpieza";
+  if (nombre === "Bodega Oficina" || nombre === "Sucursal Oficina") return "Oficina";
+  return nombre;
+}
+
 function obtenerClaseBodegaChip(bodega: string) {
   const nombre = normalizarTexto(bodega);
 
@@ -205,10 +235,105 @@ function UsuariosAdmin() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [usuarioEditando, setUsuarioEditando] = useState<Usuario | null>(null);
   const [usuarioDetalle, setUsuarioDetalle] = useState<Usuario | null>(null);
+  const [solicitudVerCodigo, setSolicitudVerCodigo] = useState(false);
+  const [codigoGeneralParaConsulta, setCodigoGeneralParaConsulta] = useState("");
+  const [codigoRevelado, setCodigoRevelado] = useState<string | null>(null);
+  const [vencimientoCodigo, setVencimientoCodigo] = useState<number | null>(null);
+  const [consultandoCodigo, setConsultandoCodigo] = useState(false);
+  const [errorConsultarCodigo, setErrorConsultarCodigo] = useState("");
+  const secuenciaConsultaCodigo = useRef(0);
+
   const [confirmacion, setConfirmacion] =
     useState<ConfirmacionUsuario | null>(null);
   const [confirmacionOperacion, setConfirmacionOperacion] = useState<ConfirmacionOperacion | null>(null);
   const [confirmandoOperacion, setConfirmandoOperacion] = useState(false);
+
+  const limpiarConsultaCodigo = () => {
+    secuenciaConsultaCodigo.current += 1;
+    setSolicitudVerCodigo(false);
+    setCodigoGeneralParaConsulta("");
+    setCodigoRevelado(null);
+    setVencimientoCodigo(null);
+    setErrorConsultarCodigo("");
+    setConsultandoCodigo(false);
+  };
+
+  const abrirDetalleUsuario = (usuario: Usuario) => {
+    limpiarConsultaCodigo();
+    setUsuarioDetalle(usuario);
+  };
+
+  const cerrarDetalleUsuario = () => {
+    limpiarConsultaCodigo();
+    setUsuarioDetalle(null);
+  };
+
+  /** Muestra la causa sin revelar datos sensibles ni detalles técnicos del servidor. */
+  const describirErrorConsultaCodigo = (error: unknown): string => {
+    const fallo = error && typeof error === "object"
+      ? error as { response?: { status?: number; data?: { message?: unknown } }; code?: string }
+      : null;
+    const mensaje = fallo?.response?.data?.message;
+    if (Array.isArray(mensaje)) {
+      const texto = mensaje.filter((parte): parte is string => typeof parte === "string").join(" ").trim();
+      if (texto) return texto;
+    }
+    if (typeof mensaje === "string" && mensaje.trim()) return mensaje;
+
+    // Si no llega una respuesta HTTP, no asumir que el código es incorrecto.
+    if (!fallo?.response) {
+      return "No se pudo conectar con el backend. Comprueba que NestJS esté funcionando e inténtalo nuevamente.";
+    }
+    switch (fallo.response.status) {
+      case 400: return "No se pudo validar la consulta. Comprueba los datos e inténtalo nuevamente.";
+      case 401: return "Tu sesión ha vencido. Vuelve a iniciar sesión.";
+      case 403: return "No se autorizó la consulta. Comprueba el código del Administrador General y los permisos.";
+      case 404: return "No se encontró el usuario o la operación solicitada en el backend.";
+      case 429: return "Demasiados intentos. Inténtalo nuevamente más tarde.";
+      default: return "El servidor no pudo consultar el código. Revisa los mensajes de la terminal de NestJS.";
+    }
+  };
+
+  const revelarCodigoProtegido = async (usuario: Usuario) => {
+    if (consultandoCodigo || !codigoGeneralParaConsulta.trim()) return;
+    const secuencia = ++secuenciaConsultaCodigo.current;
+    setConsultandoCodigo(true);
+    setErrorConsultarCodigo("");
+    try {
+      const codigo = await consultarCodigoAccesoApi(String(usuario.id), codigoGeneralParaConsulta.trim());
+      if (secuencia !== secuenciaConsultaCodigo.current) return;
+      setCodigoRevelado(codigo);
+      setCodigoGeneralParaConsulta("");
+      setVencimientoCodigo(Date.now() + 5 * 60 * 1000);
+      setSolicitudVerCodigo(false);
+    } catch (error: unknown) {
+      if (secuencia !== secuenciaConsultaCodigo.current) return;
+      setErrorConsultarCodigo(describirErrorConsultaCodigo(error));
+    } finally {
+      if (secuencia === secuenciaConsultaCodigo.current) setConsultandoCodigo(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!codigoRevelado || !vencimientoCodigo) return;
+    const temporizador = window.setTimeout(() => {
+      setCodigoRevelado(null);
+      setVencimientoCodigo(null);
+    }, Math.max(0, vencimientoCodigo - Date.now()));
+    const ocultarSiVencio = () => {
+      if (Date.now() >= vencimientoCodigo) {
+        setCodigoRevelado(null);
+        setVencimientoCodigo(null);
+      }
+    };
+    window.addEventListener("focus", ocultarSiVencio);
+    document.addEventListener("visibilitychange", ocultarSiVencio);
+    return () => {
+      window.clearTimeout(temporizador);
+      window.removeEventListener("focus", ocultarSiVencio);
+      document.removeEventListener("visibilitychange", ocultarSiVencio);
+    };
+  }, [codigoRevelado, vencimientoCodigo]);
 
   const [busqueda, setBusqueda] = useState("");
   const [rolFiltro, setRolFiltro] = useState<RolUsuario | "todos">("todos");
@@ -368,7 +493,7 @@ function UsuariosAdmin() {
       if (!REGEX_CODIGO.test(codigoAcceso)) {
         mostrarMensaje(
           "error",
-          "El código debe tener 2 letras, 5 números y 1 carácter especial."
+          "El código debe tener 2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios)."
         );
         return null;
       }
@@ -398,7 +523,7 @@ function UsuariosAdmin() {
       if (!REGEX_CODIGO.test(nuevoCodigo)) {
         mostrarMensaje(
           "error",
-          "El nuevo código debe tener 2 letras, 5 números y 1 carácter especial."
+          "El nuevo código debe tener 2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios)."
         );
         return null;
       }
@@ -439,7 +564,7 @@ function UsuariosAdmin() {
     if (!REGEX_CODIGO.test(nuevoCodigo)) {
       mostrarMensaje(
         "error",
-        "El nuevo código debe tener 2 letras, 5 números y 1 carácter especial."
+        "El nuevo código debe tener 2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios)."
       );
       return;
     }
@@ -545,7 +670,7 @@ function UsuariosAdmin() {
     setConfirmacionOperacion({
       titulo: activar ? "Habilitar usuario" : "Inhabilitar usuario",
       mensaje: activar
-        ? "¿Seguro que deseas habilitar esta cuenta? Se aplicarán sus horarios de acceso."
+        ? "¿Seguro que deseas habilitar esta cuenta? Su horario de solicitudes seguirá vigente."
         : "¿Seguro que deseas inhabilitar esta cuenta? El usuario perderá el acceso al sistema.",
       etiqueta: activar ? "Sí, habilitar" : "Sí, inhabilitar",
       nombreUsuario: usuario.nombre,
@@ -567,12 +692,12 @@ function UsuariosAdmin() {
       new Date(usuario.accesoTemporalHasta).getTime() > Date.now());
     const permitido = !estaDentroDeHorario(usuario.horarioAcceso);
     setConfirmacionOperacion({
-      titulo: excepcionVigente ? "Restablecer horario de acceso" : permitido ? "Activación temporal" : "Inhabilitación temporal",
+      titulo: excepcionVigente ? "Restablecer horario de solicitudes" : permitido ? "Autorizar solicitudes temporalmente" : "Restringir solicitudes temporalmente",
       mensaje: excepcionVigente
-        ? "¿Seguro que deseas cancelar el acceso temporal y volver al horario habitual?"
+        ? "¿Seguro que deseas cancelar la excepción temporal y volver al horario habitual de solicitudes?"
         : permitido
-          ? "¿Seguro que deseas habilitar temporalmente a este usuario durante dos horas?"
-          : "¿Seguro que deseas inhabilitar temporalmente a este usuario durante dos horas?",
+          ? "¿Seguro que deseas permitirle enviar solicitudes durante dos horas fuera de su horario?"
+          : "¿Seguro que deseas restringirle el envío de solicitudes durante dos horas? El usuario podrá seguir entrando al sistema.",
       etiqueta: excepcionVigente ? "Sí, restablecer" : permitido ? "Sí, activar temporalmente" : "Sí, inhabilitar temporalmente",
       nombreUsuario: usuario.nombre,
       ejecutar: async () => {
@@ -583,8 +708,8 @@ function UsuariosAdmin() {
           } else {
             await configurarAccesoTemporalUsuario(usuario.id, permitido);
             mostrarMensaje("exito", permitido
-              ? "Acceso permitido durante dos horas. Después se aplicará su horario habitual."
-              : "Acceso suspendido durante dos horas. Después se aplicará su horario habitual.");
+              ? "Solicitudes permitidas durante dos horas. Después se aplicará su horario habitual."
+              : "Solicitudes restringidas durante dos horas. La cuenta seguirá activa.");
           }
         } catch (error) {
           mostrarMensaje("error", error instanceof Error ? error.message : "No se pudo gestionar la excepción de horario.");
@@ -615,7 +740,7 @@ function UsuariosAdmin() {
       await eliminarUsuario(confirmacion.usuario.id);
 
       if (String(usuarioDetalle?.id) === String(confirmacion.usuario.id)) {
-        setUsuarioDetalle(null);
+        cerrarDetalleUsuario();
       }
 
       if (String(usuarioEditando?.id) === String(confirmacion.usuario.id)) {
@@ -839,15 +964,17 @@ function UsuariosAdmin() {
           <TablaBase
             columnas={[
               "Usuario",
-              "Correo",
-              "Rol",
               "Estado",
+              "Rol",
+              "Solicitudes",
               "Acciones",
             ]}
             mensajeVacio="No se encontraron usuarios con esos filtros"
           >
           {usuariosFiltrados.length > 0
-            ? usuariosFiltrados.map((usuario) => (
+            ? usuariosFiltrados.map((usuario) => {
+                const solicitudes = obtenerEstadoSolicitudes(usuario, ahora);
+                return (
                 <tr key={usuario.id}>
                   <td>
                     <div className="usuario-tabla">
@@ -855,20 +982,12 @@ function UsuariosAdmin() {
                         {usuario.nombre.charAt(0)}
                       </div>
 
-                      <div>
+                      <div className="usuario-tabla-identidad">
                         <strong>{nombreVisualUsuario(usuario.nombre)}</strong>
+                        <span className="usuario-tabla-correo" title={usuario.correo}>{usuario.correo}</span>
                       </div>
                     </div>
                   </td>
-
-                  <td>{usuario.correo}</td>
-
-                  <td>
-                    <span className={`badge-rol badge-rol-${usuario.rol}`}>
-                      {obtenerNombreRol(usuario.rol)}
-                    </span>
-                  </td>
-
 
                   <td>
                     {(() => {
@@ -882,12 +1001,24 @@ function UsuariosAdmin() {
                   </td>
 
                   <td>
+                    <span className={`badge-rol badge-rol-${usuario.rol}`}>
+                      {obtenerNombreRol(usuario.rol)}
+                    </span>
+                  </td>
+
+                  <td>
+                    <span className={`badge-estado usuario-badge-solicitudes usuario-badge-solicitudes--${solicitudes.variante}`}>
+                      {solicitudes.texto}
+                    </span>
+                  </td>
+
+                  <td>
                     <div className="acciones-tabla">
                       <button
                         className="boton-icono-tabla boton-icono-alerta"
                         type="button"
                         title="Ver detalle"
-                        onClick={() => setUsuarioDetalle(usuario)}
+                        onClick={() => abrirDetalleUsuario(usuario)}
                       >
                         !
                       </button>
@@ -912,17 +1043,17 @@ function UsuariosAdmin() {
                       </button>
 
                       <button
-                        className="boton-icono-tabla"
+                        className={`boton-icono-tabla usuario-boton-horario usuario-boton-horario--${solicitudes.variante}`}
                         type="button"
                         title={esAdministradorGeneral(usuario)
                           ? "La cuenta del Administrador General está protegida"
-                          : !usuario.horarioAcceso ? "Primero configura un horario semanal"
+                          : !usuario.horarioAcceso ? "Configura un horario de solicitudes"
                           : usuario.estado !== "activo" ? "Primero activa permanentemente la cuenta"
                           : usuario.accesoTemporalHasta && new Date(usuario.accesoTemporalHasta).getTime() > ahora
-                            ? "Cancelar activación o inhabilitación temporal"
+                            ? "Cancelar excepción temporal de solicitudes"
                             : estaDentroDeHorario(usuario.horarioAcceso, new Date(ahora))
-                              ? "Inhabilitar temporalmente durante dos horas"
-                              : "Activar temporalmente durante dos horas"}
+                              ? "Restringir solicitudes durante dos horas"
+                              : "Autorizar solicitudes durante dos horas"}
                         onClick={() => void gestionarExcepcionHorario(usuario)}
                         disabled={esAdministradorGeneral(usuario) || usuario.estado !== "activo" || !usuario.horarioAcceso}
                       >
@@ -963,7 +1094,8 @@ function UsuariosAdmin() {
                     </div>
                   </td>
                 </tr>
-              ))
+                );
+              })
             : null}
           </TablaBase>
         </div>
@@ -1063,7 +1195,7 @@ function UsuariosAdmin() {
                     </div>
 
                     <small className="ayuda-campo-usuario">
-                      2 letras, 5 números y 1 carácter especial.
+                      2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios).
                     </small>
                   </div>
                 )}
@@ -1228,7 +1360,7 @@ function UsuariosAdmin() {
                             </button>
                           </div>
                           <small className="ayuda-campo-usuario">
-                            2 letras, 5 números y 1 carácter especial.
+                            2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios).
                           </small>
                         </div>
 
@@ -1314,12 +1446,12 @@ function UsuariosAdmin() {
 
                 </section>
 
-                <section className="usuario-form-columna usuario-form-horarios" aria-label="Horario de acceso del usuario">
-                <section className="horario-usuario-panel" aria-label="Horario semanal de acceso">
+                <section className="usuario-form-columna usuario-form-horarios" aria-label="Horario de solicitudes del usuario">
+                <section className="horario-usuario-panel" aria-label="Horario semanal de solicitudes">
                   <div className="horario-usuario-encabezado">
                     <div>
-                      <strong>Horario de acceso</strong>
-                      <small>Marca los días autorizados y establece su hora de entrada y salida, incluso si seleccionas todos (hora de Ecuador).</small>
+                      <strong>Horario de solicitudes</strong>
+                      <small>Marca los días autorizados y establece su hora de entrada y salida, para enviar solicitudes (hora de Ecuador).</small>
                     </div>
                     <button
                       type="button"
@@ -1383,7 +1515,7 @@ function UsuariosAdmin() {
                             <input type="checkbox" checked={seleccionada}
                               onChange={() => alternarBodegaFormulario(bodega.nombre)} />
                             <Icono size={19} aria-hidden="true" />
-                            <span>{bodega.nombre}</span>
+                            <span>{nombreVisibleAsignacion(bodega.nombre, formulario.rol)}</span>
                           </label>
                         );
                       })}
@@ -1432,7 +1564,7 @@ function UsuariosAdmin() {
                 <p>Información registrada dentro del sistema.</p>
               </div>
               <button className="modal-cerrar" type="button" aria-label="Cerrar detalle del usuario"
-                onClick={() => setUsuarioDetalle(null)}>
+                onClick={cerrarDetalleUsuario}>
                 <X size={20} />
               </button>
             </div>
@@ -1462,14 +1594,54 @@ function UsuariosAdmin() {
                     ))}
                     {!esAdministradorGeneral(usuarioDetalle) && (
                       <div className="detalle-usuario-card usuario-detalle-card-ancho">
-                        <span>Código de acceso</span>
-                        <p>Código protegido. Para reemplazarlo, utiliza Editar → Cambiar código.</p>
+                        <div className="usuario-codigo-detalle-cabecera">
+                          <span>Código de acceso</span>
+                          {!codigoRevelado && !solicitudVerCodigo && (
+                            <button type="button" className="usuario-ver-codigo-boton"
+                              onClick={() => { setSolicitudVerCodigo(true); setErrorConsultarCodigo(""); }}>
+                              <Eye size={16} aria-hidden="true" /> Ver
+                            </button>
+                          )}
+                        </div>
+                        {codigoRevelado ? (
+                          <div className="usuario-codigo-revelado">
+                            <code>{codigoRevelado}</code>
+                            <button type="button" className="usuario-ver-codigo-boton"
+                              onClick={() => { setCodigoRevelado(null); setVencimientoCodigo(null); }}>
+                              <EyeOff size={16} aria-hidden="true" /> Ocultar
+                            </button>
+                            <small>Se ocultará automáticamente en 5 minutos o al cerrar el detalle.</small>
+                          </div>
+                        ) : solicitudVerCodigo ? (
+                          <form className="usuario-codigo-consulta"
+                            onSubmit={(evento) => { evento.preventDefault(); void revelarCodigoProtegido(usuarioDetalle); }}>
+                            <label htmlFor="codigo-general-consulta">Código del Administrador General</label>
+                            <input id="codigo-general-consulta" type="password" autoComplete="off"
+                              value={codigoGeneralParaConsulta}
+                              onChange={(evento) => {
+                                setCodigoGeneralParaConsulta(evento.target.value);
+                                if (errorConsultarCodigo) setErrorConsultarCodigo("");
+                              }}
+                              placeholder="Código de autorización" required />
+                            {errorConsultarCodigo && <p className="usuario-codigo-error" role="alert">{errorConsultarCodigo}</p>}
+                            <div className="usuario-codigo-consulta-acciones">
+                              <button type="button" className="boton-secundario"
+                                onClick={() => { limpiarConsultaCodigo(); }}>Cancelar</button>
+                              <button type="submit" className="boton-principal"
+                                disabled={consultandoCodigo || !codigoGeneralParaConsulta.trim()}>
+                                {consultandoCodigo ? "Comprobando..." : "Ver código"}
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <p>Protegido. Requiere autorización del Administrador General.</p>
+                        )}
                       </div>
                     )}
                   </div>
                 </section>
                 <section className="usuario-detalle-panel">
-                  <h3>Horario de acceso</h3>
+                  <h3>Horario de solicitudes</h3>
                   {usuarioDetalle.horarioAcceso ? (
                     <div className="usuario-detalle-horarios">
                       {DIAS_HORARIO.map((nombre, indice) => {
@@ -1495,7 +1667,7 @@ function UsuariosAdmin() {
                   {obtenerBodegasUsuario(usuarioDetalle).length > 0 ? (
                     obtenerBodegasUsuario(usuarioDetalle).map((bodega) => (
                       <span className={`chip-bodega-detalle ${obtenerClaseBodegaChip(bodega)}`} key={bodega}>
-                        {bodega}
+                        {nombreVisibleAsignacion(bodega, usuarioDetalle.rol)}
                       </span>
                     ))
                   ) : (

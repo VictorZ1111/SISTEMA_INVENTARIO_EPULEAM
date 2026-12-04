@@ -10,8 +10,8 @@ import logoUleam from "../../assets/logos/ULEAM.png";
 
 import "../../estilos/login.css";
 
-const DOMINIO_CORREO = "@epuleam.com";
-const REGEX_CODIGO = /^[A-Za-z]{2}\d{5}[^A-Za-z0-9]$/;
+const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const REGEX_CODIGO = /^(?=(?:[^A-Za-z]*[A-Za-z]){2}[^A-Za-z]*$)(?=(?:\D*\d){5}\D*$)\S{8}$/;
 // El usuario pidió apreciar al menos un ciclo del logo tras pulsar Ingresar.
 const TIEMPO_MINIMO_LOADER_INGRESO_MS = 1650;
 
@@ -52,23 +52,23 @@ function InicioSesion() {
     const usuarioCorreoLimpio = usuarioCorreo.trim().toLowerCase();
 
     if (!usuarioCorreoLimpio) {
-      setMensajeError("Ingresa el usuario del correo institucional.");
+      setMensajeError("Ingresa el correo institucional completo.");
       return;
     }
 
-    if (usuarioCorreoLimpio.includes("@")) {
-      setMensajeError("Escribe solo lo que va antes de @epuleam.com.");
+    if (!REGEX_CORREO.test(usuarioCorreoLimpio)) {
+      setMensajeError("Escribe el correo completo, por ejemplo usuario@epuleam.com.");
       return;
     }
 
     if (!REGEX_CODIGO.test(codigoAcceso.trim())) {
       setMensajeError(
-        "El código debe tener 2 letras, 5 números y 1 carácter especial.",
+        "El código debe tener 2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios).",
       );
       return;
     }
 
-    const correoCompleto = `${usuarioCorreoLimpio}${DOMINIO_CORREO}`;
+    const correoCompleto = usuarioCorreoLimpio;
 
     setMensajeError("");
     setEnviando(true);
@@ -123,53 +123,23 @@ function InicioSesion() {
 
           <form className="formulario-login" onSubmit={enviarFormulario}>
             <div className="grupo-campo">
-              <label>Correo institucional</label>
+              <label htmlFor="correo-institucional-login">Correo institucional</label>
 
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  border: "1px solid #d1d5db",
-                  borderRadius: "12px",
-                  overflow: "hidden",
-                  background: "#ffffff",
+              <input
+                id="correo-institucional-login"
+                className="login-input"
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                value={usuarioCorreo}
+                onChange={(evento) => {
+                  setUsuarioCorreo(evento.target.value);
+                  setMensajeError("");
                 }}
-              >
-                <input
-                  className="login-input"
-                  type="text"
-                  value={usuarioCorreo}
-                  onChange={(e) => {
-                    setUsuarioCorreo(e.target.value);
-                    setMensajeError("");
-                  }}
-                  placeholder="usuario"
-                  required
-                  disabled={enviando || cargandoSesion}
-                  style={{
-                    border: "none",
-                    borderRadius: 0,
-                    flex: 1,
-                  }}
-                />
-
-                <span
-                  style={{
-                    padding: "0 14px",
-                    height: "100%",
-                    minHeight: "48px",
-                    display: "flex",
-                    alignItems: "center",
-                    background: "#f9fafb",
-                    borderLeft: "1px solid #e5e7eb",
-                    color: "#6b7280",
-                    fontWeight: 700,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {DOMINIO_CORREO}
-                </span>
-              </div>
+                placeholder="usuario@epuleam.com"
+                required
+                disabled={enviando || cargandoSesion}
+              />
             </div>
 
             <div className="grupo-campo">

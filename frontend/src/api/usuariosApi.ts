@@ -154,3 +154,12 @@ export async function cancelarAccesoTemporalApi(id: string) {
   const { data } = await clienteApi.delete<UsuarioBackend>(`/usuarios/${id}/acceso-temporal`);
   return data;
 }
+
+/** Consulta puntual protegida: la respuesta ya lleva Cache-Control: no-store desde NestJS. */
+export async function consultarCodigoAccesoApi(id: string, codigoAdministradorGeneral: string): Promise<string> {
+  const { data } = await clienteApi.post<{ codigo: string }>(
+    `/usuarios/${id}/consultar-codigo`,
+    { codigoAdministradorGeneral },
+  );
+  return data.codigo;
+}

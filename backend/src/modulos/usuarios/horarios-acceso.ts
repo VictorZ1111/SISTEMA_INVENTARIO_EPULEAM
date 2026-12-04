@@ -25,7 +25,7 @@ export function validarHorarioSemanal(horario: HorarioSemanal): HorarioSemanal {
     }
     vistos.add(franja.dia);
     if (typeof franja.activo !== "boolean" || !HORA.test(franja.desde) || !HORA.test(franja.hasta)) {
-      throw new BadRequestException("El horario de acceso contiene una hora o un día no válido.");
+      throw new BadRequestException("El horario de solicitudes contiene una hora o un día no válido.");
     }
     if (franja.activo && franja.desde >= franja.hasta) {
       throw new BadRequestException(`En ${DIAS[franja.dia]}, la hora final debe ser posterior a la inicial.`);
@@ -51,8 +51,8 @@ export function estaDentroDeHorarioSemanal(horario: HorarioSemanal, fecha = new 
   return Boolean(configuracion?.activo && horaActual >= configuracion.desde && horaActual < configuracion.hasta);
 }
 
-/** La excepción, cuando está vigente, prevalece sobre la franja, sin cambiar la cuenta. */
-export function verificarAccesoPorHorario(
+/** Autoriza únicamente crear/editar/enviar solicitudes; nunca limita iniciar sesión. */
+export function verificarSolicitudPorHorario(
   horario: HorarioSemanal,
   fecha = new Date(),
   excepcion?: { permitido: boolean | null; hasta: Date | string | null },
@@ -61,14 +61,14 @@ export function verificarAccesoPorHorario(
       new Date(excepcion.hasta).getTime() > fecha.getTime()) {
     if (excepcion.permitido) return;
     throw new ForbiddenException({
-      code: "ACCESO_TEMPORAL_SUSPENDIDO",
-      message: "Tu acceso está suspendido temporalmente por el Administrador. Inténtalo más tarde.",
+      code: "SOLICITUDES_TEMPORALMENTE_RESTRINGIDAS",
+      message: "No puedes enviar solicitudes durante la restricción temporal configurada por Administración.",
     });
   }
   if (!estaDentroDeHorarioSemanal(horario, fecha)) {
     throw new ForbiddenException({
-      code: "HORARIO_NO_PERMITIDO",
-      message: "Estás fuera de tu horario de acceso. Consulta con el Administrador para conocer tus días y horas autorizados (hora de Ecuador).",
+      code: "HORARIO_SOLICITUDES_NO_PERMITIDO",
+      message: "Estás fuera del horario permitido para crear o modificar solicitudes (hora de Ecuador). Puedes seguir utilizando las demás funciones autorizadas.",
     });
   }
 }

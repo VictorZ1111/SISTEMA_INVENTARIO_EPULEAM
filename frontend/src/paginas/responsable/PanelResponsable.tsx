@@ -1,10 +1,10 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
   Box,
   Paintbrush,
   Search,
-  X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -410,66 +410,36 @@ function PanelResponsable() {
       </section>
 
       {detalleProducto && (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-responsable-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Información del bien</h2>
-                <p>Detalle general del producto en modo visualización.</p>
-              </div>
-
-              <div className="modal-solicitud-header-acciones">
-                <span
-                  className={`badge-bien badge-bien-${obtenerClaseEstadoBien(
-                    String(detalleProducto.estadoBien || "bueno")
-                  )}`}
-                >
-                  {obtenerTextoEstadoBien(String(detalleProducto.estadoBien || "bueno"))}
-                </span>
-
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setDetalleProducto(null)}
-                  title="Cerrar"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código</span>
-                <strong>{detalleProducto.codigo || "No registrado"}</strong>
-              </div>
-              <div>
-                <span>Código ULEAM</span>
-                <strong>{detalleProducto.codigoUleam || "No registrado"}</strong>
-              </div>
-              <div>
-                <span>Bien</span>
-                <strong>{detalleProducto.descripcion}</strong>
-              </div>
-              <div>
-                <span>Categoría</span>
-                <strong>{detalleProducto.categoria || "Sin categoría"}</strong>
-              </div>
-              <div>
-                <span>Bodega</span>
-                <strong>{obtenerBodegaProducto(detalleProducto)}</strong>
-              </div>
-              <div>
-                <span>Tipo</span>
-                <strong>
-                  {detalleProducto.tipoProducto === "no_consumible"
-                    ? "No consumible"
-                    : "Consumible"}
-                </strong>
-              </div>
-            </div>
-          </div>
-        </div>
+      <FichaInformacion
+        titulo="Información del bien"
+        descripcion="Consulta de los datos registrados en el inventario."
+        codigo={detalleProducto.codigo || "No registrado"}
+        nombre={detalleProducto.descripcion}
+        estado={<span className={`badge-bien badge-bien-${obtenerClaseEstadoBien(String(detalleProducto.estadoBien || "bueno"))}`}>{obtenerTextoEstadoBien(String(detalleProducto.estadoBien || "bueno"))}</span>}
+        secciones={[
+          { titulo: "Datos del bien", campos: [
+            { etiqueta: "Código ULEAM", valor: detalleProducto.codigoUleam || "No registrado" },
+            { etiqueta: "Categoría", valor: detalleProducto.categoria || "Sin categoría" },
+            { etiqueta: "Ubicación", valor: obtenerBodegaProducto(detalleProducto) },
+            { etiqueta: "Cantidad", valor: detalleProducto.cantidad },
+            { etiqueta: "Custodio actual", valor: detalleProducto.custodioActual || "No registrado" }
+          ] },
+          { titulo: "Características", campos: [
+            { etiqueta: "Tipo", valor: detalleProducto.tipoProducto === "no_consumible" ? "No consumible" : "Consumible" },
+            { etiqueta: "Atributo", valor: detalleProducto.tipoProducto === "no_consumible" ? detalleProducto.empresa || "No registrado" : "No aplica" },
+            { etiqueta: "Serie", valor: detalleProducto.serie || "No registrada" },
+            { etiqueta: "Marca", valor: detalleProducto.marca || "No registrada" },
+            { etiqueta: "Modelo", valor: detalleProducto.modelo || "No registrado" },
+            { etiqueta: "Material", valor: detalleProducto.material || "No registrado" },
+            { etiqueta: "Color", valor: detalleProducto.color || "No registrado" },
+            { etiqueta: "Dimensiones", valor: detalleProducto.dimensiones || "No registradas" },
+            { etiqueta: "Procedencia", valor: detalleProducto.procedencia || "No registrada" },
+            { etiqueta: "Fecha de registro", valor: detalleProducto.fechaRegistro || "No registrada" }
+          ] }
+        ]}
+        observaciones={[{ titulo: "Observación", contenido: detalleProducto.observacion || "Sin observación" }]}
+        onCerrar={() => setDetalleProducto(null)}
+      />
       )}
     </div>
   );

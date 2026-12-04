@@ -1,3 +1,4 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
 
   ArrowDownAZ,
@@ -31,9 +32,7 @@ import { LIMITE_REVERSA_MS } from "../../dominio/reversiones";
 import {
 
   obtenerCustodioAsignado,
-
   obtenerEtiquetaAsignacion,
-
 } from "../../utilidades/asignacionesUsuarios";
 
 import type { Movimiento, TipoMovimiento } from "../../tipos/movimiento";
@@ -956,158 +955,31 @@ function MovimientosAdmin() {
 
       {movimientoDetalle ? (
 
-        <div className="modal-fondo">
-
-          <div className="modal-contenedor modal-detalle-movimiento">
-
-            <div className="modal-header">
-
-              <div>
-
-                <h2>Detalle del movimiento</h2>
-
-                <p>Información registrada en el historial del sistema.</p>
-
-              </div>
-
-              <div className="modal-movimiento-header-acciones">
-
-                <span
-
-                  className={`badge-movimiento badge-movimiento-${obtenerTipoNormalizado(movimientoDetalle.tipo)}`}
-
-                >
-
-                  {obtenerTextoTipo(movimientoDetalle.tipo)}
-
-                </span>
-
-                <button
-
-                  className="modal-cerrar"
-
-                  type="button"
-
-                  onClick={() => setMovimientoDetalle(null)}
-
-                  aria-label="Cerrar detalle"
-
-                >
-
-                  <X size={20} />
-
-                </button>
-
-              </div>
-
-            </div>
-
-            <div className="detalle-movimiento-grid">
-
-              <div>
-
-                <span>Código del producto</span>
-
-                <p>{obtenerCodigoProductoMovimiento(movimientoDetalle)}</p>
-
-              </div>
-
-              <div>
-
-                <span>Código ULEAM</span>
-
-                <p>{obtenerCodigoUleamMovimiento(movimientoDetalle)}</p>
-
-              </div>
-
-              <div>
-
-                <span>Producto</span>
-
-                <p>{movimientoDetalle.producto}</p>
-
-              </div>
-
-              <div>
-
-                <span>Cantidad</span>
-
-                <p>{movimientoDetalle.cantidad}</p>
-
-              </div>
-
-              <div>
-
-                <span>{obtenerEtiquetaAsignacion(obtenerDestinoMovimiento(movimientoDetalle))}</span>
-
-                <p>{obtenerResponsableDestino(movimientoDetalle)}</p>
-
-              </div>
-
-              <div>
-
-                <span>Origen</span>
-
-                <p>{limpiarNombreBodega(movimientoDetalle.origen) || "General"}</p>
-
-              </div>
-
-              <div>
-
-                <span>Destino</span>
-
-                <p>{obtenerDestinoMovimiento(movimientoDetalle)}</p>
-
-              </div>
-
-              <div>
-
-                <span>Registra</span>
-
-                <p>{movimientoDetalle.usuario}</p>
-
-              </div>
-
-              <div>
-
-                <span>Fecha</span>
-
-                <p>{formatearFechaMovimiento(movimientoDetalle.fecha)}</p>
-
-              </div>
-
-              <div className="detalle-movimiento-observacion">
-
-                <span>Observación</span>
-
-                <p>{obtenerObservacionMovimiento(movimientoDetalle.observacion || "")}</p>
-
-              </div>
-
-            </div>
-
-            <div className="modal-acciones">
-
-              <button
-
-                className="boton-principal"
-
-                type="button"
-
-                onClick={() => generarReporteMovimientoPdf(movimientoDetalle)}
-
-              >
-
-                Generar PDF
-
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-
+      <FichaInformacion
+        titulo="Detalle del movimiento"
+        descripcion="Información registrada en el historial del sistema."
+        codigo={obtenerCodigoProductoMovimiento(movimientoDetalle)}
+        nombre={movimientoDetalle.producto}
+        estado={<span className={`badge-movimiento badge-movimiento-${obtenerTipoNormalizado(movimientoDetalle.tipo)}`}>{obtenerTextoTipo(movimientoDetalle.tipo)}</span>}
+        secciones={[
+          { titulo: "Datos del movimiento", campos: [
+            { etiqueta: "Código ULEAM", valor: obtenerCodigoUleamMovimiento(movimientoDetalle) },
+            { etiqueta: "Cantidad", valor: movimientoDetalle.cantidad },
+            { etiqueta: "Registra", valor: movimientoDetalle.usuario },
+            { etiqueta: "Fecha", valor: formatearFechaMovimiento(movimientoDetalle.fecha) }
+          ] },
+          { titulo: "Origen y destino", campos: [
+            { etiqueta: "Origen", valor: limpiarNombreBodega(movimientoDetalle.origen) || "General" },
+            { etiqueta: "Destino", valor: obtenerDestinoMovimiento(movimientoDetalle) },
+            { etiqueta: obtenerEtiquetaAsignacion(obtenerDestinoMovimiento(movimientoDetalle)), valor: obtenerResponsableDestino(movimientoDetalle) }
+          ] }
+        ]}
+        observaciones={[
+          { titulo: "Observación", contenido: obtenerObservacionMovimiento(movimientoDetalle.observacion || "") }
+        ]}
+        acciones={<button className="boton-principal" type="button" onClick={() => generarReporteMovimientoPdf(movimientoDetalle)}>Generar PDF</button>}
+        onCerrar={() => setMovimientoDetalle(null)}
+      />
       ) : null}
 
       {movimientoReversar ? (

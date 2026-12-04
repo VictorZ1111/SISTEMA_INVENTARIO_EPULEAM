@@ -38,11 +38,12 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
         JWT_SECRET: Joi.string().min(64).required(),
         JWT_EXPIRES_IN: Joi.string().default("8h"),
         ACCESS_CODE_PEPPER: Joi.string().min(64).required(),
+        ACCESS_CODE_ENCRYPTION_KEY: Joi.string().pattern(/^[a-fA-F0-9]{64}$/).required(),
 
         ADMIN_GENERAL_NAME: Joi.string().min(3).max(120).required(),
         ADMIN_GENERAL_EMAIL: Joi.string().email().required(),
         ADMIN_GENERAL_CODE: Joi.string()
-          .pattern(/^[A-Za-z]{2}\d{5}[^A-Za-z0-9]$/)
+          .pattern(/^(?=(?:[^A-Za-z]*[A-Za-z]){2}[^A-Za-z]*$)(?=(?:\D*\d){5}\D*$)\S{8}$/)
           .required(),
       }),
     }),

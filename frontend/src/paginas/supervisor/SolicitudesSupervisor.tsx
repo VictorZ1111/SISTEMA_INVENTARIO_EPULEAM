@@ -1,3 +1,4 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import axios from "axios";
 import {
   ArrowDownAZ,
@@ -1332,50 +1333,29 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
           )}
 
           {modalDetalle && (
-            <div className="modal-fondo">
-              <div className="modal-contenedor modal-responsable-detalle">
-                <div className="modal-header">
-                  <div>
-                    <h2>Detalle de solicitud</h2>
-                    <p>Información del estado y entrega de tu solicitud.</p>
-                  </div>
-                  <div className="modal-solicitud-header-acciones">
-                    <span className={`badge-solicitud badge-solicitud-${obtenerClaseEstado(modalDetalle.estado)}`}>
-                      {obtenerTextoEstado(modalDetalle.estado)}
-                    </span>
-                    <button className="modal-cerrar" type="button" onClick={() => setModalDetalle(null)}>
-                      <X size={20} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-                  <div>
-                    <span>Bodega</span>
-                    <strong>{limpiarNombreBodega(modalDetalle.bodega)}</strong>
-                  </div>
-                  <div>
-                    <span>Fecha</span>
-                    <strong>{modalDetalle.fecha}</strong>
-                  </div>
-                  <div>
-                    <span>Solicitante</span>
-                    <strong>{modalDetalle.solicitante}</strong>
-                  </div>
-                  <div className="detalle-completo detalle-observacion-solicitud">
-                    <span>Observación</span>
-                    <strong>{modalDetalle.descripcion}</strong>
-                  </div>
-
-                  {debeMostrarObservacionAdmin(modalDetalle) && (
-                    <div className="detalle-completo detalle-observacion-solicitud detalle-observacion-admin">
-                      <span>Respuesta del administrador</span>
-                      <strong>{obtenerObservacionAdmin(modalDetalle)}</strong>
-                    </div>
-                  )}
-                </div>
-
-                <div className="tabla-card tabla-solicitud-atencion tabla-solicitud-items-detalle">
+        <FichaInformacion
+          titulo="Detalle de solicitud"
+          descripcion="Estado y entrega de la solicitud registrada."
+          nombre={modalDetalle.solicitante}
+          estado={<span className={`badge-solicitud badge-solicitud-${obtenerClaseEstado(modalDetalle.estado)}`}>{obtenerTextoEstado(modalDetalle.estado)}</span>}
+          secciones={[
+            { titulo: "Datos de la solicitud", campos: [
+              { etiqueta: "Solicitante", valor: modalDetalle.solicitante },
+              { etiqueta: "Ubicación", valor: limpiarNombreBodega(modalDetalle.bodega) },
+              { etiqueta: "Fecha", valor: modalDetalle.fecha },
+            ] },
+            { titulo: "Resumen", campos: [
+              { etiqueta: "Bienes solicitados", valor: obtenerItemsSolicitud(modalDetalle).length },
+              { etiqueta: "Estado", valor: obtenerTextoEstado(modalDetalle.estado) },
+            ] },
+          ]}
+          observaciones={[
+            { titulo: "Observación", contenido: modalDetalle.descripcion },
+            ...(debeMostrarObservacionAdmin(modalDetalle)
+              ? [{ titulo: "Respuesta del administrador", contenido: obtenerObservacionAdmin(modalDetalle) }]
+              : []),
+          ]}
+          contenidoExtra={<><div className="tabla-card tabla-solicitud-atencion tabla-solicitud-items-detalle">
                   <div className="tabla-contenedor">
                     <table>
                       <thead>
@@ -1443,61 +1423,39 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                       </tbody>
                     </table>
                   </div>
-                </div>
-              </div>
-            </div>
+                </div></>}
+          onCerrar={() => setModalDetalle(null)}
+          ancho="amplio"
+        />
           )}
         </>
       )}
 
       {detalleRecibida && (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-responsable-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Detalle de solicitud recibida</h2>
-                <p>Solicitud enviada por el Responsable de una sucursal asignada.</p>
-              </div>
-              <div className="modal-solicitud-header-acciones">
-                <span className={`badge-solicitud badge-solicitud-${detalleRecibida.estado}`}>
-                  {obtenerTextoEstado(detalleRecibida.estado)}
-                </span>
-                <button className="modal-cerrar" type="button" onClick={() => setDetalleRecibida(null)}>
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código</span>
-                <strong>{detalleRecibida.codigo}</strong>
-              </div>
-              <div>
-                <span>Responsable</span>
-                <strong>{detalleRecibida.usuarioSolicitante.nombre}</strong>
-              </div>
-              <div>
-                <span>Sucursal</span>
-                <strong>{limpiarNombreBodega(detalleRecibida.bodegaSolicitante.nombre)}</strong>
-              </div>
-              <div>
-                <span>Fecha</span>
-                <strong>{new Date(detalleRecibida.createdAt).toLocaleDateString("es-EC")}</strong>
-              </div>
-              <div className="detalle-completo detalle-observacion-solicitud">
-                <span>Observación del Responsable</span>
-                <strong>{detalleRecibida.observacionSolicitante || "Sin observación registrada."}</strong>
-              </div>
-              {detalleRecibida.observacionAtencion ? (
-                <div className="detalle-completo detalle-observacion-solicitud detalle-observacion-admin">
-                  <span>Respuesta del Supervisor</span>
-                  <strong>{detalleRecibida.observacionAtencion}</strong>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="tabla-card tabla-solicitud-atencion tabla-solicitud-items-detalle">
+        <FichaInformacion
+          titulo="Detalle de solicitud recibida"
+          descripcion="Solicitud enviada por el Responsable de una ubicación asignada."
+          codigo={detalleRecibida.codigo}
+          nombre={detalleRecibida.usuarioSolicitante.nombre}
+          estado={<span className={`badge-solicitud badge-solicitud-${detalleRecibida.estado}`}>{obtenerTextoEstado(detalleRecibida.estado)}</span>}
+          secciones={[
+            { titulo: "Origen de la solicitud", campos: [
+              { etiqueta: "Responsable", valor: detalleRecibida.usuarioSolicitante.nombre },
+              { etiqueta: "Ubicación", valor: limpiarNombreBodega(detalleRecibida.bodegaSolicitante.nombre) },
+              { etiqueta: "Fecha", valor: new Date(detalleRecibida.createdAt).toLocaleDateString("es-EC") },
+            ] },
+            { titulo: "Resumen", campos: [
+              { etiqueta: "Bienes solicitados", valor: detalleRecibida.detalles.length },
+              { etiqueta: "Estado", valor: obtenerTextoEstado(detalleRecibida.estado) },
+            ] },
+          ]}
+          observaciones={[
+            { titulo: "Observación del Responsable", contenido: detalleRecibida.observacionSolicitante || "Sin observación registrada." },
+            ...(detalleRecibida.observacionAtencion
+              ? [{ titulo: "Respuesta del Supervisor", contenido: detalleRecibida.observacionAtencion }]
+              : []),
+          ]}
+          contenidoExtra={<><div className="tabla-card tabla-solicitud-atencion tabla-solicitud-items-detalle">
               <div className="tabla-contenedor">
                 <table>
                   <thead>
@@ -1524,14 +1482,14 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                   </tbody>
                 </table>
               </div>
-            </div>
-          </div>
-        </div>
+            </div></>}
+          onCerrar={() => setDetalleRecibida(null)}
+          ancho="amplio"
+        />
       )}
-
       {solicitudGestion && (
         <div className="modal-fondo">
-          <div className="modal-contenedor modal-solicitud-detalle modal-solicitud-atencion modal-solicitud-recibida-supervisor">
+          <div className="modal-contenedor modal-solicitud-detalle modal-solicitud-atencion modal-solicitud-recibida-supervisor ficha-atencion-info">
             <div className="modal-header">
               <div>
                 <h2>Solicitud</h2>

@@ -1,3 +1,4 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowLeft,
@@ -959,67 +960,43 @@ function BodegasAdmin() {
         )}
 
         {bienDetalle && (
-          <div className="modal-fondo">
-            <div className="modal-contenedor modal-detalle-producto modal-detalle-bodega-compacto" style={{ maxWidth: 1100 }}>
-              <div className="modal-header">
-                <div>
-                  <h2>Información del bien</h2>
-                </div>
-
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setBienDetalle(null)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {(() => {
-                const productoRelacionado = obtenerProductoPorId(
-                  bienDetalle.productoId
-                );
-
-                const detalles = [
-                  { campo: "Código", valor: bienDetalle.codigo },
-                  { campo: "Bien", valor: bienDetalle.descripcion },
-                  { campo: "Categoría", valor: bienDetalle.categoria },
-                  { campo: "Cantidad", valor: String(bienDetalle.cantidad) },
-                  { campo: "Bodega", valor: bienDetalle.bodega.replace("Bodega ", "") },
-                  { campo: "Fecha de asignación", valor: bienDetalle.fechaAsignacion },
-                  { campo: "Código ULEAM", valor: productoRelacionado?.codigoUleam },
-                  { campo: "Tipo", valor: productoRelacionado?.tipoProducto === "consumible" ? "Consumible" : "No consumible" },
-                  { campo: "Atributo", valor: productoRelacionado?.tipoProducto === "no_consumible" ? productoRelacionado?.empresa || "No registrado" : "No aplica" },
-                  { campo: "Estado", valor: productoRelacionado?.estadoBien === "bueno" ? "Bueno" : productoRelacionado?.estadoBien === "regular" ? "Medio" : productoRelacionado?.estadoBien === "malo" ? "Malo" : undefined },
-                  { campo: "Serie", valor: productoRelacionado?.serie },
-                  { campo: "Modelo", valor: productoRelacionado?.modelo },
-                  { campo: "Marca", valor: productoRelacionado?.marca },
-                  { campo: "Material", valor: productoRelacionado?.material },
-                  { campo: "Color", valor: productoRelacionado?.color },
-                  { campo: "Dimensiones", valor: productoRelacionado?.dimensiones },
-                  { campo: "Procedencia", valor: productoRelacionado?.procedencia },
-                ];
-
-                return (
-                  <>
-                    <div className="detalle-producto-grid detalle-producto-grid-compacto">
-                      {detalles.map((item) => (
-                        <div key={item.campo} className="detalle-producto-item">
-                          <span>{item.campo}</span>
-                          <p>{item.valor || "No especificado"}</p>
-                        </div>
-                      ))}
-
-                      <div className="detalle-producto-item detalle-producto-observacion">
-                        <span>Observación</span>
-                        <p>{productoRelacionado?.observacion || "Sin observación"}</p>
-                      </div>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
+        (() => {
+          const productoRelacionado = obtenerProductoPorId(bienDetalle.productoId);
+          return (
+      <FichaInformacion
+        titulo="Información del bien"
+        descripcion="Información del inventario de la bodega."
+        codigo={bienDetalle.codigo}
+        nombre={bienDetalle.descripcion}
+        estado={productoRelacionado?.estadoBien ? <span className={`badge-bien badge-bien-${productoRelacionado.estadoBien}`}>{productoRelacionado.estadoBien === "regular" ? "Medio" : productoRelacionado.estadoBien === "malo" ? "Malo" : "Bueno"}</span> : <span className="badge-bien">No registrado</span>}
+        secciones={[
+          { titulo: "Datos del bien", campos: [
+            { etiqueta: "Código ULEAM", valor: productoRelacionado?.codigoUleam || "No registrado" },
+            { etiqueta: "Categoría", valor: bienDetalle.categoria },
+            { etiqueta: "Tipo", valor: productoRelacionado?.tipoProducto === "consumible" ? "Consumible" : productoRelacionado?.tipoProducto === "no_consumible" ? "No consumible" : "No registrado" },
+            { etiqueta: "Atributo", valor: productoRelacionado?.tipoProducto === "no_consumible" ? productoRelacionado?.empresa || "No registrado" : "No aplica" },
+            { etiqueta: "Ubicación", valor: bienDetalle.bodega.replace("Bodega ", "") },
+            { etiqueta: "Fecha de asignación", valor: bienDetalle.fechaAsignacion }
+          ] },
+          { titulo: "Características y existencias", campos: [
+            { etiqueta: "Cantidad", valor: bienDetalle.cantidad },
+            { etiqueta: "Serie", valor: productoRelacionado?.serie },
+            { etiqueta: "Modelo", valor: productoRelacionado?.modelo },
+            { etiqueta: "Marca", valor: productoRelacionado?.marca },
+            { etiqueta: "Material", valor: productoRelacionado?.material },
+            { etiqueta: "Color", valor: productoRelacionado?.color },
+            { etiqueta: "Dimensiones", valor: productoRelacionado?.dimensiones },
+            { etiqueta: "Procedencia", valor: productoRelacionado?.procedencia }
+          ] }
+        ]}
+        observaciones={[
+          { titulo: "Observación", contenido: productoRelacionado?.observacion || "Sin observación" }
+        ]}
+        ancho="amplio"
+        onCerrar={() => setBienDetalle(null)}
+      />
+          );
+        })()
         )}
 
         {bodegaEliminando && (

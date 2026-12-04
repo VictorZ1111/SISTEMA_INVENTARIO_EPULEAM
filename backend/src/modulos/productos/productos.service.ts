@@ -1,3 +1,4 @@
+import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
   ConflictException,
   Injectable,
@@ -730,11 +731,12 @@ export class ProductosService {
       );
     }
 
-    return valor;
+    return normalizarNombre(valor);
   }
 
   private normalizarCodigo(codigo: string): string {
-    return codigo.trim().toUpperCase();
+    // Preserva las mayúsculas/minúsculas ingresadas. La unicidad se comprueba sin distinguir el caso.
+    return codigo.trim();
   }
 
   private normalizarTexto(

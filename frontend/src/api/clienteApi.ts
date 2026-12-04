@@ -31,10 +31,6 @@ clienteApi.interceptors.response.use(
         error.message = "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo nuevamente.";
       } else {
         const respuesta = error.response;
-        if (respuesta.status === 403 && respuesta.data?.code === "HORARIO_NO_PERMITIDO") {
-          localStorage.removeItem(STORAGE_TOKEN);
-          window.dispatchEvent(new Event("epuleam:horario-expirado"));
-        }
         const datos = respuesta.data && typeof respuesta.data === "object" && !Array.isArray(respuesta.data)
           ? respuesta.data as { message?: unknown }
           : null;

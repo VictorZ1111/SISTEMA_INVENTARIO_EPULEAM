@@ -1,3 +1,4 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
@@ -459,86 +460,29 @@ function MovimientosSupervisor() {
       </section>
 
       {detalleMovimiento && (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-detalle-movimiento modal-responsable-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Detalle del movimiento</h2>
-                <p>Información registrada en el historial del sistema.</p>
-              </div>
-
-              <div className="modal-solicitud-header-acciones">
-                <span
-                  className={`badge-movimiento badge-movimiento-${normalizarTipoMovimiento(detalleMovimiento.tipo)}`}
-                >
-                  {obtenerTextoMovimiento(detalleMovimiento.tipo)}
-                </span>
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setDetalleMovimiento(null)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código del producto</span>
-                <strong>{productoDetalle?.codigo || "No registrado"}</strong>
-              </div>
-              <div>
-                <span>Código ULEAM</span>
-                <strong>
-                  {productoDetalle?.codigoUleam || "No registrado"}
-                </strong>
-              </div>
-              <div>
-                <span>Producto</span>
-                <strong>{detalleMovimiento.producto}</strong>
-              </div>
-              <div>
-                <span>Cantidad</span>
-                <strong>{detalleMovimiento.cantidad}</strong>
-              </div>
-              <div>
-                <span>Origen</span>
-                <strong>{limpiarNombreBodega(detalleMovimiento.origen)}</strong>
-              </div>
-              <div>
-                <span>Destino</span>
-                <strong>
-                  {limpiarNombreBodega(detalleMovimiento.destino)}
-                </strong>
-              </div>
-              <div>
-                <span>Registra</span>
-                <strong>{detalleMovimiento.usuario}</strong>
-              </div>
-              <div>
-                <span>Fecha</span>
-                <strong>{detalleMovimiento.fecha}</strong>
-              </div>
-              <div className="detalle-completo detalle-observacion-solicitud">
-                <span>Observación</span>
-                <strong>
-                  {limpiarObservacionMovimiento(detalleMovimiento.observacion || "") || "Sin observación"}
-                </strong>
-              </div>
-            </div>
-
-            <div className="modal-acciones">
-              <button
-                className="boton-secundario"
-                type="button"
-                onClick={() => setDetalleMovimiento(null)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
+      <FichaInformacion
+        titulo="Detalle del movimiento"
+        descripcion="Información registrada en el historial del sistema."
+        codigo={productoDetalle?.codigo || "No registrado"}
+        nombre={detalleMovimiento.producto}
+        estado={<span className={`badge-movimiento badge-movimiento-${normalizarTipoMovimiento(detalleMovimiento.tipo)}`}>{obtenerTextoMovimiento(detalleMovimiento.tipo)}</span>}
+        secciones={[
+          { titulo: "Datos del movimiento", campos: [
+            { etiqueta: "Código ULEAM", valor: productoDetalle?.codigoUleam || "No registrado" },
+            { etiqueta: "Cantidad", valor: detalleMovimiento.cantidad },
+            { etiqueta: "Fecha", valor: detalleMovimiento.fecha },
+            { etiqueta: "Registra", valor: detalleMovimiento.usuario }
+          ] },
+          { titulo: "Origen y destino", campos: [
+            { etiqueta: "Origen", valor: limpiarNombreBodega(detalleMovimiento.origen) },
+            { etiqueta: "Destino", valor: limpiarNombreBodega(detalleMovimiento.destino) }
+          ] }
+        ]}
+        observaciones={[
+          { titulo: "Observación", contenido: limpiarObservacionMovimiento(detalleMovimiento.observacion || "") || "Sin observación" }
+        ]}
+        onCerrar={() => setDetalleMovimiento(null)}
+      />
       )}
 
       {movimientoReversar ? (

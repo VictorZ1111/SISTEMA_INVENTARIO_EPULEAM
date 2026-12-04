@@ -54,6 +54,13 @@ export class Usuario {
   })
   codigoAccesoBusqueda!: string;
 
+  /**
+   * Copia cifrada AES-256-GCM para recuperación supervisada; nunca es parte de UsuarioPublico.
+   * NULL en códigos anteriores a la habilitación de recuperación.
+   */
+  @Column({ name: "codigo_acceso_cifrado", type: "text", nullable: true, select: false })
+  codigoAccesoCifrado!: string | null;
+
   @Column({
     type: "enum",
     enum: RolUsuario,

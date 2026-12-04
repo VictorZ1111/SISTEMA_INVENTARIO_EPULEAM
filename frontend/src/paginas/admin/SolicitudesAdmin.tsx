@@ -651,7 +651,7 @@ function SolicitudesAdmin() {
       </section>
       {solicitudDetalle && (
         <div className="modal-fondo">
-          <div className="modal-contenedor modal-solicitud-detalle modal-solicitud-atencion modal-solicitud-atencion-admin">
+          <div className="modal-contenedor modal-solicitud-detalle modal-solicitud-atencion modal-solicitud-atencion-admin ficha-atencion-info">
             <div className="modal-header">
               <div>
                 <h2>Solicitud</h2>

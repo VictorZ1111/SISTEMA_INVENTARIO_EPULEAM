@@ -1114,7 +1114,8 @@
   color: #0f172a;
   font-size: 15px;
   line-height: 1.35;
-  text-transform: capitalize;
+  /* Los códigos y las series deben verse exactamente como fueron registrados. */
+  text-transform: none;
 }
 
 .detalle-completo {

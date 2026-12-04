@@ -1,3 +1,4 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowLeft,
@@ -5,7 +6,6 @@ import {
   Paintbrush,
   Search,
   MinusCircle,
-  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -139,6 +139,9 @@ function MiBodegaResponsable() {
   const [estadoFiltro, setEstadoFiltro] = useState<FiltroEstadoBien>("todos");
   const [orden, setOrden] = useState<OrdenBienes>("asc");
   const [detalleBien, setDetalleBien] = useState<InventarioBodega | null>(null);
+  const productoAsociadoDetalle = detalleBien
+    ? detalleBien.producto ?? productos.find((producto) => String(producto.id) === String(detalleBien.productoId))
+    : null;
   const [consumoBien, setConsumoBien] = useState<InventarioBodega | null>(null);
 
   useEffect(() => {
@@ -486,67 +489,36 @@ function MiBodegaResponsable() {
       )}
 
       {detalleBien && (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-responsable-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Información del bien</h2>
-                <p>Detalle del bien asignado a tu bodega.</p>
-              </div>
-
-              <div className="modal-solicitud-header-acciones">
-                <span
-                  className={`badge-bien badge-bien-${obtenerEstadoBien(
-                    detalleBien,
-                    productos
-                  )}`}
-                >
-                  {obtenerTextoEstadoBien(obtenerEstadoBien(detalleBien, productos))}
-                </span>
-
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setDetalleBien(null)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código</span>
-                <strong>{detalleBien.codigo}</strong>
-              </div>
-
-              <div>
-                <span>Bien</span>
-                <strong>{detalleBien.descripcion}</strong>
-              </div>
-
-              <div>
-                <span>Categoría</span>
-                <strong>{detalleBien.categoria}</strong>
-              </div>
-
-              <div>
-                <span>Cantidad</span>
-                <strong>{detalleBien.cantidad}</strong>
-              </div>
-
-              <div>
-                <span>Bodega</span>
-                <strong>{limpiarNombreBodega(detalleBien.bodega)}</strong>
-              </div>
-
-              <div>
-                <span>Fecha asignación</span>
-                <strong>{detalleBien.fechaAsignacion}</strong>
-              </div>
-            </div>
-          </div>
-        </div>
+      <FichaInformacion
+        titulo="Información del bien"
+        descripcion="Detalle del bien asignado a tu ubicación."
+        codigo={detalleBien.codigo}
+        nombre={detalleBien.descripcion}
+        estado={<span className={`badge-bien badge-bien-${obtenerEstadoBien(detalleBien, productos)}`}>{obtenerTextoEstadoBien(obtenerEstadoBien(detalleBien, productos))}</span>}
+        secciones={[
+          { titulo: "Datos del bien", campos: [
+            { etiqueta: "Categoría", valor: detalleBien.categoria },
+            { etiqueta: "Código ULEAM", valor: productoAsociadoDetalle?.codigoUleam || "No registrado" },
+            { etiqueta: "Tipo", valor: productoAsociadoDetalle?.tipoProducto === "no_consumible" ? "No consumible" : productoAsociadoDetalle?.tipoProducto === "consumible" ? "Consumible" : "No registrado" },
+            { etiqueta: "Atributo", valor: productoAsociadoDetalle?.tipoProducto === "no_consumible" ? productoAsociadoDetalle.empresa || "No registrado" : productoAsociadoDetalle?.tipoProducto === "consumible" ? "No aplica" : "No registrado" },
+            { etiqueta: "Ubicación", valor: limpiarNombreBodega(detalleBien.bodega) },
+            { etiqueta: "Fecha de asignación", valor: detalleBien.fechaAsignacion }
+          ] },
+          { titulo: "Existencias", campos: [
+            { etiqueta: "Cantidad", valor: detalleBien.cantidad },
+            { etiqueta: "Unidad", valor: detalleBien.unidad || "No registrada" },
+            { etiqueta: "Serie", valor: productoAsociadoDetalle?.serie },
+            { etiqueta: "Marca", valor: productoAsociadoDetalle?.marca },
+            { etiqueta: "Modelo", valor: productoAsociadoDetalle?.modelo },
+            { etiqueta: "Material", valor: productoAsociadoDetalle?.material },
+            { etiqueta: "Color", valor: productoAsociadoDetalle?.color },
+            { etiqueta: "Dimensiones", valor: productoAsociadoDetalle?.dimensiones },
+            { etiqueta: "Procedencia", valor: productoAsociadoDetalle?.procedencia }
+          ] }
+        ]}
+        observaciones={[{ titulo: "Observación", contenido: productoAsociadoDetalle?.observacion || "Sin observación" }]}
+        onCerrar={() => setDetalleBien(null)}
+      />
       )}
       {consumoBien && (
         <ModalConsumoConsumible bien={consumoBien} alCerrar={() => setConsumoBien(null)} alCompletar={recargarDatosInventario} />

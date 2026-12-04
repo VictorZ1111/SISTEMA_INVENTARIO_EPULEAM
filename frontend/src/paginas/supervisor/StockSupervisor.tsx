@@ -1,3 +1,4 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import axios from "axios";
 import {
   ArrowDownAZ,
@@ -632,99 +633,37 @@ function StockSupervisor() {
       </section>
 
       {detalle ? (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-detalle-producto modal-stock-supervisor-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Información del bien</h2>
-              </div>
-
-              <button
-                className="modal-cerrar"
-                type="button"
-                onClick={() => setDetalle(null)}
-                aria-label="Cerrar"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="detalle-producto-cabecera">
-              <div className="detalle-producto-resumen">
-                <div className="stock-supervisor-resumen-texto">
-                  <h3>{detalle.descripcion}</h3>
-                  <p>Código: {detalle.codigo}</p>
-                </div>
-
-                <span
-                  className={`badge-bien badge-bien-${detalle.producto.estadoBien}`}
-                >
-                  {obtenerNombreEstado(detalle.producto.estadoBien)}
-                </span>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid stock-supervisor-detalle-grid">
-              {[
-                {
-                  campo: "Tipo",
-                  valor: obtenerNombreTipo(detalle.producto.tipoProducto),
-                },
-                {
-                  campo: "Atributo",
-                  valor: obtenerAtributo(detalle),
-                },
-                {
-                  campo: "Cantidad en stock",
-                  valor: String(detalle.cantidad),
-                },
-                {
-                  campo: "Categoría",
-                  valor: detalle.categoria,
-                },
-                {
-                  campo: "Unidad",
-                  valor: detalle.unidad || "No registrada",
-                },
-                {
-                  campo: "Código ULEAM",
-                  valor: detalle.producto.codigoUleam || "No registrado",
-                },
-                {
-                  campo: "Marca",
-                  valor: detalle.producto.marca || "No registrada",
-                },
-                {
-                  campo: "Modelo",
-                  valor: detalle.producto.modelo || "No registrado",
-                },
-                {
-                  campo: "Serie",
-                  valor: detalle.producto.serie || "No registrada",
-                },
-                {
-                  campo: "Procedencia",
-                  valor: detalle.producto.procedencia || "No registrada",
-                },
-              ].map((campo) => (
-                <div key={campo.campo}>
-                  <span>{campo.campo}</span>
-                  <strong>{campo.valor}</strong>
-                </div>
-              ))}
-            </div>
-
-            <div className="modal-acciones modal-acciones-compactas stock-supervisor-modal-acciones">
-              <button
-                className="boton-secundario"
-                type="button"
-                onClick={() => setDetalle(null)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
+      <FichaInformacion
+        titulo="Información del bien"
+        descripcion="Disponibilidad y características del bien."
+        codigo={detalle.codigo}
+        nombre={detalle.descripcion}
+        estado={<span className={`badge-bien badge-bien-${detalle.producto.estadoBien}`}>{obtenerNombreEstado(detalle.producto.estadoBien)}</span>}
+        secciones={[
+          { titulo: "Datos del bien", campos: [
+            { etiqueta: "Código ULEAM", valor: detalle.producto.codigoUleam || "No registrado" },
+            { etiqueta: "Categoría", valor: detalle.categoria },
+            { etiqueta: "Tipo", valor: obtenerNombreTipo(detalle.producto.tipoProducto) },
+            { etiqueta: "Atributo", valor: obtenerAtributo(detalle) },
+            { etiqueta: "Unidad", valor: detalle.unidad || "No registrada" },
+            { etiqueta: "Ubicación", valor: detalle.area.nombre },
+            { etiqueta: "Custodio actual", valor: detalle.producto.custodioActual || "No registrado" },
+            { etiqueta: "Fecha de registro", valor: detalle.producto.fechaRegistro || "No registrada" },
+          ] },
+          { titulo: "Existencias y características", campos: [
+            { etiqueta: "Cantidad en stock", valor: detalle.cantidad },
+            { etiqueta: "Serie", valor: detalle.producto.serie || "No registrada" },
+            { etiqueta: "Marca", valor: detalle.producto.marca || "No registrada" },
+            { etiqueta: "Modelo", valor: detalle.producto.modelo || "No registrado" },
+            { etiqueta: "Material", valor: detalle.producto.material || "No registrado" },
+            { etiqueta: "Color", valor: detalle.producto.color || "No registrado" },
+            { etiqueta: "Dimensiones", valor: detalle.producto.dimensiones || "No registradas" },
+            { etiqueta: "Procedencia", valor: detalle.producto.procedencia || "No registrada" },
+          ] },
+        ]}
+        observaciones={[{ titulo: "Observación", contenido: detalle.producto.observacion || "Sin observación" }]}
+        onCerrar={() => setDetalle(null)}
+      />
       ) : null}
 
       {itemAccion && tipoAccion ? (

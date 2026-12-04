@@ -1,3 +1,4 @@
+import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
   BadRequestException,
   ConflictException,
@@ -11,6 +12,7 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
 import { createHmac } from "node:crypto";
+import { cifrarCodigoAcceso, descifrarCodigoAcceso } from "./seguridad-codigos";
 import { MoreThan, Repository } from "typeorm";
 
 import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.interface";
@@ -45,6 +47,8 @@ export interface UsuarioPublico {
 export class UsuariosService implements OnApplicationBootstrap {
   private readonly logger = new Logger(UsuariosService.name);
   private readonly rondasBcrypt = 12;
+  /** Límite básico por sesión administrativa; se reinicia con el proceso. */
+  private readonly consultasFallidas = new Map<string, { intentos: number; hasta: number }>();
 
   constructor(
     @InjectRepository(Usuario)
@@ -136,11 +140,12 @@ export class UsuariosService implements OnApplicationBootstrap {
     await this.validarCodigoDisponible(dto.codigoAcceso);
 
     const usuario = this.usuariosRepository.create({
-      nombre: dto.nombre.trim(),
+      nombre: normalizarNombre(dto.nombre),
       correo: this.obtenerCorreoPorRol(dto.rol),
       telefono: this.normalizarTelefono(dto.telefono),
       codigoAccesoHash: await this.crearHashCodigo(dto.codigoAcceso),
       codigoAccesoBusqueda: this.crearHuellaCodigo(dto.codigoAcceso),
+      codigoAccesoCifrado: this.cifrarParaRecuperacion(dto.codigoAcceso),
       rol: dto.rol,
       estado: EstadoUsuario.ACTIVO,
       esAdministradorGeneral: false,
@@ -167,7 +172,7 @@ export class UsuariosService implements OnApplicationBootstrap {
     this.validarNoAdministradorGeneral(usuario);
 
     if (dto.nombre !== undefined) {
-      usuario.nombre = dto.nombre.trim();
+      usuario.nombre = normalizarNombre(dto.nombre);
     }
 
     if (dto.telefono !== undefined) {
@@ -227,7 +232,7 @@ export class UsuariosService implements OnApplicationBootstrap {
     return this.convertirAPublico(guardado);
   }
 
-  /** Permite o bloquea el acceso por 120 minutos; la excepción caduca automáticamente. */
+  /** Permite o restringe nuevas solicitudes durante dos horas, sin suspender la cuenta. */
   async configurarAccesoTemporal(
     id: string,
     permitido: boolean,
@@ -239,22 +244,22 @@ export class UsuariosService implements OnApplicationBootstrap {
       throw new BadRequestException("Primero debes activar la cuenta del usuario.");
     }
     if (!usuario.horarioAcceso) {
-      throw new BadRequestException("Configura un horario semanal para utilizar excepciones de dos horas.");
+      throw new BadRequestException("Configura un horario de solicitudes para utilizar excepciones de dos horas.");
     }
     const dentro = estaDentroDeHorarioSemanal(usuario.horarioAcceso);
     if (permitido === dentro) {
       throw new BadRequestException(permitido
-        ? "El usuario ya está dentro de su horario autorizado."
-        : "El usuario ya está fuera de su horario autorizado.");
+        ? "El usuario ya está dentro del horario de solicitudes."
+        : "El usuario ya está fuera del horario de solicitudes.");
     }
     usuario.accesoTemporalPermitido = permitido;
     usuario.accesoTemporalHasta = new Date(Date.now() + 2 * 60 * 60 * 1000);
     const guardado = await this.usuariosRepository.save(usuario);
     await this.auditoriaService.registrar({
       usuarioId: actor.id, modulo: "usuarios",
-      accion: permitido ? "acceso_temporal_permitido" : "acceso_temporal_bloqueado",
+      accion: permitido ? "solicitudes_temporalmente_permitidas" : "solicitudes_temporalmente_restringidas",
       registroId: usuario.id,
-      descripcion: `${permitido ? "Acceso extraordinario" : "Bloqueo temporal"} de ${usuario.nombre} durante dos horas.`,
+      descripcion: `${permitido ? "Permiso extraordinario de solicitudes" : "Restricción temporal de solicitudes"} de ${usuario.nombre} durante dos horas.`,
     });
     return this.convertirAPublico(guardado);
   }
@@ -266,7 +271,7 @@ export class UsuariosService implements OnApplicationBootstrap {
     usuario.accesoTemporalHasta = null;
     const guardado = await this.usuariosRepository.save(usuario);
     await this.auditoriaService.registrar({
-      usuarioId: actor.id, modulo: "usuarios", accion: "cancelar_acceso_temporal",
+      usuarioId: actor.id, modulo: "usuarios", accion: "cancelar_excepcion_solicitudes",
       registroId: usuario.id, descripcion: `Restablecimiento del horario habitual de ${usuario.nombre}.`,
     });
     return this.convertirAPublico(guardado);
@@ -303,6 +308,7 @@ export class UsuariosService implements OnApplicationBootstrap {
 
     usuario.codigoAccesoHash = await this.crearHashCodigo(nuevoCodigo);
     usuario.codigoAccesoBusqueda = this.crearHuellaCodigo(nuevoCodigo);
+    usuario.codigoAccesoCifrado = this.cifrarParaRecuperacion(nuevoCodigo);
 
     await this.usuariosRepository.save(usuario);
     await this.auditoriaService.registrar({
@@ -316,6 +322,78 @@ export class UsuariosService implements OnApplicationBootstrap {
     return {
       message: "Código de acceso actualizado correctamente.",
     };
+  }
+
+  private cifrarParaRecuperacion(codigo: string): string {
+    return cifrarCodigoAcceso(
+      this.normalizarCodigo(codigo),
+      this.configService.get<string>("ACCESS_CODE_ENCRYPTION_KEY"),
+    );
+  }
+
+  /**
+   * Recuperación protegida por autorización real del Administrador General.
+   * Códigos antiguos no son reversibles: únicamente se recuperan los nuevos o restablecidos.
+   * No almacenar el valor descifrado en auditoría ni en respuestas comunes de usuario.
+   */
+  async consultarCodigo(
+    id: string,
+    codigoAdministradorGeneral: string,
+    actor: UsuarioAutenticado,
+  ): Promise<{ codigo: string }> {
+    if (actor.rol !== RolUsuario.ADMINISTRADOR) {
+      throw new ForbiddenException("Solo los administradores pueden consultar códigos.");
+    }
+    const ahora = Date.now();
+    const llave = actor.id;
+    const bloqueo = this.consultasFallidas.get(llave);
+    if (bloqueo && bloqueo.intentos >= 5 && bloqueo.hasta > ahora) {
+      throw new ForbiddenException("Demasiados intentos. Vuelve a intentarlo en 15 minutos.");
+    }
+    if (bloqueo && bloqueo.hasta <= ahora) this.consultasFallidas.delete(llave);
+
+    const usuario = await this.obtenerPorId(id);
+    this.validarNoAdministradorGeneral(usuario);
+    try {
+      await this.validarAutorizacionAdministradorGeneral(codigoAdministradorGeneral);
+    } catch (error) {
+      const actual = this.consultasFallidas.get(llave);
+      this.consultasFallidas.set(llave, {
+        intentos: (actual?.intentos ?? 0) + 1,
+        hasta: ahora + 15 * 60 * 1000,
+      });
+      throw error;
+    }
+    this.consultasFallidas.delete(llave);
+
+    const cifrado = await this.usuariosRepository
+      .createQueryBuilder("usuario")
+      .addSelect("usuario.codigoAccesoCifrado")
+      .addSelect("usuario.codigoAccesoHash")
+      .where("usuario.id = :id", { id })
+      .getOne();
+    if (!cifrado?.codigoAccesoCifrado) {
+      throw new BadRequestException(
+        "Este código es anterior a la función Ver. Restablécelo una vez para habilitar su consulta.",
+      );
+    }
+    const codigo = descifrarCodigoAcceso(
+      cifrado.codigoAccesoCifrado,
+      this.configService.get<string>("ACCESS_CODE_ENCRYPTION_KEY"),
+    );
+    if (!cifrado.codigoAccesoHash || !(await this.compararCodigo(codigo, cifrado.codigoAccesoHash))) {
+      throw new BadRequestException(
+        "El código cifrado no coincide con el código vigente. Restablécelo para habilitar su consulta.",
+      );
+    }
+    await this.auditoriaService.registrar({
+      usuarioId: actor.id,
+      modulo: "usuarios",
+      accion: "consultar_codigo",
+      registroId: id,
+      descripcion: `Consulta autorizada del código del usuario ${usuario.nombre}.`,
+    });
+    return { codigo };
   }
 
   convertirAPublico(usuario: Usuario): UsuarioPublico {
@@ -482,7 +560,7 @@ export class UsuariosService implements OnApplicationBootstrap {
     }
 
     const nombre =
-      this.configService.getOrThrow<string>("ADMIN_GENERAL_NAME").trim();
+      normalizarNombre(this.configService.getOrThrow<string>("ADMIN_GENERAL_NAME"));
     const correo = this.normalizarCorreo(
       this.configService.getOrThrow<string>("ADMIN_GENERAL_EMAIL"),
     );

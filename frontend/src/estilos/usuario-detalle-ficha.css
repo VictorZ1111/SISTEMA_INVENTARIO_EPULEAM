@@ -13,7 +13,7 @@
 .usuario-detalle-campos .detalle-usuario-card p { overflow-wrap: anywhere; font-size: 14px; }
 .usuario-detalle-card-ancho { grid-column: 1 / -1; }
 .usuario-detalle-horarios { display: grid; grid-template-columns: 1fr; gap: 5px; }
-.usuario-detalle-horario { display: flex; justify-content: space-between; align-items: center; padding: 8px 11px; gap: 9px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 13px; }
+.usuario-detalle-horario { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; gap: 9px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 13px; }
 .usuario-detalle-horario span { color: #475569; font-weight: 650; }
 .usuario-detalle-horario strong { color: #0f172a; font-size: 13px; white-space: nowrap; }
 .usuario-detalle-horario .usuario-horario-sin-acceso { color: #b91c1c; }
@@ -23,11 +23,52 @@
 @media (max-width: 520px) { .usuario-detalle-campos { grid-template-columns: 1fr; } }
 
 /* Ficha de usuario: altura contenida y scroll solo si la pantalla no alcanza. */
-.usuario-detalle-modal { max-height: min(90dvh, 740px); display: flex; flex-direction: column; overflow: hidden; }
-.usuario-detalle-modal .modal-header { flex-shrink: 0; padding-top: 17px; padding-bottom: 17px; }
-.usuario-detalle-modal .usuario-detalle-contenido { flex: 1; min-height: 0; overflow-y: auto; padding-top: 12px; }
-.usuario-detalle-modal .usuario-detalle-presentacion { padding: 10px 14px; margin-bottom: 10px; }
-.usuario-detalle-modal .usuario-detalle-panel { padding: 12px 14px; }
-.usuario-detalle-modal .usuario-detalle-campos .detalle-usuario-card { padding: 8px 11px; }
-.usuario-detalle-modal .usuario-detalle-horario { padding: 5px 10px; }
-.usuario-detalle-modal .usuario-detalle-asignaciones { margin-top: 10px; }
+.usuario-detalle-modal { max-height: min(96dvh, 900px); display: flex; flex-direction: column; overflow: hidden; }
+.usuario-detalle-modal .modal-header { flex-shrink: 0; padding-top: 11px; padding-bottom: 11px; }
+.usuario-detalle-modal .usuario-detalle-contenido { flex: 1; min-height: 0; overflow-y: auto; padding-top: 9px; padding-bottom: 12px; }
+.usuario-detalle-modal .usuario-detalle-presentacion { padding: 8px 12px; margin-bottom: 9px; }
+.usuario-detalle-modal .usuario-detalle-panel { padding: 10px 12px; }
+.usuario-detalle-modal .usuario-detalle-campos .detalle-usuario-card { padding: 7px 10px; }
+.usuario-detalle-modal .usuario-detalle-horario { padding: 4px 9px; }
+.usuario-detalle-modal .usuario-detalle-asignaciones { margin-top: 8px; }
+
+/* Abrir «Ver código» no debe obligar a desplazar la ficha en escritorio. */
+.usuario-detalle-modal .usuario-detalle-avatar { width: 44px; height: 44px; flex-basis: 44px; font-size: 18px; }
+.usuario-detalle-modal .usuario-detalle-presentacion h3 { font-size: 18px; }
+.usuario-detalle-modal .usuario-detalle-paneles { gap: 12px; }
+.usuario-detalle-modal .usuario-detalle-panel h3 { margin-bottom: 8px; }
+.usuario-detalle-modal .usuario-detalle-campos { gap: 7px; }
+.usuario-detalle-modal .usuario-detalle-campos .detalle-usuario-card { padding: 7px 10px; }
+.usuario-detalle-modal .usuario-detalle-horarios { gap: 4px; }
+.usuario-detalle-modal .usuario-detalle-horario { padding-block: 4px; line-height: 1.25; }
+.usuario-detalle-modal .usuario-detalle-asignaciones { padding-block: 10px; }
+.usuario-detalle-modal .usuario-detalle-asignaciones h3 { margin-bottom: 7px; }
+/* En ancho suficiente: autorización y acciones en una fila, con etiqueta encima. */
+@media (min-width: 960px) {
+  .usuario-detalle-modal .usuario-codigo-consulta {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 8px;
+    margin-top: 6px;
+  }
+  .usuario-detalle-modal .usuario-codigo-consulta > label,
+  .usuario-detalle-modal .usuario-codigo-error { grid-column: 1 / -1; }
+  .usuario-detalle-modal .usuario-codigo-consulta > input {
+    grid-column: 1;
+    height: 36px;
+  }
+  .usuario-detalle-modal .usuario-codigo-consulta-acciones {
+    grid-column: 2;
+    grid-row: 2;
+    gap: 6px;
+  }
+  .usuario-detalle-modal .usuario-codigo-consulta-acciones button {
+    min-height: 36px;
+    white-space: nowrap;
+    padding-inline: 11px;
+  }
+}
+/* Pantallas pequeñas: se mantiene el desplazamiento accesible si fuera necesario. */
+@media (max-height: 680px) {
+  .usuario-detalle-modal { max-height: 96dvh; }
+}

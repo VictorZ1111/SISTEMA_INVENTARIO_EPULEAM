@@ -1,3 +1,4 @@
+import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
   ConflictException,
   Injectable,
@@ -73,7 +74,7 @@ export class CategoriasService {
     await this.validarNombreDisponible(dto.nombre);
 
     const categoria = this.categoriasRepository.create({
-      nombre: dto.nombre.trim(),
+      nombre: normalizarNombre(dto.nombre),
       descripcion: this.normalizarDescripcion(dto.descripcion),
       estado: EstadoCategoria.ACTIVA,
     });
@@ -98,7 +99,7 @@ export class CategoriasService {
 
     if (dto.nombre !== undefined) {
       await this.validarNombreDisponible(dto.nombre, id);
-      categoria.nombre = dto.nombre.trim();
+      categoria.nombre = normalizarNombre(dto.nombre);
     }
 
     if (dto.descripcion !== undefined) {

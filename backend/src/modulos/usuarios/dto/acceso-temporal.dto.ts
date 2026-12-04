@@ -1,6 +1,6 @@
 import { IsBoolean } from "class-validator";
 
 export class AccesoTemporalDto {
-  @IsBoolean({ message: "Indica si deseas permitir o bloquear el acceso durante dos horas." })
+  @IsBoolean({ message: "Indica si deseas permitir o restringir las solicitudes durante dos horas." })
   permitido!: boolean;
 }

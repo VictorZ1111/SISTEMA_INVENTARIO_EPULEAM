@@ -12,9 +12,11 @@ import { SolicitudDetalle } from "./entities/solicitud-detalle.entity";
 import { Solicitud } from "./entities/solicitud.entity";
 import { SolicitudesController } from "./solicitudes.controller";
 import { SolicitudesService } from "./solicitudes.service";
+import { UsuariosModule } from "../usuarios/usuarios.module";
 
 @Module({
   imports: [
+    UsuariosModule,
     TypeOrmModule.forFeature([
       Solicitud,
       SolicitudDetalle,

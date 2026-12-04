@@ -1,3 +1,5 @@
+import { verificarSolicitudPorHorario } from "../usuarios/horarios-acceso";
+import { UsuariosService } from "../usuarios/usuarios.service";
 import {
   ConflictException,
   ForbiddenException,
@@ -107,7 +109,20 @@ export class SolicitudesService {
     @InjectRepository(UsuarioBodega)
     private readonly asignacionesRepository: Repository<UsuarioBodega>,
     private readonly dataSource: DataSource,
+    private readonly usuariosService: UsuariosService,
   ) {}
+
+  /** La franja se consulta en PostgreSQL y se valida de nuevo en servidor. */
+  private async validarHorarioDeEnvio(usuario: UsuarioAutenticado): Promise<void> {
+    const cuenta = await this.usuariosService.buscarActivoPorId(usuario.id);
+    if (!cuenta) {
+      throw new ForbiddenException("La cuenta no está habilitada para realizar solicitudes.");
+    }
+    verificarSolicitudPorHorario(cuenta.horarioAcceso, new Date(), {
+      permitido: cuenta.accesoTemporalPermitido,
+      hasta: cuenta.accesoTemporalHasta,
+    });
+  }
 
   async crear(
     dto: CrearSolicitudDto,
@@ -118,6 +133,8 @@ export class SolicitudesService {
         "Los administradores atienden solicitudes y no requieren crearlas.",
       );
     }
+
+    await this.validarHorarioDeEnvio(usuario);
 
     const bodega = await this.obtenerBodega(dto.bodegaSolicitanteId);
     this.validarBodegaActiva(bodega);
@@ -204,6 +221,7 @@ export class SolicitudesService {
   // Editar en su lugar los detalles existentes para conservar las referencias
   // históricas de Movimientos, incluidas las entregas ya revertidas.
   async editar(id: string, dto: EditarSolicitudDto, usuario: UsuarioAutenticado): Promise<SolicitudPublica> {
+    await this.validarHorarioDeEnvio(usuario);
     const ids = dto.detalles.map((detalle) => detalle.productoId);
     if (new Set(ids).size !== ids.length) {
       throw new ConflictException("No puedes solicitar un mismo bien dos veces.");
@@ -357,6 +375,7 @@ export class SolicitudesService {
     if (usuario.rol !== RolUsuario.SUPERVISOR) {
       throw new ForbiddenException("Solo un Supervisor puede solicitar abastecimiento.");
     }
+    await this.validarHorarioDeEnvio(usuario);
 
     const detalleIds = dto.detalles.map((detalle) => detalle.detalleId);
     if (new Set(detalleIds).size !== detalleIds.length) {

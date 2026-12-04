@@ -7,8 +7,10 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 
 import { Roles } from "../auth/decorators/roles.decorator";
 import { UsuarioActual } from "../auth/decorators/usuario-actual.decorator";
@@ -19,6 +21,7 @@ import { ActualizarUsuarioDto } from "./dto/actualizar-usuario.dto";
 import { CambiarEstadoUsuarioDto } from "./dto/cambiar-estado-usuario.dto";
 import { AccesoTemporalDto } from "./dto/acceso-temporal.dto";
 import { CrearUsuarioDto } from "./dto/crear-usuario.dto";
+import { ConsultarCodigoDto } from "./dto/consultar-codigo.dto";
 import { RestablecerCodigoDto } from "./dto/restablecer-codigo.dto";
 import { RolUsuario } from "./enums/rol-usuario.enum";
 import {
@@ -85,6 +88,20 @@ export class UsuariosController {
     @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<UsuarioPublico> {
     return this.usuariosService.cancelarAccesoTemporal(id, usuario);
+  }
+
+  /** No usar GET ni parámetros de URL para introducir secretos. */
+  @Post(":id/consultar-codigo")
+  consultarCodigo(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Body() dto: ConsultarCodigoDto,
+    @UsuarioActual() actor: UsuarioAutenticado,
+    @Res({ passthrough: true }) respuesta: Response,
+  ): Promise<{ codigo: string }> {
+    respuesta.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    respuesta.setHeader("Pragma", "no-cache");
+    respuesta.setHeader("Expires", "0");
+    return this.usuariosService.consultarCodigo(id, dto.codigoAdministradorGeneral, actor);
   }
 
   @Patch(":id/codigo")

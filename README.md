@@ -2,7 +2,7 @@
 
 Sistema institucional de gestión de inventario desarrollado para EPULEAM. El proyecto permite administrar bienes, existencias, bodegas, usuarios, solicitudes, movimientos, reportes y trazabilidad operativa mediante roles diferenciados.
 
-> Estado: versión funcional avanzada, etapa 5C.21 (revisión de consumo, devoluciones y actas). Actualizado el 12 de noviembre de 2026. Este README describe las funcionalidades presentes en el código; la aprobación funcional final exige probarlas con PostgreSQL.
+> Estado: versión funcional avanzada, etapa 5D.07 (asignaciones y recuperación protegida de códigos). Actualizado el 17 de noviembre de 2026. Esta etapa requiere una migración y una clave privada adicional; la aprobación funcional exige comprobarla con PostgreSQL.
 
 ---
 
@@ -980,8 +980,38 @@ El archivo `README.md` de la **raíz** es la única documentación general de fu
 
 ## 30. Ajustes de interfaz y permisos — Etapa 5D.06
 
-- Gestión de Usuarios: recuperada la confirmación de guardar cambios; detalle compacto y códigos de acceso protegidos mediante **hash bcrypt**, no reversibles. El código histórico **no se puede visualizar**; solo se puede restablecer con autorización del Administrador General.
+- Gestión de Usuarios: recuperada la confirmación de guardar cambios; detalle compacto y códigos de acceso protegidos con hash bcrypt. La consulta supervisada de códigos nuevos se describe en la sección 31; los códigos históricos no se pueden recuperar sin restablecerlos.
 - Inventario General: «Agregar» unidades solicita confirmación posterior y registra una entrada usando la operación ya existente. Detalles de usuarios y bienes ajustados para reducir desplazamientos.
 - Inicio: saludo con primer nombre y primer apellido aproximado. Los nombres completos se conservan en la base y documentos; para identificar apellidos sin ambigüedad en casos de tres o más nombres, en el futuro conviene separar nombres y apellidos en el modelo persistente.
 - **Advertencia de transición:** comprobar y reasignar los registros antiguos de `Sucursal Limpieza` y `Sucursal Oficina`; este parche no mueve ni elimina existencias históricas. Conservar respaldo de PostgreSQL antes de saneamiento.
 - Verificar `npm run build` en backend y frontend y probar las solicitudes de un Responsable asignado a Bodega Limpieza o Bodega Oficina antes de considerar estable la etapa.
+
+
+## 31. Recuperación supervisada de códigos — Etapa 5D.07
+
+- En el formulario de asignaciones del **Responsable**, `Bodega Limpieza` y `Bodega Oficina` se muestran como `Limpieza` y `Oficina` (solo cambia la etiqueta; conservan sus nombres reales, las existencias y los permisos).
+- La autenticación sigue validando el hash bcrypt. La recuperación autorizada requiere una **copia cifrada** mediante AES-256-GCM, nunca el código en texto plano en PostgreSQL.
+- Ruta protegida `POST /api/usuarios/:id/consultar-codigo`, accesible únicamente con JWT de Administrador y el código vigente del Administrador General. Cada consulta correcta queda en auditoría. Tras cinco intentos fallidos, se bloquea esa acción 15 minutos por usuario administrador (en memoria del proceso).
+- El Administrador General **no puede ser consultado**. En los detalles del resto de usuarios, el código revelado permanece solo en memoria temporal del navegador durante **5 minutos como máximo**, o hasta cerrar el detalle/ocultarlo. No se almacena en `localStorage` ni en contextos de React.
+- Los códigos ya registrados antes de esta migración **solo contienen hash y huella**: son matemáticamente irrecuperables. Para habilitar «Ver» en un usuario antiguo, utiliza una vez **Editar → Cambiar código**, introduciendo el código del Administrador General. No es necesario modificar las contraseñas de todos los usuarios si no van a consultarse.
+
+### Instalación imprescindible antes de reiniciar el backend
+
+1. **Respaldar PostgreSQL** y verificar que el código estable sigue guardado en Git.
+2. Generar **una sola vez** una clave aleatoria de 32 bytes en la terminal local de confianza:
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+   ```
+
+3. Guardarla como `ACCESS_CODE_ENCRYPTION_KEY=<64 caracteres hexadecimales>` en `backend/.env` (no en Git), o como variable protegida del hosting. Es diferente de `ACCESS_CODE_PEPPER` y `JWT_SECRET`. **Conservar siempre la misma clave y una copia de seguridad segura**: perderla impide consultar los códigos cifrados. Nunca ponerla en el frontend ni en un documento público.
+4. Con PostgreSQL activo, desde `backend`, ejecutar la migración TypeORM:
+
+   ```powershell
+   npm run typeorm -- migration:run -d src/database/data-source.ts
+   ```
+
+   Se agrega únicamente la columna nullable `usuarios.codigo_acceso_cifrado` y se mantienen intactos los hashes existentes.
+5. Comprobar `npm run build` en ambas carpetas; iniciar backend y frontend. Probar con un usuario de prueba nuevo, y con otro antiguo cuyo código se restablezca una vez.
+
+**Producción:** usar obligatoriamente HTTPS, proteger el acceso a cPanel y a la clave privada y no registrar solicitudes HTTP con el código de autorización. Nunca guardar la respuesta de consulta ni el código introducido en logs de aplicaciones o proxies. No ejecutar migraciones sobre producción sin respaldo.
