@@ -259,6 +259,7 @@ export function UsuariosProvider({ children }: Props) {
       try {
         usuarioCreado = await crearUsuarioApi({
           nombre: nuevoUsuario.nombre.trim(),
+          correo: nuevoUsuario.correo.trim().toLowerCase(),
           telefono: nuevoUsuario.telefono?.trim() || undefined,
           rol: convertirRolFrontend(nuevoUsuario.rol),
           codigoAcceso: nuevoUsuario.codigoAcceso?.trim(),
@@ -329,6 +330,7 @@ export function UsuariosProvider({ children }: Props) {
         const data = await editarUsuarioApi(idTexto, {
           horarioAcceso: usuarioActualizado.horarioAcceso ?? null,
           nombre: usuarioActualizado.nombre.trim(),
+          correo: usuarioActualizado.correo.trim().toLowerCase(),
           telefono: usuarioActualizado.telefono?.trim() || "",
           rol: convertirRolFrontend(usuarioActualizado.rol),
         });

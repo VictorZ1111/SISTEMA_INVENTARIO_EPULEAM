@@ -47,6 +47,12 @@ export interface UsuarioPublico {
 export class UsuariosService implements OnApplicationBootstrap {
   private readonly logger = new Logger(UsuariosService.name);
   private readonly rondasBcrypt = 12;
+  /** Cuentas heredadas: pueden seguir accediendo durante la migración, no se asignan a nuevos usuarios. */
+  private readonly correosCompartidosHeredados = new Set([
+    "administrador@epuleam.com",
+    "supervisor@epuleam.com",
+    "responsable@epuleam.com",
+  ]);
   /** Límite básico por sesión administrativa; se reinicia con el proceso. */
   private readonly consultasFallidas = new Map<string, { intentos: number; hasta: number }>();
 
@@ -137,11 +143,12 @@ export class UsuariosService implements OnApplicationBootstrap {
   }
 
   async crear(dto: CrearUsuarioDto, actor: UsuarioAutenticado): Promise<UsuarioPublico> {
+    const correo = await this.validarCorreoIndividualDisponible(dto.correo);
     await this.validarCodigoDisponible(dto.codigoAcceso);
 
     const usuario = this.usuariosRepository.create({
       nombre: normalizarNombre(dto.nombre),
-      correo: this.obtenerCorreoPorRol(dto.rol),
+      correo,
       telefono: this.normalizarTelefono(dto.telefono),
       codigoAccesoHash: await this.crearHashCodigo(dto.codigoAcceso),
       codigoAccesoBusqueda: this.crearHuellaCodigo(dto.codigoAcceso),
@@ -152,7 +159,7 @@ export class UsuariosService implements OnApplicationBootstrap {
       horarioAcceso: validarHorarioSemanal(dto.horarioAcceso ?? null),
     });
 
-    const guardado = await this.usuariosRepository.save(usuario);
+    const guardado = await this.guardarConCorreoIndividual(usuario);
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -189,7 +196,10 @@ export class UsuariosService implements OnApplicationBootstrap {
 
     if (dto.rol !== undefined) {
       usuario.rol = dto.rol;
-      usuario.correo = this.obtenerCorreoPorRol(dto.rol);
+    }
+
+    if (dto.correo !== undefined) {
+      usuario.correo = await this.validarCorreoIndividualDisponible(dto.correo, usuario.id);
     }
 
     if (dto.horarioAcceso !== undefined) {
@@ -198,7 +208,7 @@ export class UsuariosService implements OnApplicationBootstrap {
       usuario.accesoTemporalHasta = null;
     }
 
-    const guardado = await this.usuariosRepository.save(usuario);
+    const guardado = await this.guardarConCorreoIndividual(usuario);
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -456,14 +466,43 @@ export class UsuariosService implements OnApplicationBootstrap {
     }
   }
 
-  private obtenerCorreoPorRol(rol: RolUsuario): string {
-    const correos: Record<RolUsuario, string> = {
-      [RolUsuario.ADMINISTRADOR]: "administrador@epuleam.com",
-      [RolUsuario.SUPERVISOR]: "supervisor@epuleam.com",
-      [RolUsuario.RESPONSABLE]: "responsable@epuleam.com",
-    };
+  /** Traduce el conflicto de unicidad de PostgreSQL a un mensaje que la interfaz puede mostrar. */
+  private async guardarConCorreoIndividual(usuario: Usuario): Promise<Usuario> {
+    try {
+      return await this.usuariosRepository.save(usuario);
+    } catch (error: unknown) {
+      const driverError = (error as { driverError?: { code?: string; constraint?: string } })?.driverError;
+      if (driverError?.code === "23505" && driverError.constraint === "UQ_USUARIOS_CORREO_INDIVIDUAL") {
+        throw new ConflictException("Este correo ya pertenece a otro usuario.");
+      }
+      throw error;
+    }
+  }
 
-    return correos[rol];
+  /** Asegura que un correo identifique a una sola persona, sin reescribir cuentas antiguas. */
+  private async validarCorreoIndividualDisponible(
+    correoRecibido: string,
+    usuarioExcluidoId?: string,
+  ): Promise<string> {
+    const correo = this.normalizarCorreo(correoRecibido);
+    if (this.correosCompartidosHeredados.has(correo)) {
+      throw new ConflictException(
+        "Ese correo se utilizaba para varias cuentas. Ingresa el correo individual del trabajador.",
+      );
+    }
+
+    const consulta = this.usuariosRepository
+      .createQueryBuilder("usuario")
+      .where("LOWER(TRIM(usuario.correo)) = :correo", { correo });
+    if (usuarioExcluidoId) {
+      consulta.andWhere("usuario.id <> :usuarioExcluidoId", { usuarioExcluidoId });
+    }
+
+    if ((await consulta.getCount()) > 0) {
+      throw new ConflictException("Este correo ya pertenece a otro usuario.");
+    }
+
+    return correo;
   }
 
   private normalizarTelefono(telefono?: string): string | null {

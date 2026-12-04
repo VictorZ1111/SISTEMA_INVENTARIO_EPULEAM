@@ -48,6 +48,7 @@ export interface AsignacionDirectorioBackend {
 
 export interface CrearUsuarioApiPayload {
   nombre: string;
+  correo: string;
   telefono?: string;
   rol: RolBackend;
   codigoAcceso?: string;
@@ -57,6 +58,7 @@ export interface CrearUsuarioApiPayload {
 export interface EditarUsuarioApiPayload {
   horarioAcceso?: HorarioSemanal;
   nombre: string;
+  correo: string;
   telefono: string;
   rol: RolBackend;
 }

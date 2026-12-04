@@ -35,4 +35,6 @@ export interface UsuarioSesion {
   bodegasAsignadas?: string[];
   esAdministradorGeneral?: boolean;
   horarioAcceso?: HorarioSemanal;
+  accesoTemporalPermitido?: boolean | null;
+  accesoTemporalHasta?: string | null;
 }

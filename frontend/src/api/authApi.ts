@@ -1,5 +1,6 @@
 import { clienteApi } from "./clienteApi";
 import type { EstadoUsuario } from "../tipos/usuario";
+import type { HorarioSemanal } from "../tipos/horarioAcceso";
 
 export type RolBackend = "administrador" | "supervisor" | "responsable";
 
@@ -11,6 +12,9 @@ export interface UsuarioBackend {
   rol: RolBackend;
   estado: EstadoUsuario;
   esAdministradorGeneral: boolean;
+  horarioAcceso?: HorarioSemanal;
+  accesoTemporalPermitido?: boolean | null;
+  accesoTemporalHasta?: string | null;
 }
 
 export interface RespuestaLoginBackend {

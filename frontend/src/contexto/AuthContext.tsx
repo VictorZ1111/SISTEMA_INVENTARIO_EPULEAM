@@ -104,6 +104,9 @@ async function construirUsuarioSesion(
     bodegasAsignadas,
     bodegaAsignada: bodegasAsignadas[0] || "",
     esAdministradorGeneral: usuarioBackend.esAdministradorGeneral,
+    horarioAcceso: usuarioBackend.horarioAcceso ?? null,
+    accesoTemporalPermitido: usuarioBackend.accesoTemporalPermitido ?? null,
+    accesoTemporalHasta: usuarioBackend.accesoTemporalHasta ?? null,
   };
 }
 

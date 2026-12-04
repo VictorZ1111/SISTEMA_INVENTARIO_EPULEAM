@@ -43,6 +43,23 @@ describe("Horario aplicado únicamente al envío de solicitudes", () => {
     })).toThrow(ForbiddenException);
   });
 
+  it("informa la restricción de solicitudes de dos horas y cómo contactar al administrador", () => {
+    try {
+      verificarSolicitudPorHorario(horario, dentro, {
+        permitido: false,
+        hasta: new Date(dentro.getTime() + 2 * 60 * 60_000),
+      });
+      throw new Error("Se esperaba ForbiddenException");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+      const respuesta = (error as ForbiddenException).getResponse();
+      expect(respuesta).toEqual(expect.objectContaining({
+        code: "SOLICITUDES_TEMPORALMENTE_RESTRINGIDAS",
+        message: expect.stringContaining("Ponte en contacto con el administrador"),
+      }));
+    }
+  });
+
   it("ignora una excepción caducada", () => {
     expect(() => verificarSolicitudPorHorario(horario, fuera, {
       permitido: true,

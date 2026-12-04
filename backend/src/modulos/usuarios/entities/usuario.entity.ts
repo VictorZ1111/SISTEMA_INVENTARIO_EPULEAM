@@ -92,6 +92,14 @@ export class Usuario {
   @Column({ name: "acceso_temporal_hasta", type: "timestamptz", nullable: true, default: null })
   accesoTemporalHasta!: Date | null;
 
+  /** Consecutivos de inicio de sesión. Solo el backend puede leerlos o modificarlos. */
+  @Column({ name: "intentos_fallidos_login", type: "integer", default: 0, select: false })
+  intentosFallidosLogin!: number;
+
+  /** Bloqueo del inicio de sesión, independiente del estado de cuenta y del horario de solicitudes. */
+  @Column({ name: "bloqueado_hasta_login", type: "timestamptz", nullable: true, default: null, select: false })
+  bloqueadoHastaLogin!: Date | null;
+
   @OneToMany(
     () => UsuarioBodega,
     (asignacion) => asignacion.usuario,

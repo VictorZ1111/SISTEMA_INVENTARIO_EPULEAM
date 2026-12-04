@@ -7,6 +7,8 @@ import { UsuariosModule } from "../usuarios/usuarios.module";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { JwtStrategy } from "./strategies/jwt.strategy";
+import { ProteccionIntentosLoginService } from "./proteccion-intentos-login.service";
+import { LimiteSolicitudesLoginService } from "./limite-solicitudes-login.service";
 
 @Module({
   imports: [
@@ -20,7 +22,7 @@ import { JwtStrategy } from "./strategies/jwt.strategy";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, ProteccionIntentosLoginService, LimiteSolicitudesLoginService],
   exports: [JwtModule, PassportModule, AuthService],
 })
 export class AuthModule {}

@@ -60,9 +60,10 @@ export function verificarSolicitudPorHorario(
   if (excepcion?.hasta && excepcion.permitido !== null && excepcion.permitido !== undefined &&
       new Date(excepcion.hasta).getTime() > fecha.getTime()) {
     if (excepcion.permitido) return;
+    const minutosRestantes = Math.max(1, Math.ceil((new Date(excepcion.hasta).getTime() - fecha.getTime()) / 60000));
     throw new ForbiddenException({
       code: "SOLICITUDES_TEMPORALMENTE_RESTRINGIDAS",
-      message: "No puedes enviar solicitudes durante la restricción temporal configurada por Administración.",
+      message: `El envío de solicitudes está restringido temporalmente por Administración durante 2 horas. Tiempo restante aproximado: ${minutosRestantes} minutos. Ponte en contacto con el administrador si necesitas realizar una solicitud.`,
     });
   }
   if (!estaDentroDeHorarioSemanal(horario, fecha)) {

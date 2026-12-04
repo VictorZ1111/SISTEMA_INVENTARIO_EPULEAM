@@ -66,19 +66,20 @@ interface ConfirmacionOperacion {
   ejecutar: () => Promise<void>;
 }
 
-const DOMINIO_CORREO = "@epuleam.com";
 const CORREO_ADMINISTRADOR_GENERAL = "admin@epuleam.com";
 
 function esAdministradorGeneral(usuario: Usuario) {
   return Boolean(usuario.esAdministradorGeneral) ||
     usuario.correo.trim().toLowerCase() === CORREO_ADMINISTRADOR_GENERAL;
 }
+const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const REGEX_CELULAR = /^\d{10}$/;
 const REGEX_CODIGO = /^(?=(?:[^A-Za-z]*[A-Za-z]){2}[^A-Za-z]*$)(?=(?:\D*\d){5}\D*$)\S{8}$/;
 
 const formularioInicial: FormularioUsuario = {
   nombres: "",
   apellidos: "",
-  correoUsuario: "responsable",
+  correoUsuario: "",
   rol: "responsable",
   telefono: "",
   bodegasAsignadas: [],
@@ -110,12 +111,6 @@ function generarCodigoAcceso(rol: RolUsuario) {
     [caracteres[i], caracteres[indice]] = [caracteres[indice], caracteres[i]];
   }
   return caracteres.join("");
-}
-
-function obtenerCorreoUsuarioPorRol(rol: RolUsuario) {
-  if (rol === "admin") return "administrador";
-  if (rol === "responsable") return "responsable";
-  return "supervisor";
 }
 
 type FiltroAcceso = "todos" | "activo" | "inactivo";
@@ -389,10 +384,6 @@ function UsuariosAdmin() {
     setFormulario((formularioActual) => ({
       ...formularioActual,
       rol,
-      correoUsuario:
-        usuarioEditando && esAdministradorGeneral(usuarioEditando)
-          ? "admin"
-          : obtenerCorreoUsuarioPorRol(rol),
       bodegasAsignadas:
         rol === "admin"
           ? []
@@ -442,9 +433,7 @@ function UsuariosAdmin() {
 
     setFormulario({
       ...separarNombreCompleto(usuario.nombre),
-      correoUsuario: esAdministradorGeneral(usuario)
-        ? "admin"
-        : obtenerCorreoUsuarioPorRol(usuario.rol),
+      correoUsuario: usuario.correo,
       rol: usuario.rol,
       telefono: usuario.telefono || "",
       // Solo al guardar se migran asignaciones auxiliares antiguas a la bodega real.
@@ -477,15 +466,34 @@ function UsuariosAdmin() {
     const nombres = formulario.nombres.trim();
     const apellidos = formulario.apellidos.trim();
     const nombre = `${nombres} ${apellidos}`.trim();
-    const correoUsuario =
-      usuarioEditando && esAdministradorGeneral(usuarioEditando)
-        ? "admin"
-        : obtenerCorreoUsuarioPorRol(formulario.rol);
-    const correoCompleto = `${correoUsuario}${DOMINIO_CORREO}`;
+    const correoCompleto = formulario.correoUsuario.trim().toLowerCase();
     const codigoAcceso = formulario.codigoAcceso.trim();
 
     if (nombres.length < 2 || apellidos.length < 2) {
       mostrarMensaje("error", "Ingresa los nombres y apellidos del usuario.");
+      return null;
+    }
+
+    if (!REGEX_CORREO.test(correoCompleto) || correoCompleto.length > 150) {
+      mostrarMensaje("error", "Ingresa un correo electrónico válido y completo (máximo 150 caracteres).");
+      return null;
+    }
+
+    if (["administrador@epuleam.com", "supervisor@epuleam.com", "responsable@epuleam.com"].includes(correoCompleto)) {
+      mostrarMensaje("error", "Ese correo era compartido por rol. Registra el correo individual del trabajador.");
+      return null;
+    }
+
+    if (usuarios.some((usuario) =>
+      usuario.correo.trim().toLowerCase() === correoCompleto &&
+      String(usuario.id) !== String(usuarioEditando?.id ?? "")
+    )) {
+      mostrarMensaje("error", "Ese correo ya está asignado a otro usuario.");
+      return null;
+    }
+
+    if (formulario.telefono && !REGEX_CELULAR.test(formulario.telefono)) {
+      mostrarMensaje("error", "El celular debe contener exactamente 10 dígitos.");
       return null;
     }
 
@@ -1147,11 +1155,32 @@ function UsuariosAdmin() {
                         ]} />
                     </div>
                     <div className="campo-formulario">
-                      <label>Correo institucional *</label>
-                      <div className="correo-institucional-compacto">
-                        <input value={formulario.correoUsuario} disabled readOnly aria-label="Correo institucional generado según el rol" />
-                        <span>{DOMINIO_CORREO}</span>
-                      </div>
+                      <label htmlFor="usuario-correo-individual">Correo institucional *</label>
+                      <input
+                        id="usuario-correo-individual"
+                        type="email"
+                        autoComplete="off"
+                        required
+                        maxLength={150}
+                        value={formulario.correoUsuario}
+                        onChange={(evento) => actualizarCampo("correoUsuario", evento.target.value)}
+                        placeholder="usuario@epuleam.com"
+                      />
+                    </div>
+                    <div className="campo-formulario">
+                      <label htmlFor="usuario-celular">Celular (opcional)</label>
+                      <input
+                        id="usuario-celular"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        pattern="[0-9]{10}"
+                        title="Ingresa 10 dígitos numéricos o deja el campo vacío."
+                        maxLength={10}
+                        value={formulario.telefono}
+                        onChange={(evento) => actualizarCampo("telefono", evento.target.value.replace(/\D/g, "").slice(0, 10))}
+                        placeholder="Ej.: 09XXXXXXXX"
+                      />
                     </div>
                 {!usuarioEditando && (
                   <div className="campo-formulario usuario-datos-ancho">
@@ -1584,7 +1613,7 @@ function UsuariosAdmin() {
                   <div className="usuario-detalle-campos">
                     {[
                       { nombre: "Nombre completo", valor: usuarioDetalle.nombre },
-                      { nombre: "Teléfono", valor: usuarioDetalle.telefono || "Sin registrar" },
+                      { nombre: "Celular", valor: usuarioDetalle.telefono || "Sin registrar" },
                       { nombre: "Correo institucional", valor: usuarioDetalle.correo },
                       { nombre: "Rol", valor: obtenerNombreRol(usuarioDetalle.rol) },
                     ].map((dato) => (

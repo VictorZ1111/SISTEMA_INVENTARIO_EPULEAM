@@ -11,7 +11,6 @@ import logoUleam from "../../assets/logos/ULEAM.png";
 import "../../estilos/login.css";
 
 const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const REGEX_CODIGO = /^(?=(?:[^A-Za-z]*[A-Za-z]){2}[^A-Za-z]*$)(?=(?:\D*\d){5}\D*$)\S{8}$/;
 // El usuario pidió apreciar al menos un ciclo del logo tras pulsar Ingresar.
 const TIEMPO_MINIMO_LOADER_INGRESO_MS = 1650;
 
@@ -61,10 +60,8 @@ function InicioSesion() {
       return;
     }
 
-    if (!REGEX_CODIGO.test(codigoAcceso.trim())) {
-      setMensajeError(
-        "El código debe tener 2 letras, 5 números y 1 carácter especial (8 caracteres y sin espacios).",
-      );
+    if (!codigoAcceso.trim()) {
+      setMensajeError("Ingresa tu código de acceso.");
       return;
     }
 
@@ -152,7 +149,9 @@ function InicioSesion() {
                   setCodigoAcceso(e.target.value);
                   setMensajeError("");
                 }}
-                placeholder="Ej: AD12345!"
+                placeholder="Código de acceso"
+                maxLength={128}
+                autoComplete="off"
                 required
                 disabled={enviando || cargandoSesion}
               />
