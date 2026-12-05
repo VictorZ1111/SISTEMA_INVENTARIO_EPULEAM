@@ -8,18 +8,44 @@ import JSZip from "../vendor/jszip.min.js";
 import plantillaEntrega from "../assets/plantillas/acta-entrega-recepcion.docx?url";
 import plantillaRecepcion from "../assets/plantillas/acta-recepcion-interna.docx?url";
 
-export interface DatosActaWord {
+export const RECEPTORA_INTERNA = "Ing. Irma Velásquez Bravo";
+const CARGO_RECEPTORA_INTERNA = "Gerente General";
+
+interface DatosActaBase {
   id: string;
-  tipo: "entrega" | "recepcion";
   fecha: string;
   codigo: string | null;
   bien: string;
   cantidad: number;
+  unidad?: string | null;
   origen: string;
   destino: string;
   observacion: string;
+  entregante: string;
+  receptor?: string | null;
+  referencia?: string | null;
+  atributos?: {
+    serie: string | null;
+    modelo: string | null;
+    marca: string | null;
+    material: string | null;
+    color: string | null;
+    procedencia: string | null;
+  };
   revertido: boolean;
 }
+
+export type DatosActaWord = DatosActaBase & (
+  | { tipo: "interna" | "recepcion" | "devolucion" }
+  | { tipo: "prestamo"; fechaDevolucion: string }
+);
+
+const TITULOS: Record<DatosActaWord["tipo"], string> = {
+  interna: "ACTA INTERNA",
+  recepcion: "ACTA DE RECEPCIÓN DE BIENES",
+  devolucion: "ACTA DE DEVOLUCIÓN DE BIENES",
+  prestamo: "ACTA DE ENTREGA–RECEPCIÓN EN CALIDAD DE PRÉSTAMO",
+};
 
 interface ArchivoZip { async(tipo: "string"): Promise<string> }
 interface ArchivoDocx {
@@ -63,7 +89,7 @@ function reemplazarNodosTexto(xml: string, reemplazar: (texto: string) => string
 }
 
 function fechaDocumento(valor: string): { dia: string; mes: string; anio: string } {
-  const fecha = new Date(valor);
+  const fecha = new Date(/^\d{4}-\d{2}-\d{2}$/.test(valor) ? `${valor}T12:00:00-05:00` : valor);
   if (!Number.isFinite(fecha.getTime())) return { dia: "[Día]", mes: "[Mes]", anio: "[Año]" };
   const opciones = { timeZone: "America/Guayaquil" };
   const dia = new Intl.DateTimeFormat("es-EC", { ...opciones, day: "numeric" }).format(fecha);
@@ -72,33 +98,77 @@ function fechaDocumento(valor: string): { dia: string; mes: string; anio: string
   return { dia, mes, anio };
 }
 
+function fechaLarga(valor: string): string {
+  const { dia, mes, anio } = fechaDocumento(valor);
+  return `${dia} de ${mes} de ${anio}`;
+}
+
+function usaTablaDetallada(tipo: DatosActaWord["tipo"]) {
+  return tipo === "interna" || tipo === "devolucion";
+}
+
 function reemplazarTextosDocumentales(xml: string, datos: DatosActaWord): string {
-  const { dia, mes, anio } = fechaDocumento(datos.fecha);
+  const { tipo, entregante } = datos;
+  const { anio } = fechaDocumento(datos.fecha);
   const origen = datos.origen?.trim() || "[Origen por completar]";
   const destino = datos.destino?.trim() || "[Destino por completar]";
-  let posicionArea = 0;
-  let posicionDependenciaRecepcion = 0;
-  const texto = reemplazarNodosTexto(xml, (fragmento) => {
-    const valores: Record<string, string> = {
-      "[Ciudad]": "Manta",
-      "[Día]": dia,
-      "[Mes]": mes,
-      "[Año]": anio,
-    };
-    if (fragmento in valores) return valores[fragmento];
-    if (fragmento === "[Área / Bodega / Sucursal]") {
-      const indice = posicionArea++;
-      return indice === 2 ? destino : origen;
+  const receptor = tipo === "interna" ? RECEPTORA_INTERNA : datos.receptor?.trim() || "[Nombre de quien recibe]";
+  const cargoEntrega = tipo === "interna" ? "Custodio de Administración General" : tipo === "devolucion" ? "Supervisor" : "Administrador";
+  const cargoRecepcion = tipo === "interna" ? CARGO_RECEPTORA_INTERNA : tipo === "devolucion" ? "Administrador" : "Supervisor";
+  const titulo = TITULOS[tipo];
+  const referencia = datos.referencia?.trim();
+  const novedad = datos.observacion?.trim() || "[Observaciones por completar]";
+  let firmaDetallada = 0;
+  const propositos: Record<DatosActaWord["tipo"], string> = {
+    interna: `Se deja constancia del ingreso de los bienes detallados a ${destino}. El control de custodia corresponde a Administración General.`,
+    recepcion: `Se deja constancia de la entrega efectiva de los bienes detallados desde ${origen} a ${destino}.${referencia ? ` Solicitud de referencia ${referencia}.` : ""}`,
+    devolucion: `Se deja constancia de la devolución de los bienes detallados desde ${origen} a ${destino}.${referencia ? ` Referencia ${referencia}.` : ""}`,
+    prestamo: `Primera. Objeto. Se entregan en calidad de préstamo los bienes detallados desde ${origen} a ${destino}.${referencia ? ` Referencia del préstamo ${referencia}.` : ""}`,
+  };
+
+  return xml.replace(/<w:p(?=[\s>])[\s\S]*?<\/w:p>/g, (parrafo) => {
+    const partes: string[] = [];
+    reemplazarNodosTexto(parrafo, (texto) => { partes.push(texto); return undefined; });
+    const texto = partes.join("").trim();
+    if (texto.startsWith("ACTA DE ")) return escribirCelda(parrafo, titulo);
+    if (texto.startsWith("En la ciudad de Manta")) {
+      return escribirCelda(parrafo, `En la ciudad de Manta, el ${fechaLarga(datos.fecha)}, comparecen a la firma de la presente acta.`);
     }
-    if (datos.tipo === "recepcion") {
-      // Los cargos, firmantes, objetivo y estado de entrega son campos pendientes
-      // de validación institucional: conservar exactamente el texto de la plantilla.
-      if (fragmento === "[Dependencia]") return posicionDependenciaRecepcion++ === 0 ? origen : destino;
+    if (texto.startsWith("Por una parte")) {
+      return escribirCelda(parrafo, `Comparecen ${entregante}, en calidad de ${cargoEntrega}, y ${receptor}, en calidad de ${cargoRecepcion}.`);
     }
-    return undefined;
+    if (texto.startsWith("A continuación, se detallan") || texto.startsWith("La entrega se realiza")) {
+      return escribirCelda(parrafo, propositos[tipo]);
+    }
+    if (texto.startsWith("Observación:")) return escribirCelda(parrafo, `Observaciones. ${novedad}`);
+    if (texto.startsWith("Para constancia")) {
+      if (tipo === "prestamo" && datos.tipo === "prestamo") {
+        const condiciones = escribirCelda(parrafo, "Segunda. Condiciones del préstamo. Los bienes deben utilizarse para el fin acordado, conservarse y devolverse con sus accesorios. Su cesión requiere autorización.");
+        const plazo = escribirCelda(parrafo, `Tercera. Plazo. Desde el ${fechaLarga(datos.fecha)} hasta el ${fechaLarga(datos.fechaDevolucion)}.`);
+        return condiciones + plazo;
+      }
+      return escribirCelda(parrafo, "Para constancia, las partes suscriben la presente acta en el lugar y fecha señalados.");
+    }
+    if (texto === "ENTREGA") {
+      if (tipo === "devolucion") return escribirCelda(parrafo, "DEVUELVE");
+      if (tipo === "interna") return escribirCelda(parrafo, "CUSTODIO");
+    }
+    if (texto.includes("[Nombre completo]") || texto.startsWith("[Nombre del/la")) {
+      const esEntrega = texto.includes("[Nombre completo]") ? firmaDetallada++ === 0 : texto.startsWith("[Nombre del/la Entregante]");
+      return reemplazarNodosTexto(parrafo, (fragmento) => {
+        if (["[Nombre completo]", "[Nombre del/la Entregante]", "[Nombre del/la Receptor/a]"].includes(fragmento)) {
+          return esEntrega ? entregante : receptor;
+        }
+        if (fragmento === "[Cargo]") return esEntrega ? cargoEntrega : cargoRecepcion;
+        if (fragmento === "[Dependencia]" || fragmento === "[Área / Bodega / Sucursal]") {
+          if (tipo === "interna") return esEntrega ? "Administración General" : "Gerencia General";
+          return esEntrega ? origen : destino;
+        }
+        return undefined;
+      });
+    }
+    return parrafo.replace(/No\. ____-2026/g, `No. ____-${anio === "[Año]" ? "2026" : anio}`);
   });
-  // El número oficial se deja por asignar. Solo cambia el año según el movimiento.
-  return texto.replace(/No\. ____-2026/g, `No. ____-${anio === "[Año]" ? "2026" : anio}`);
 }
 
 /** Actualiza una celda de una tabla sin perder sus bordes, fuentes ni estilos. */
@@ -114,18 +184,22 @@ function escribirCelda(celda: string, nuevoTexto: string): string {
 function rellenarFilasDeBienes(xml: string, datos: DatosActaWord): string {
   let tablaVigente = 0;
   return xml.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, (tabla) => {
-    // La primera tabla en entrega contiene el número del acta, no los bienes.
+    const detallada = usaTablaDetallada(datos.tipo);
+    // La primera tabla del formato breve guarda el número del acta.
     const indiceTabla = tablaVigente++;
-    const tablaBienes = datos.tipo === "entrega" ? indiceTabla === 1 : indiceTabla === 0;
-    if (!tablaBienes) return tabla;
+    if (indiceTabla !== (detallada ? 0 : 1)) return tabla;
     let indiceFila = 0;
-    return tabla.replace(/<w:tr[\s\S]*?<\/w:tr>/g, (fila) => {
+    return tabla.replace(/<w:tr(?=[\s>])[\s\S]*?<\/w:tr>/g, (fila) => {
       const i = indiceFila++;
-      if (i === 0) return fila; // encabezados
-      const columnas = datos.tipo === "entrega"
-        ? i === 1 ? ["1", datos.bien, String(datos.cantidad)] : [String(i), "", ""]
-        : i === 1 ? ["1", datos.codigo || "[Código por completar]", datos.bien, String(datos.cantidad), "", "", "", "", "", datos.destino, ""]
-          : [String(i), "", "", "", "", "", "", "", "", "", ""];
+      if (i === 0) return fila;
+      if (i > 1) return "";
+      const atributos = datos.atributos;
+      const cantidad = `${datos.cantidad} ${datos.unidad || ""}`.trim();
+      const columnas = detallada
+        ? ["1", datos.codigo || "[Código por completar]", datos.bien, cantidad, atributos?.serie ?? "",
+          atributos?.modelo ?? "", atributos?.marca ?? "", atributos?.material ?? "", atributos?.color ?? "",
+          datos.destino, atributos?.procedencia ?? ""]
+        : ["1", datos.bien, cantidad];
       let columna = 0;
       return fila.replace(/<w:tc>[\s\S]*?<\/w:tc>/g, (celda) => escribirCelda(celda, columnas[columna++] ?? ""));
     });
@@ -134,7 +208,7 @@ function rellenarFilasDeBienes(xml: string, datos: DatosActaWord): string {
 
 export async function crearActaWord(datos: DatosActaWord, bytesPlantilla?: ArrayBuffer): Promise<Uint8Array> {
   const cargadorZip: LectorZip = JSZip;
-  const plantilla = datos.tipo === "recepcion" ? plantillaRecepcion : plantillaEntrega;
+  const plantilla = usaTablaDetallada(datos.tipo) ? plantillaRecepcion : plantillaEntrega;
   let contenido: ArrayBuffer;
   if (bytesPlantilla) contenido = bytesPlantilla;
   else {
@@ -155,7 +229,7 @@ export async function crearActaWord(datos: DatosActaWord, bytesPlantilla?: Array
 export async function descargarActaWord(datos: DatosActaWord): Promise<void> {
   const docx = await crearActaWord(datos);
   const referencia = datos.id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 28);
-  const clase = datos.tipo === "recepcion" ? "Recepcion_Interna" : "Entrega_Recepcion";
+  const clase = datos.tipo.charAt(0).toUpperCase() + datos.tipo.slice(1);
   const nombre = `${datos.revertido ? "REVERTIDA_" : ""}Acta_${clase}_${referencia}.docx`;
   const url = URL.createObjectURL(new Blob([docx as BlobPart], { type: TIPO_DOCX }));
   const enlace = document.createElement("a");

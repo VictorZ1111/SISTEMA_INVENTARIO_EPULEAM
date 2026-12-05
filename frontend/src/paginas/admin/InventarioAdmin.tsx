@@ -1,3 +1,5 @@
+import AccionesNotificaciones from "../../componentes/AccionesNotificaciones";
+import CampoCantidad from "../../componentes/CampoCantidad";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
@@ -11,10 +13,11 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import TablaBase from "../../componentes/TablaBase";
+import TablaInventarioGeneral from "../../componentes/TablaInventarioGeneral";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import "../../estilos/inventario-formularios.css";
 
+import { cantidadValida, opcionesUnidad } from "../../utilidades/cantidades";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import { clienteApi } from "../../api/clienteApi";
 import { registrarEntradaInventarioGeneralApi } from "../../api/movimientosApi";
@@ -68,6 +71,7 @@ interface FormularioDistribucion {
 }
 
 interface FormularioProducto {
+  unidad: string;
   codigo: string;
   descripcion: string;
   cantidad: string;
@@ -97,6 +101,7 @@ type FiltroTipo = "todos" | TipoProducto;
 type FiltroEstadoBien = "todos" | EstadoBien;
 
 interface ItemInventarioGeneral {
+  unidad: string;
   id: string;
   productoId: string | number;
   codigo: string;
@@ -130,6 +135,7 @@ const formularioDistribucionInicial: FormularioDistribucion = {
 };
 
 const formularioProductoInicial: FormularioProducto = {
+  unidad: "Unidad",
   codigo: "",
   descripcion: "",
   cantidad: "1",
@@ -166,6 +172,7 @@ function obtenerItemDesdeProducto(producto: Producto): ItemInventarioGeneral {
     codigo: producto.codigo,
     descripcion: producto.descripcion,
     categoria: producto.categoria,
+    unidad: producto.unidad,
     cantidad: producto.cantidad,
     ubicacion: producto.ubicacion,
     custodioActual: producto.custodioActual,
@@ -198,7 +205,7 @@ function InventarioAdmin() {
     distribuirAutomaticamenteConsumible,
   } = useInventario();
 
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, unidades, permiteDecimales, abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
 
   const [modalCrearProducto, setModalCrearProducto] = useState(false);
@@ -445,7 +452,7 @@ function InventarioAdmin() {
     }
 
 
-    if (Number.isNaN(cantidad) || cantidad < 0) {
+    if (!cantidadValida(cantidad, permiteDecimales(formularioProducto.unidad))) {
       mostrarMensaje("error", "La cantidad debe ser válida.");
       return;
     }
@@ -484,7 +491,7 @@ function InventarioAdmin() {
         formularioProducto.codigoUleam.trim() ||
         formularioProducto.codigo.trim(),
       categoria: formularioProducto.categoria,
-      unidad: "Unidad",
+      unidad: formularioProducto.unidad,
       observacion: formularioProducto.observacion.trim(),
       estado: "activo",
     });
@@ -508,6 +515,7 @@ function InventarioAdmin() {
       codigo: producto.codigo,
       descripcion: producto.descripcion,
       cantidad: String(producto.cantidad),
+      unidad: producto.unidad,
       tipoProducto: producto.tipoProducto,
       empresa:
         producto.tipoProducto === "no_consumible"
@@ -595,7 +603,7 @@ function InventarioAdmin() {
         formularioProducto.codigoUleam.trim() ||
         formularioProducto.codigo.trim(),
       categoria: formularioProducto.categoria,
-      unidad: "Unidad",
+      unidad: formularioProducto.unidad,
       observacion: formularioProducto.observacion.trim(),
       estado: productoEditar.estado,
     }, { sinAjusteCantidad: true });
@@ -697,7 +705,7 @@ function InventarioAdmin() {
       if (campo === "cantidad") {
         const cantidad = Number(valor);
 
-        if (Number.isNaN(cantidad) || cantidad <= 1) {
+        if (Number.isNaN(cantidad) || cantidad < (permiteDecimales(productoDistribuir?.unidad) ? 0.002 : 2)) {
           formularioActualizado.destinosMultiples = [];
         }
       }
@@ -733,10 +741,10 @@ function InventarioAdmin() {
 
     const cantidad = Number(formularioDistribucion.cantidad);
 
-    if (Number.isNaN(cantidad) || cantidad <= 1) {
+    if (Number.isNaN(cantidad) || cantidad < (permiteDecimales(productoDistribuir?.unidad) ? 0.002 : 2)) {
       mostrarMensaje(
         "error",
-        "Para seleccionar más de una bodega, la cantidad debe ser mayor a 1."
+        "La cantidad debe permitir repartir una parte válida a cada bodega."
       );
       return;
     }
@@ -799,16 +807,13 @@ function InventarioAdmin() {
 
     const cantidad = Number(formularioDistribucion.cantidad);
 
-    if (Number.isNaN(cantidad) || cantidad <= 0) {
+    if (!cantidadValida(cantidad, permiteDecimales(productoDistribuir.unidad)) || cantidad <= 0) {
       mostrarMensaje("error", "Ingresa una cantidad válida.");
       return;
     }
 
     if (cantidad > productoDistribuir.cantidad) {
-      const textoDisponible =
-        productoDistribuir.cantidad === 1
-          ? "1 unidad disponible"
-          : `${productoDistribuir.cantidad} unidades disponibles`;
+      const textoDisponible = `${productoDistribuir.cantidad} ${abreviarUnidad(productoDistribuir.unidad)} disponibles`;
 
       mostrarMensaje(
         "error",
@@ -840,7 +845,7 @@ function InventarioAdmin() {
       }
 
       if (destinosAutomaticos.length > 1) {
-        if (cantidad < destinosAutomaticos.length) {
+        if (cantidad < destinosAutomaticos.length * (permiteDecimales(productoDistribuir.unidad) ? 0.001 : 1)) {
           mostrarMensaje(
             "error",
             `La cantidad debe alcanzar para los ${destinosAutomaticos.length} destinos seleccionados.`
@@ -848,7 +853,7 @@ function InventarioAdmin() {
           return;
         }
 
-        if (cantidad % destinosAutomaticos.length !== 0) {
+        if (!cantidadValida(cantidad / destinosAutomaticos.length, permiteDecimales(productoDistribuir.unidad))) {
           mostrarMensaje(
             "error",
             `La cantidad debe dividirse exactamente entre ${destinosAutomaticos.length} destinos.`
@@ -942,8 +947,8 @@ function InventarioAdmin() {
   const solicitarConfirmacionEntrada = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
     const cantidad = Number(cantidadEntrada);
-    if (!Number.isSafeInteger(cantidad) || cantidad < 1) {
-      mostrarMensaje("error", "Ingresa una cantidad entera mayor que cero.");
+    if (!cantidadValida(cantidad, permiteDecimales(productoEntrada?.unidad)) || cantidad <= 0) {
+      mostrarMensaje("error", "Ingresa una cantidad válida mayor que cero para esta unidad.");
       return;
     }
     setPendienteConfirmarEntrada(true);
@@ -952,8 +957,8 @@ function InventarioAdmin() {
   const confirmarEntrada = async () => {
     if (!productoEntrada || guardandoEntradaRef.current) return;
     const cantidad = Number(cantidadEntrada);
-    if (!Number.isSafeInteger(cantidad) || cantidad < 1) {
-      mostrarMensaje("error", "Ingresa una cantidad entera mayor que cero.");
+    if (!cantidadValida(cantidad, permiteDecimales(productoEntrada?.unidad)) || cantidad <= 0) {
+      mostrarMensaje("error", "Ingresa una cantidad válida mayor que cero para esta unidad.");
       return;
     }
     const inventarioGeneral = bodegasSistema.find(
@@ -970,7 +975,7 @@ function InventarioAdmin() {
         productoId: String(productoEntrada.id),
         bodegaDestinoId: String(inventarioGeneral.id),
         cantidad,
-        observacion: `Ingreso adicional de ${cantidad} unidades del bien ${productoEntrada.codigo}.`,
+        observacion: `Ingreso adicional de ${cantidad} ${abreviarUnidad(productoEntrada.unidad)} del bien ${productoEntrada.codigo}.`,
       });
       setProductoEntrada(null);
       setCantidadEntrada("1");
@@ -1453,14 +1458,17 @@ function InventarioAdmin() {
           <p>Registro general de todos los bienes institucionales.</p>
         </div>
 
-        <button
+        <div className="encabezado-acciones">
+          <button
           className="boton-principal inventario-boton-agregar"
           type="button"
           onClick={abrirModalCrearProducto}
         >
           <Plus size={18} />
           Agregar bien
-        </button>
+          </button>
+          <AccionesNotificaciones />
+        </div>
       </div>
 
       {mensajeSistema && (
@@ -1621,54 +1629,8 @@ function InventarioAdmin() {
         </div>
 
         <div className="tabla-inventario-scroll">
-          <TablaBase
-            columnas={[
-              "Código",
-              "Bien",
-              "Atributo",
-              "Cantidad",
-              "Bodega",
-              "Estado",
-              "Acciones",
-            ]}
-            mensajeVacio="No existen bienes registrados en el inventario"
-          >
-            {itemsFiltrados.length > 0
-              ? itemsFiltrados.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <strong>{item.codigo}</strong>
-                    </td>
-
-                    <td>
-                      <div className="celda-producto">
-                        <strong>{item.descripcion}</strong>
-
-                        <span>{item.categoria}</span>
-                      </div>
-                    </td>
-
-                    <td>
-                      {item.tipoProducto === "no_consumible"
-                        ? item.empresa || "No registrado"
-                        : "No aplica"}
-                    </td>
-
-                    <td>
-                      <strong>{item.cantidad}</strong>
-                    </td>
-
-                    <td>{obtenerBodegaAsignada(item)}</td>
-
-                    <td>
-                      <span
-                        className={`badge-bien badge-bien-${item.estadoBien}`}
-                      >
-                        {obtenerNombreEstado(item.estadoBien)}
-                      </span>
-                    </td>
-
-                    <td>
+          <TablaInventarioGeneral bienes={itemsFiltrados} mostrarCantidad={true} obtenerBodega={obtenerBodegaAsignada}
+            acciones={(item) => (
                       <div className="acciones-tabla">
                         <button
                           className="boton-icono-tabla"
@@ -1733,11 +1695,7 @@ function InventarioAdmin() {
                           <Trash2 size={17} />
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))
-              : null}
-          </TablaBase>
+            )} />
         </div>
       </section>
 
@@ -1785,6 +1743,7 @@ function InventarioAdmin() {
                   <div className="inventario-detalle-campos">
                     {[
                       { campo: "Cantidad", valor: String(productoDetalle.cantidad) },
+                      { campo: "Unidad de medida", valor: abreviarUnidad(productoDetalle.unidad) },
                       { campo: "Serie", valor: productoDetalle.serie },
                       { campo: "Marca", valor: productoDetalle.marca },
                       { campo: "Modelo", valor: productoDetalle.modelo },
@@ -1956,17 +1915,22 @@ function InventarioAdmin() {
                   <div className="inventario-formulario-grid">
                     <div className="campo-formulario">
                       <label>Cantidad *</label>
-                      <input
+                      <CampoCantidad
                         required
                         min="0"
-                        type="number"
+                        decimales={permiteDecimales(formularioProducto.unidad)}
+
+                        aria-label="Cantidad del bien"
                         value={formularioProducto.cantidad}
-                        onChange={(e) =>
-                          actualizarCampoProducto("cantidad", e.target.value)
+                        alCambiar={(valor) => actualizarCampoProducto("cantidad", valor)
                         }
                       />
                     </div>
 
+                    <div className="campo-formulario">
+                      <label>Unidad de medida *</label>
+                      <CampoDesplegable valor={formularioProducto.unidad} alCambiar={(valor) => actualizarCampoProducto("unidad", valor)} opciones={opcionesUnidad(unidades, formularioProducto.unidad)} mostrarIconoFiltro={false} anchoMinimo={0} ariaLabel="Unidad de medida" />
+                    </div>
                     <div className="campo-formulario">
                       <label>Serie</label>
                       <input
@@ -2241,6 +2205,10 @@ function InventarioAdmin() {
                   </div>
                   <div className="inventario-formulario-grid">
                     <div className="campo-formulario">
+                      <label>Unidad de medida *</label>
+                      <CampoDesplegable valor={formularioProducto.unidad} alCambiar={(valor) => actualizarCampoProducto("unidad", valor)} opciones={opcionesUnidad(unidades, formularioProducto.unidad)} mostrarIconoFiltro={false} anchoMinimo={0} ariaLabel="Unidad de medida" />
+                    </div>
+                    <div className="campo-formulario">
                       <label>Serie</label>
                       <input
                         value={formularioProducto.serie}
@@ -2346,7 +2314,7 @@ function InventarioAdmin() {
         <div className="modal-fondo inventario-confirmacion-superpuesta">
           <div className="modal-contenedor" style={{ maxWidth: 480 }}>
             <div className="modal-header">
-              <div><h2>Guardar cambios</h2><p>¿Seguro que deseas actualizar la información de este bien?</p></div>
+              <div><h2>Guardar cambios</h2><p>¿Seguro que deseas actualizar la información de este bien?</p>{formularioProducto.unidad !== productoEditar.unidad && <p>El cambio de unidad corrige la clasificación; no convierte ni modifica las cantidades existentes.</p>}</div>
               <button type="button" className="modal-cerrar" aria-label="Cancelar confirmación"
                 onClick={() => setConfirmandoEdicion(false)}><X size={20} /></button>
             </div>
@@ -2381,9 +2349,9 @@ function InventarioAdmin() {
               </div>
               <div className="campo-formulario">
                 <label htmlFor="inventario-cantidad-entrada">Cantidad a ingresar *</label>
-                <input id="inventario-cantidad-entrada" type="number" required min="1" step="1"
-                  value={cantidadEntrada} disabled={guardandoEntrada}
-                  onChange={(evento) => setCantidadEntrada(evento.target.value)} />
+                <CampoCantidad id="inventario-cantidad-entrada"  required min={permiteDecimales(productoEntrada.unidad) ? "0.001" : "1"} decimales={permiteDecimales(productoEntrada.unidad)}
+                  value={cantidadEntrada} aria-label="Cantidad a ingresar" disabled={guardandoEntrada}
+                  alCambiar={(valor) => setCantidadEntrada(valor)} />
               </div>
               <div className="modal-acciones inventario-confirmacion-acciones">
                 <button type="button" className="boton-secundario" disabled={guardandoEntrada} onClick={cerrarModalEntrada}>Cancelar</button>
@@ -2402,7 +2370,7 @@ function InventarioAdmin() {
             <div className="modal-header">
               <div>
                 <h2 id="titulo-confirmacion-entrada">Agregar existencias</h2>
-                <p>¿Seguro que deseas agregar {Number(cantidadEntrada)} unidad(es) de «{productoEntrada.descripcion}»?</p>
+                <p>¿Seguro que deseas agregar {Number(cantidadEntrada)} {abreviarUnidad(productoEntrada.unidad)} de «{productoEntrada.descripcion}»?</p>
               </div>
             </div>
             <div className="inventario-confirmacion-contenido">
@@ -2449,20 +2417,22 @@ function InventarioAdmin() {
               <div className="grid-formulario grid-formulario-asignacion">
                 <div className="campo-formulario">
                   <label>Cantidad *</label>
-                  <input
+                  <CampoCantidad
                     required
-                    type="number"
-                    min="1"
+
+                    min={permiteDecimales(productoDistribuir.unidad) ? "0.001" : "1"}
+                    decimales={permiteDecimales(productoDistribuir.unidad)}
+                    max={productoDistribuir.cantidad}
+                    aria-label="Cantidad a asignar"
                     value={formularioDistribucion.cantidad}
-                    onChange={(e) =>
-                      actualizarCampoDistribucion("cantidad", e.target.value)
+                    alCambiar={(valor) => actualizarCampoDistribucion("cantidad", valor)
                     }
                   />
                 </div>
 
                 <div className="stock-disponible-asignacion">
                   <span>Disponible</span>
-                  <strong>{productoDistribuir.cantidad}</strong>
+                  <strong>{productoDistribuir.cantidad} {abreviarUnidad(productoDistribuir.unidad)}</strong>
                 </div>
 
                 <div className="campo-formulario campo-completo campo-destino-principal-admin">
@@ -2523,7 +2493,7 @@ function InventarioAdmin() {
                     type="button"
                     onClick={agregarDestinoMultiple}
                     disabled={
-                      Number(formularioDistribucion.cantidad) <= 1 ||
+                      Number(formularioDistribucion.cantidad) < (permiteDecimales(productoDistribuir.unidad) ? 0.002 : 2) ||
                       obtenerBodegasDisponiblesParaAgregar().length === 0 ||
                       formularioDistribucion.destinosMultiples.includes("")
                     }

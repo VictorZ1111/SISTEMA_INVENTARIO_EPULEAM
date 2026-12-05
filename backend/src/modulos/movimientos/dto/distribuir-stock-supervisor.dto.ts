@@ -2,7 +2,7 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
-  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -36,10 +36,8 @@ export class DistribuirStockSupervisorDto {
   })
   bodegaDestinoIds!: string[];
 
-  @IsInt({
-    message: "La cantidad total debe ser un número entero.",
-  })
-  @Min(1, {
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @Min(0.001, {
     message: "La cantidad total debe ser mayor que cero.",
   })
   cantidadTotal!: number;

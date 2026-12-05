@@ -16,6 +16,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.interface";
 import { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
+import { VincularBienSolicitudDto } from "./dto/vincular-bien-solicitud.dto";
 import { AtenderSolicitudDto } from "./dto/atender-solicitud.dto";
 import { CrearSolicitudDto } from "./dto/crear-solicitud.dto";
 import { EditarSolicitudDto } from "./dto/editar-solicitud.dto";
@@ -118,6 +119,17 @@ export class SolicitudesController {
     @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<SolicitudPublica> {
     return this.solicitudesService.solicitarAbastecimiento(id, dto, usuario);
+  }
+
+  @Post(":id/bienes-no-registrados/:bienId/vincular")
+  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.SUPERVISOR)
+  vincularBien(
+    @Param("id", new ParseUUIDPipe()) id: string,
+    @Param("bienId", new ParseUUIDPipe()) bienId: string,
+    @Body() dto: VincularBienSolicitudDto,
+    @UsuarioActual() usuario: UsuarioAutenticado,
+  ): Promise<SolicitudPublica> {
+    return this.solicitudesService.vincularBien(id, bienId, dto.productoId, usuario);
   }
 
   @Post(":id/atender")

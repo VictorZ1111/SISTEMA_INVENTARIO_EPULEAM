@@ -13,6 +13,7 @@ export interface DatosActaPdf {
   codigo: string | null;
   bien: string;
   cantidad: number;
+  unidad?: string | null;
   origen: string;
   destino: string;
   registradoPor: string;

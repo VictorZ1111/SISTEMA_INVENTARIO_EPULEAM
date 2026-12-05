@@ -10,7 +10,7 @@ const NOMBRES_TIPO: Record<Movimiento["tipo"], string> = {
  * Genera el PDF individual con los datos REALES del movimiento.
  * No altera existencias, no crea operaciones ni atribuye firmas.
  */
-export async function generarReporteMovimientoPdf(movimiento: Movimiento): Promise<void> {
+export async function generarReporteMovimientoPdf(movimiento: Movimiento, abreviarUnidad: (codigo?: string) => string): Promise<void> {
   const referencia = String(movimiento.id);
   const nombreSeguro = referencia.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 50);
   try {
@@ -30,7 +30,7 @@ export async function generarReporteMovimientoPdf(movimiento: Movimiento): Promi
     tabla: {
       columnas: ["Tipo de movimiento", "Bien o material", "Cantidad"],
       anchos: [1.5, 2.7, 0.8],
-      filas: [[NOMBRES_TIPO[movimiento.tipo] || movimiento.tipo, movimiento.producto, movimiento.cantidad]],
+      filas: [[NOMBRES_TIPO[movimiento.tipo] || movimiento.tipo, movimiento.producto, `${movimiento.cantidad} ${movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}`.trim()]],
     },
     observacion: movimiento.observacion || "Sin observación registrada.",
     firmaEntrega: "Registro por validar",

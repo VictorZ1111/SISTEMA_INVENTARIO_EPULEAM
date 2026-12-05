@@ -21,7 +21,7 @@ export interface MovimientoBackend {
   modulo: string | null;
   accion: string | null;
   registroId: string | null;
-  producto: { id: string; codigo: string; nombre: string } | null;
+  producto: { id: string; codigo: string; nombre: string; unidad: string } | null;
   bodegaOrigen: { id: string; nombre: string } | null;
   bodegaDestino: { id: string; nombre: string } | null;
   usuario: { id: string; nombre: string; rol: string };

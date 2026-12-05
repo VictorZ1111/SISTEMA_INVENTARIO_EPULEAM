@@ -128,7 +128,7 @@ function BodegasAdmin() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
   const { usuarios, recargarUsuarios } = useUsuarios();
   const { obtenerInventarioPorBodega, obtenerProductoPorId } = useInventario();
 
@@ -811,6 +811,7 @@ function BodegasAdmin() {
                 "Bien",
                 "Categoría",
                 "Atributo",
+                "Medida",
                 "Cantidad",
                 "Estado",
                 "Fecha asignación",
@@ -837,6 +838,7 @@ function BodegasAdmin() {
                         : "No aplica"}
                     </td>
 
+                    <td>{abreviarUnidad(item.unidad)}</td>
                     <td>
                       <strong>{item.cantidad}</strong>
                     </td>
@@ -980,6 +982,7 @@ function BodegasAdmin() {
           ] },
           { titulo: "Características y existencias", campos: [
             { etiqueta: "Cantidad", valor: bienDetalle.cantidad },
+            { etiqueta: "Medida", valor: abreviarUnidad(bienDetalle.unidad) },
             { etiqueta: "Serie", valor: productoRelacionado?.serie },
             { etiqueta: "Modelo", valor: productoRelacionado?.modelo },
             { etiqueta: "Marca", valor: productoRelacionado?.marca },

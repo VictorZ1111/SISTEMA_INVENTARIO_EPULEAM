@@ -1,3 +1,5 @@
+import { registrarAvisoDeAbastecimiento } from "../solicitudes/notificaciones/notificaciones-solicitudes.service";
+import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import {
   ConflictException,
   ForbiddenException,
@@ -56,6 +58,7 @@ export interface MovimientoPublico {
     id: string;
     codigo: string;
     nombre: string;
+    unidad: string;
   } | null;
   bodegaOrigen: {
     id: string;
@@ -172,6 +175,7 @@ export class MovimientosService {
 
     const movimientoId = await this.dataSource.transaction(
       async (administrador) => {
+        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
@@ -183,7 +187,7 @@ export class MovimientosService {
 
         const anterior = existencia.cantidad;
 
-        existencia.cantidad += dto.cantidad;
+        existencia.cantidad = redondearCantidad(existencia.cantidad + (dto.cantidad));
         await existencias.save(existencia);
 
         const movimiento = movimientos.create({
@@ -237,6 +241,7 @@ export class MovimientosService {
 
     const movimientoId = await this.dataSource.transaction(
       async (administrador) => {
+        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
@@ -268,8 +273,8 @@ export class MovimientosService {
           destino.id,
         );
 
-        existenciaOrigen.cantidad -= dto.cantidad;
-        existenciaDestino.cantidad += dto.cantidad;
+        existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad - (dto.cantidad));
+        existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad + (dto.cantidad));
 
         await existencias.save([
           existenciaOrigen,
@@ -289,6 +294,9 @@ export class MovimientosService {
         });
 
         const guardado = await movimientos.save(movimiento);
+        if (usuario.rol === RolUsuario.ADMINISTRADOR && destino.tipo === TipoBodega.STOCK_SUPERVISOR && destino.supervisorId) {
+          await registrarAvisoDeAbastecimiento(administrador, destino.supervisorId);
+        }
         return guardado.id;
       },
     );
@@ -321,7 +329,7 @@ export class MovimientosService {
       );
     }
 
-    if (dto.cantidadTotal % destinosIds.length !== 0) {
+    if (Math.round(dto.cantidadTotal * 1000) % destinosIds.length !== 0) {
       throw new ConflictException(
         `La cantidad ${dto.cantidadTotal} no se puede repartir en partes iguales entre ${destinosIds.length} bodegas.`,
       );
@@ -347,6 +355,7 @@ export class MovimientosService {
 
     await this.dataSource.transaction(
       async (administrador) => {
+        await validarCantidadUnidad(administrador, producto.unidad, cantidadPorDestino);
         const existencias = administrador.getRepository(Existencia);
 
         const existenciaOrigen = await existencias.findOne({
@@ -365,7 +374,7 @@ export class MovimientosService {
           );
         }
 
-        existenciaOrigen.cantidad -= dto.cantidadTotal;
+        existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad - (dto.cantidadTotal));
         await existencias.save(existenciaOrigen);
 
         const movimientos = administrador.getRepository(Movimiento);
@@ -377,7 +386,7 @@ export class MovimientosService {
             destino.id,
           );
 
-          existenciaDestino.cantidad += cantidadPorDestino;
+          existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad + (cantidadPorDestino));
           await existencias.save(existenciaDestino);
 
           await movimientos.save(
@@ -431,6 +440,7 @@ export class MovimientosService {
 
     const movimientoId = await this.dataSource.transaction(
       async (administrador) => {
+        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
@@ -456,8 +466,8 @@ export class MovimientosService {
           inventarioGeneral.id,
         );
 
-        existenciaOrigen.cantidad -= dto.cantidad;
-        existenciaDestino.cantidad += dto.cantidad;
+        existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad - (dto.cantidad));
+        existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad + (dto.cantidad));
 
         await existencias.save([existenciaOrigen, existenciaDestino]);
 
@@ -509,6 +519,7 @@ export class MovimientosService {
       if (!producto || !bodega) {
         throw new NotFoundException("El consumible o su ubicación ya no están disponibles.");
       }
+      await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
       this.validarProductoActivo(producto);
       this.validarBodegaActiva(bodega);
       if (producto.tipoProducto !== TipoProducto.CONSUMIBLE) {
@@ -521,7 +532,7 @@ export class MovimientosService {
       if (existencia.cantidad < dto.cantidad) {
         throw new ConflictException(`Stock insuficiente. Solo hay ${existencia.cantidad} unidades disponibles.`);
       }
-      existencia.cantidad -= dto.cantidad;
+      existencia.cantidad = redondearCantidad(existencia.cantidad - (dto.cantidad));
       await existencias.save(existencia);
     });
   }
@@ -577,6 +588,7 @@ export class MovimientosService {
         administrador.getRepository(Bodega).findOne({ where: { id: origenExistencia.bodegaId } }),
       ]);
       if (!producto || !origen) throw new NotFoundException("El bien o su bodega no están disponibles.");
+      await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
       this.validarProductoActivo(producto);
       this.validarBodegaActiva(origen);
       if (origen.tipo !== TipoBodega.PRINCIPAL && origen.tipo !== TipoBodega.SUCURSAL) {
@@ -591,8 +603,8 @@ export class MovimientosService {
       });
       if (!general) throw new ConflictException("No se encontró el Inventario General activo.");
       const destino = await this.bloquearOInicializarExistencia(administrador, producto.id, general.id);
-      origenExistencia.cantidad -= dto.cantidad;
-      destino.cantidad += dto.cantidad;
+      origenExistencia.cantidad = redondearCantidad(origenExistencia.cantidad - (dto.cantidad));
+      destino.cantidad = redondearCantidad(destino.cantidad + (dto.cantidad));
       await existencias.save([origenExistencia, destino]);
       const movimientos = administrador.getRepository(Movimiento);
       const movimiento = await movimientos.save(movimientos.create({
@@ -628,6 +640,7 @@ export class MovimientosService {
 
     const movimientoId = await this.dataSource.transaction(
       async (administrador) => {
+        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
@@ -654,7 +667,7 @@ export class MovimientosService {
         }
 
         const anterior = existencia.cantidad;
-        existencia.cantidad -= dto.cantidad;
+        existencia.cantidad = redondearCantidad(existencia.cantidad - (dto.cantidad));
         await existencias.save(existencia);
 
         const movimiento = movimientos.create({
@@ -689,6 +702,7 @@ export class MovimientosService {
 
     const movimientoId = await this.dataSource.transaction(
       async (administrador) => {
+        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidadNueva);
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
@@ -709,7 +723,7 @@ export class MovimientosService {
           bodegaOrigenId: dto.bodegaId,
           bodegaDestinoId: dto.bodegaId,
           usuarioId: usuario.id,
-          cantidad: Math.abs(dto.cantidadNueva - anterior),
+          cantidad: redondearCantidad(Math.abs(dto.cantidadNueva - anterior)),
           cantidadAnterior: anterior,
           cantidadNueva: dto.cantidadNueva,
           observacion: dto.observacion.trim(),
@@ -1155,6 +1169,7 @@ export class MovimientosService {
             id: movimiento.producto.id,
             codigo: movimiento.producto.codigo,
             nombre: movimiento.producto.nombre,
+            unidad: movimiento.producto.unidad,
           }
         : null,
       bodegaOrigen: movimiento.bodegaOrigen

@@ -1,5 +1,5 @@
 import {
-  IsInt,
+  IsNumber,
   IsUUID,
   Min,
 } from "class-validator";
@@ -15,9 +15,7 @@ export class RegistrarInventarioInicialDto {
   })
   bodegaId!: string;
 
-  @IsInt({
-    message: "La cantidad debe ser un número entero.",
-  })
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
   @Min(0, {
     message: "La cantidad no puede ser negativa.",
   })

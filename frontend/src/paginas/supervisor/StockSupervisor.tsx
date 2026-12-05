@@ -1,3 +1,6 @@
+import CampoCantidad from "../../componentes/CampoCantidad";
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
+import { cantidadValida as validarCantidad } from "../../utilidades/cantidades";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import axios from "axios";
 import {
@@ -82,6 +85,7 @@ function obtenerMensajeError(error: unknown) {
 }
 
 function StockSupervisor() {
+  const { permiteDecimales, abreviarUnidad } = useConfiguracion();
   const { recargarDatosInventario } = useInventario();
   const { usuarioActual } = useAuth();
   const bodegasAsignadas = useMemo(() => obtenerBodegasPrincipalesUsuario(usuarioActual), [usuarioActual]);
@@ -328,7 +332,7 @@ function StockSupervisor() {
   const cantidadDisponibleAccion = stockAreaSeleccionada?.cantidad ?? 0;
   const cantidadValida =
     stockAreaSeleccionada !== null &&
-    Number.isInteger(cantidadNumerica) &&
+    validarCantidad(cantidadNumerica, permiteDecimales(stockAreaSeleccionada?.unidad)) &&
     cantidadNumerica > 0 &&
     cantidadNumerica <= cantidadDisponibleAccion;
 
@@ -336,7 +340,7 @@ function StockSupervisor() {
     tipoAccion !== "asignar" ||
     (destinosSeleccionados.length > 0 &&
       cantidadValida &&
-      cantidadNumerica % destinosSeleccionados.length === 0);
+      validarCantidad(cantidadNumerica / destinosSeleccionados.length, permiteDecimales(stockAreaSeleccionada?.unidad)));
 
   const cantidadPorDestino =
     tipoAccion === "asignar" &&
@@ -354,7 +358,7 @@ function StockSupervisor() {
     if (!cantidadValida) {
       mostrarMensaje(
         "error",
-        `Ingresa una cantidad entre 1 y ${cantidadDisponibleAccion}.`,
+        `Ingresa una cantidad mayor que cero y hasta ${cantidadDisponibleAccion}.`,
       );
       return;
     }
@@ -563,6 +567,7 @@ function StockSupervisor() {
               "Bien",
               "Categoría",
               "Atributo",
+              "Medida",
               "Cantidad",
               "Estado",
               "Acciones",
@@ -584,6 +589,7 @@ function StockSupervisor() {
                     <td>{item.descripcion}</td>
                     <td>{item.categoria}</td>
                     <td>{obtenerAtributo(item)}</td>
+                    <td>{abreviarUnidad(item.unidad)}</td>
                     <td>
                       <strong>{item.cantidad}</strong>
                     </td>
@@ -645,7 +651,7 @@ function StockSupervisor() {
             { etiqueta: "Categoría", valor: detalle.categoria },
             { etiqueta: "Tipo", valor: obtenerNombreTipo(detalle.producto.tipoProducto) },
             { etiqueta: "Atributo", valor: obtenerAtributo(detalle) },
-            { etiqueta: "Unidad", valor: detalle.unidad || "No registrada" },
+            { etiqueta: "Medida", valor: detalle.unidad ? abreviarUnidad(detalle.unidad) : "No registrada" },
             { etiqueta: "Ubicación", valor: detalle.area.nombre },
             { etiqueta: "Custodio actual", valor: detalle.producto.custodioActual || "No registrado" },
             { etiqueta: "Fecha de registro", valor: detalle.producto.fechaRegistro || "No registrada" },
@@ -721,14 +727,15 @@ function StockSupervisor() {
                       ? "Cantidad total *"
                       : "Cantidad a devolver *"}
                   </label>
-                  <input
+                  <CampoCantidad
                     required
-                    type="number"
-                    min="1"
+
+                    min={permiteDecimales(stockAreaSeleccionada?.unidad) ? 0.001 : 1}
                     max={cantidadDisponibleAccion || undefined}
-                    step="1"
+                    decimales={permiteDecimales(stockAreaSeleccionada?.unidad)}
+                    aria-label={tipoAccion === "asignar" ? "Cantidad a asignar" : "Cantidad a devolver"}
                     value={cantidadAccion}
-                    onChange={(event) => setCantidadAccion(event.target.value)}
+                    alCambiar={(valor) => setCantidadAccion(valor)}
                     disabled={procesando}
                   />
                 </div>
@@ -799,7 +806,7 @@ function StockSupervisor() {
                       }`}
                     >
                       {repartoExacto
-                        ? `Se asignarán ${cantidadPorDestino} unidades a cada bodega.`
+                        ? `Se asignarán ${cantidadPorDestino} ${abreviarUnidad(stockAreaSeleccionada?.unidad)} a cada bodega.`
                         : `La cantidad ${cantidadNumerica} no se puede dividir exactamente entre ${destinosSeleccionados.length} bodegas.`}
                     </div>
                   ) : null}

@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -31,6 +32,7 @@ interface AuthContexto {
     codigoAcceso: string,
   ) => Promise<UsuarioSesion>;
   cerrarSesion: () => void;
+  actualizarAccesoSolicitudes: () => Promise<void>;
   obtenerRutaPorRol: (rol: RolUsuario) => string;
 }
 
@@ -125,6 +127,33 @@ export function AuthProvider({ children }: Props) {
     setUsuarioActual(null);
   }, []);
 
+  const consultaAcceso = useRef<{ token: string; consulta: Promise<void> } | null>(null);
+  const actualizarAccesoSolicitudes = useCallback(() => {
+    const token = localStorage.getItem(STORAGE_TOKEN);
+    if (!token) return Promise.resolve();
+    if (consultaAcceso.current?.token === token) return consultaAcceso.current.consulta;
+
+    const consulta = obtenerPerfilApi().then((perfil) => {
+      if (localStorage.getItem(STORAGE_TOKEN) !== token) return;
+      setUsuarioActual((usuario) => {
+        if (!usuario || String(usuario.id) !== perfil.id) return usuario;
+        const accesoTemporalPermitido = perfil.accesoTemporalPermitido ?? null;
+        const accesoTemporalHasta = perfil.accesoTemporalHasta ?? null;
+        const horarioAcceso = perfil.horarioAcceso ?? null;
+        if (usuario.accesoTemporalPermitido === accesoTemporalPermitido &&
+            usuario.accesoTemporalHasta === accesoTemporalHasta &&
+            JSON.stringify(usuario.horarioAcceso) === JSON.stringify(horarioAcceso)) return usuario;
+
+        return { ...usuario, accesoTemporalPermitido, accesoTemporalHasta, horarioAcceso };
+      });
+    }).finally(() => {
+      if (consultaAcceso.current?.consulta === consulta) consultaAcceso.current = null;
+    });
+
+    consultaAcceso.current = { token, consulta };
+    return consulta;
+  }, []);
+
   useEffect(() => {
     let activo = true;
 
@@ -194,6 +223,7 @@ export function AuthProvider({ children }: Props) {
       cargandoSesion,
       iniciarSesion,
       cerrarSesion,
+      actualizarAccesoSolicitudes,
       obtenerRutaPorRol,
     }),
     [
@@ -201,6 +231,7 @@ export function AuthProvider({ children }: Props) {
       cargandoSesion,
       iniciarSesion,
       cerrarSesion,
+      actualizarAccesoSolicitudes,
       obtenerRutaPorRol,
     ],
   );

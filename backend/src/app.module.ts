@@ -1,3 +1,4 @@
+import { UnidadesModule } from "./modulos/unidades/unidades.module";
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
@@ -32,6 +33,40 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
         DB_USERNAME: Joi.string().required(),
         DB_PASSWORD: Joi.string().required(),
         DB_DATABASE: Joi.string().required(),
+        DB_SSL: Joi.boolean().default(false),
+
+        CORREO_HABILITADO: Joi.boolean().default(false),
+        CORREO_PROVEEDOR: Joi.string().valid("graph", "resend", "smtp").default("graph"),
+        CORREO_DESTINO_PRUEBA: Joi.string().email().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "resend", then: Joi.required() }),
+        }),
+        RESEND_API_KEY: Joi.string().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "resend", then: Joi.required() }),
+        }),
+        CORREO_DOMINIO_DESTINO: Joi.string().trim().domain().empty(""),
+        GRAPH_TENANT_ID: Joi.string().guid().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "graph", then: Joi.required() }),
+        }),
+        GRAPH_CLIENT_ID: Joi.string().guid().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "graph", then: Joi.required() }),
+        }),
+        GRAPH_CLIENT_SECRET: Joi.string().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "graph", then: Joi.required() }),
+        }),
+        GRAPH_REMITENTE: Joi.string().email().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "graph", then: Joi.required() }),
+        }),
+        SMTP_HOST: Joi.string().trim().hostname().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "smtp", then: Joi.required() }),
+        }),
+        SMTP_PORT: Joi.number().valid(465, 587).default(465),
+        SMTP_USER: Joi.string().email().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "smtp", then: Joi.required() }),
+        }),
+        SMTP_PASSWORD: Joi.string().when("CORREO_HABILITADO", {
+          is: true, then: Joi.when("CORREO_PROVEEDOR", { is: "smtp", then: Joi.required() }),
+        }),
+        CRON_SECRET: Joi.string().min(16),
 
         FRONTEND_URL: Joi.string().uri().required(),
 
@@ -58,6 +93,7 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
         password: configService.getOrThrow<string>("DB_PASSWORD"),
         database: configService.getOrThrow<string>("DB_DATABASE"),
         autoLoadEntities: true,
+        ssl: configService.get<boolean>("DB_SSL") ? { rejectUnauthorized: true } : false,
         synchronize: false,
         migrationsRun: false,
         logging:
@@ -73,6 +109,7 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
     BodegasModule,
     AsignacionesModule,
     CategoriasModule,
+    UnidadesModule,
     ProductosModule,
     InventarioModule,
     MovimientosModule,

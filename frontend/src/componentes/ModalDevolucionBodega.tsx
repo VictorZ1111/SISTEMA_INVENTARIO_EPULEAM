@@ -1,3 +1,6 @@
+import CampoCantidad from "./CampoCantidad";
+import { useConfiguracion } from "../contexto/ConfiguracionContext";
+import { cantidadValida } from "../utilidades/cantidades";
 import axios from "axios";
 import { useState, type FormEvent } from "react";
 import { X } from "lucide-react";
@@ -22,6 +25,8 @@ function mensajeError(error: unknown): string {
 }
 
 export default function ModalDevolucionBodega({ bien, alCerrar, alCompletar }: Props) {
+  const { permiteDecimales, abreviarUnidad } = useConfiguracion();
+  const paso = permiteDecimales(bien.unidad) ? 0.001 : 1;
   const [cantidad, setCantidad] = useState("1");
   const [observacion, setObservacion] = useState("");
   const [procesando, setProcesando] = useState(false);
@@ -32,8 +37,8 @@ export default function ModalDevolucionBodega({ bien, alCerrar, alCompletar }: P
     evento.preventDefault();
     if (procesando || guardado) return;
     const unidades = Number(cantidad);
-    if (!Number.isSafeInteger(unidades) || unidades < 1 || unidades > bien.cantidad) {
-      setError(`Ingresa una cantidad entre 1 y ${bien.cantidad}.`);
+    if (!cantidadValida(unidades, permiteDecimales(bien.unidad)) || unidades <= 0 || unidades > bien.cantidad) {
+      setError(`Ingresa una cantidad mayor que cero y hasta ${bien.cantidad} ${abreviarUnidad(bien.unidad)}.`);
       return;
     }
     setProcesando(true);
@@ -71,12 +76,12 @@ export default function ModalDevolucionBodega({ bien, alCerrar, alCompletar }: P
           <div className="consumo-resumen">
             <div><span>Bien</span><strong>{bien.descripcion}</strong></div>
             <div><span>Origen</span><strong>{bien.bodega}</strong></div>
-            <div><span>Disponible</span><strong>{bien.cantidad}</strong></div>
+            <div><span>Disponible</span><strong>{bien.cantidad} {abreviarUnidad(bien.unidad)}</strong></div>
           </div>
-          <label className="consumo-campo"><span>Cantidad a devolver *</span>
-            <input type="number" min="1" max={bien.cantidad} step="1" required disabled={procesando || guardado}
-              value={cantidad} onChange={(evento) => setCantidad(evento.target.value)} />
-          </label>
+          <div className="consumo-campo"><label htmlFor="cantidad-devolucion">Cantidad a devolver *</label>
+            <CampoCantidad id="cantidad-devolucion" aria-label="Cantidad a devolver"  min={paso} max={bien.cantidad} decimales={permiteDecimales(bien.unidad)} required disabled={procesando || guardado}
+              value={cantidad} alCambiar={(valor) => setCantidad(valor)} />
+          </div>
           <label className="consumo-campo"><span>Observación</span>
             <textarea rows={2} maxLength={255} disabled={procesando || guardado} placeholder="Detalle opcional de la devolución"
               value={observacion} onChange={(evento) => setObservacion(evento.target.value)} />

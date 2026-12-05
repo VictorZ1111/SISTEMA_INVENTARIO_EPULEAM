@@ -1,0 +1,240 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { createTransport } from "nodemailer";
+import { DataSource } from "typeorm";
+
+import { RolUsuario } from "../../usuarios/enums/rol-usuario.enum";
+import type { EventoNotificacionSolicitud } from "./notificacion-solicitud.entity";
+import { NotificacionesSolicitudesService } from "./notificaciones-solicitudes.service";
+
+interface AvisoPendiente {
+  id: string;
+  destinatario_id: string;
+  solicitud_id: string | null;
+  evento: EventoNotificacionSolicitud;
+  correo_intentos: number;
+  correo: string;
+  rol: RolUsuario;
+  estado: string;
+}
+
+const asuntos: Record<EventoNotificacionSolicitud, string> = {
+  nueva_responsable: "Nueva solicitud pendiente",
+  nueva_supervisor: "Nueva solicitud pendiente",
+  editada_responsable: "Solicitud editada",
+  editada_supervisor: "Solicitud editada",
+  parcial: "Solicitud atendida parcialmente",
+  atendida: "Solicitud atendida",
+  rechazada: "Solicitud rechazada",
+  pendientes_rechazados: "Saldo pendiente de solicitud rechazado",
+  abastecimiento: "Nuevo abastecimiento de bienes",
+  codigo_actualizado: "Código de acceso actualizado",
+  horario_actualizado: "Horario de solicitudes actualizado",
+  rol_actualizado: "Rol actualizado",
+  cuenta_reactivada: "Cuenta habilitada",
+  solicitudes_restringidas: "Solicitudes restringidas temporalmente",
+  solicitudes_habilitadas: "Solicitudes habilitadas temporalmente",
+  correo_actualizado: "Correo institucional actualizado",
+};
+
+const INTENTOS_MAXIMOS = 5;
+const ESPERA_CORREO_MS = 3500;
+
+class ErrorProveedorCorreo extends Error {
+  constructor(readonly estado: number, readonly esperaSegundos = 60) {
+    super(`El proveedor de correo respondió con estado ${estado}.`);
+  }
+}
+
+@Injectable()
+export class CorreoNotificacionesService {
+  private readonly logger = new Logger(CorreoNotificacionesService.name);
+  private token?: { valor: string; expira: number };
+  private solicitandoToken?: Promise<string>;
+  private transporteSmtp?: ReturnType<typeof createTransport>;
+
+  constructor(
+    private readonly db: DataSource,
+    private readonly config: ConfigService,
+    private readonly notificaciones: NotificacionesSolicitudesService,
+  ) {}
+
+  async procesar(limite = 4): Promise<number> {
+    if (!this.config.get<boolean>("CORREO_HABILITADO")) return 0;
+
+    // La reserva se confirma antes de llamar al proveedor de correo. Otra instancia omite las filas reservadas.
+    const avisos = await this.db.query<AvisoPendiente[]>(`
+      WITH disponibles AS (
+        SELECT id FROM notificaciones_solicitudes
+        WHERE correo_proximo_intento <= now()
+          AND correo_intentos < $1
+        ORDER BY correo_proximo_intento, id
+        LIMIT $2 FOR UPDATE SKIP LOCKED
+      ), lote AS (
+        UPDATE notificaciones_solicitudes n
+        SET correo_intentos = n.correo_intentos + 1,
+            correo_proximo_intento = now() + interval '2 minutes'
+        FROM disponibles
+        WHERE n.id = disponibles.id
+        RETURNING n.id, n.destinatario_id, n.solicitud_id, n.evento, n.correo_intentos
+      )
+      SELECT lote.*, u.correo, u.rol, u.estado FROM lote
+      JOIN usuarios u ON u.id = lote.destinatario_id
+    `, [INTENTOS_MAXIMOS, limite]);
+
+    await Promise.all(avisos.map((aviso) => this.enviar(aviso)));
+    return avisos.length;
+  }
+
+  private async enviar(aviso: AvisoPendiente) {
+    const proveedor = this.config.get<string>("CORREO_PROVEEDOR", "graph");
+    const correo = aviso.correo.trim().toLowerCase();
+    const dominioDestino = this.config.get<string>("CORREO_DOMINIO_DESTINO")?.trim().toLowerCase();
+    const destinatarioPermitido = proveedor === "resend"
+      ? correo === this.config.getOrThrow<string>("CORREO_DESTINO_PRUEBA").toLowerCase()
+      : Boolean(correo) && (!dominioDestino || correo.endsWith(`@${dominioDestino}`));
+    const aunVisible = aviso.estado === "activo" && destinatarioPermitido &&
+      await this.notificaciones.avisoVisible({ id: aviso.destinatario_id, rol: aviso.rol }, aviso.id);
+
+    if (!aunVisible) {
+      await this.finalizar(aviso, "omitido", null);
+      return;
+    }
+
+    try {
+      const frontend = this.config.getOrThrow<string>("FRONTEND_URL");
+      const rol = aviso.rol === RolUsuario.ADMINISTRADOR ? "admin" : aviso.rol;
+      const enlace = new URL(aviso.solicitud_id ? `/${rol}/solicitudes` : `/${rol}`, frontend);
+      if (aviso.solicitud_id) enlace.searchParams.set("solicitud", aviso.solicitud_id);
+      const asunto = `EPULEAM — ${asuntos[aviso.evento]}`;
+      const texto = `${asuntos[aviso.evento]}.\n\nConsulta el aviso en el sistema con tu cuenta:\n${enlace.href}`;
+
+      if (proveedor === "resend") {
+        await this.enviarPorResend(aviso.id, correo, asunto, texto);
+      } else if (proveedor === "smtp") {
+        await this.enviarPorSmtp(aviso.id, correo, asunto, texto);
+      } else {
+        await this.enviarPorGraph(correo, asunto, texto);
+      }
+    } catch (error) {
+      const respuestaSmtp: unknown = typeof error === "object" && error !== null && "responseCode" in error
+        ? error.responseCode : undefined;
+      const estado = error instanceof ErrorProveedorCorreo ? error.estado
+        : typeof respuestaSmtp === "number" ? respuestaSmtp : undefined;
+      const reintentar = estado === undefined || (proveedor === "smtp"
+        ? estado >= 400 && estado < 500
+        : estado === 401 || estado === 429 || estado >= 500);
+      const esperaSegundos = error instanceof ErrorProveedorCorreo ? error.esperaSegundos : 60;
+      const proximo = reintentar && aviso.correo_intentos < INTENTOS_MAXIMOS
+        ? new Date(Date.now() + Math.max(esperaSegundos, 30 * 2 ** aviso.correo_intentos) * 1000) : null;
+      this.logger.warn(estado === undefined
+        ? `Correo ${proveedor}: error de transporte.`
+        : `Correo ${proveedor}: código ${estado}.`);
+      await this.finalizar(aviso, proximo ? "reintento" : "fallido", proximo);
+      return;
+    }
+
+    await this.finalizar(aviso, "aceptado", null);
+  }
+
+  private async enviarPorSmtp(id: string, correo: string, asunto: string, texto: string) {
+    const remitente = this.config.getOrThrow<string>("SMTP_USER");
+    const puerto = this.config.get<number>("SMTP_PORT", 465);
+    this.transporteSmtp ??= createTransport({
+      host: this.config.getOrThrow<string>("SMTP_HOST"),
+      port: puerto,
+      secure: puerto === 465,
+      requireTLS: puerto !== 465,
+      auth: { user: remitente, pass: this.config.getOrThrow<string>("SMTP_PASSWORD") },
+      connectionTimeout: 8000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000,
+      tls: { minVersion: "TLSv1.2" },
+    });
+
+    await this.transporteSmtp.sendMail({
+      from: { name: "Sistema de Inventario EPULEAM", address: remitente },
+      to: correo,
+      subject: asunto,
+      text: texto,
+      messageId: `<${id}@${remitente.split("@")[1]}>`,
+    });
+  }
+
+  private async enviarPorResend(id: string, correo: string, asunto: string, texto: string) {
+    const respuesta = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.config.getOrThrow<string>("RESEND_API_KEY")}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": `epuleam-notificacion/${id}`,
+      },
+      signal: AbortSignal.timeout(ESPERA_CORREO_MS),
+      body: JSON.stringify({
+        from: "EPULEAM <onboarding@resend.dev>",
+        to: [correo],
+        subject: asunto,
+        text: texto,
+      }),
+    });
+    if (!respuesta.ok) this.lanzarErrorProveedor(respuesta);
+  }
+
+  private async enviarPorGraph(correo: string, asunto: string, texto: string) {
+    const remitente = this.config.getOrThrow<string>("GRAPH_REMITENTE");
+    const token = await this.obtenerToken();
+    const respuesta = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(remitente)}/sendMail`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(ESPERA_CORREO_MS),
+      body: JSON.stringify({
+        message: {
+          subject: asunto,
+          body: { contentType: "Text", content: texto },
+          toRecipients: [{ emailAddress: { address: correo } }],
+        },
+      }),
+    });
+    if (respuesta.status === 401) this.token = undefined;
+    if (respuesta.status !== 202) this.lanzarErrorProveedor(respuesta);
+  }
+
+  private lanzarErrorProveedor(respuesta: Response): never {
+    const reintentarEn = Number(respuesta.headers.get("Retry-After"));
+    throw new ErrorProveedorCorreo(respuesta.status, reintentarEn > 0 ? reintentarEn : 60);
+  }
+
+  private async finalizar(aviso: AvisoPendiente, resultado: string, proximo: Date | null) {
+    await this.db.query(`
+      UPDATE notificaciones_solicitudes
+      SET correo_proximo_intento = $3, correo_resultado = $4,
+          correo_aceptado_at = CASE WHEN $4 = 'aceptado' THEN now() ELSE NULL END
+      WHERE id = $1 AND correo_intentos = $2
+    `, [aviso.id, aviso.correo_intentos, proximo, resultado]);
+  }
+
+  private obtenerToken() {
+    if (this.token && this.token.expira > Date.now()) return Promise.resolve(this.token.valor);
+    this.solicitandoToken ??= this.solicitarToken().finally(() => { this.solicitandoToken = undefined; });
+    return this.solicitandoToken;
+  }
+
+  private async solicitarToken() {
+    const tenant = this.config.getOrThrow<string>("GRAPH_TENANT_ID");
+    const respuesta = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: this.config.getOrThrow<string>("GRAPH_CLIENT_ID"),
+        client_secret: this.config.getOrThrow<string>("GRAPH_CLIENT_SECRET"),
+        scope: "https://graph.microsoft.com/.default",
+        grant_type: "client_credentials",
+      }),
+      signal: AbortSignal.timeout(ESPERA_CORREO_MS),
+    });
+    if (!respuesta.ok) this.lanzarErrorProveedor(respuesta);
+    const datos = await respuesta.json() as { access_token: string; expires_in: number };
+    this.token = { valor: datos.access_token, expira: Date.now() + Math.max(0, datos.expires_in - 60) * 1000 };
+    return datos.access_token;
+  }
+}

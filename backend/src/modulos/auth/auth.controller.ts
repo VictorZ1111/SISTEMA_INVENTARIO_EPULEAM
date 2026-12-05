@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, Post, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 
 import {
@@ -31,6 +31,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @Get("perfil")
+  @Header("Cache-Control", "no-store")
   obtenerPerfil(
     @UsuarioActual() usuario: UsuarioAutenticado,
   ): UsuarioAutenticado {

@@ -182,20 +182,22 @@ export default function CampoDesplegable({
               maxHeight: altoMenuMaximo,
             }}
           >
-            {opciones.map((opcion) => (
-              <button
-                key={opcion.valor}
-                type="button"
-                className={`campo-desplegable__opcion ${opcion.valor === valor ? "campo-desplegable__opcion--activa" : ""}`}
-                onClick={() => seleccionarOpcion(opcion)}
-                disabled={opcion.deshabilitada || opcion.deshabilitado}
-              >
-                <span className="campo-desplegable__opcion-texto">
-                  {obtenerTextoOpcion(opcion)}
-                </span>
-                {opcion.alerta && <strong className="campo-desplegable__alerta">!</strong>}
-              </button>
-            ))}
+            <div className="campo-desplegable__lista">
+              {opciones.map((opcion) => (
+                <button
+                  key={opcion.valor}
+                  type="button"
+                  className={`campo-desplegable__opcion ${opcion.valor === valor ? "campo-desplegable__opcion--activa" : ""}`}
+                  onClick={() => seleccionarOpcion(opcion)}
+                  disabled={opcion.deshabilitada || opcion.deshabilitado}
+                >
+                  <span className="campo-desplegable__opcion-texto">
+                    {obtenerTextoOpcion(opcion)}
+                  </span>
+                  {opcion.alerta && <strong className="campo-desplegable__alerta">!</strong>}
+                </button>
+              ))}
+            </div>
           </div>,
           document.body
         )}

@@ -1,3 +1,5 @@
+import { normalizarNombreBienSolicitado } from "./normalizar-nombre-bien";
+import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import { verificarSolicitudPorHorario } from "../usuarios/horarios-acceso";
 import { UsuariosService } from "../usuarios/usuarios.service";
 import {
@@ -40,8 +42,10 @@ import { RevertirSolicitudDto } from "./dto/revertir-solicitud.dto";
 import { SolicitarAbastecimientoDto } from "./dto/solicitar-abastecimiento.dto";
 import { ReversaSolicitud } from "./entities/reversa-solicitud.entity";
 import { SolicitudDetalle } from "./entities/solicitud-detalle.entity";
+import { SolicitudProductoNoCatalogado } from "./entities/solicitud-producto-no-catalogado.entity";
 import { Solicitud } from "./entities/solicitud.entity";
 import { EstadoSolicitud } from "./enums/estado-solicitud.enum";
+import { registrarAvisoDeNuevaSolicitud, registrarAvisoDeRespuesta } from "./notificaciones/notificaciones-solicitudes.service";
 
 export interface SolicitudPublica {
   id: string;
@@ -79,6 +83,16 @@ export interface SolicitudPublica {
     nombre: string;
     tipo: TipoBodega;
   };
+  productosNoCatalogados: Array<{
+    id: string;
+    nombreSolicitado: string;
+    unidad: string;
+    cantidadSolicitada: number;
+    observacion: string | null;
+    estado: "pendiente" | "rechazado" | "vinculado";
+    detalleVinculadoId: string | null;
+    nombreProductoVinculado: string | null;
+  }>;
   detalles: Array<{
     id: string;
     producto: {
@@ -87,6 +101,7 @@ export interface SolicitudPublica {
       nombre: string;
       tipoProducto: string;
       atributo: string | null;
+      unidad: string;
     };
     cantidadSolicitada: number;
     cantidadEntregada: number;
@@ -141,9 +156,8 @@ export class SolicitudesService {
     await this.validarBodegaAsignada(usuario, bodega);
     this.validarBodegaSegunRol(usuario, bodega);
 
-    if (usuario.rol === RolUsuario.RESPONSABLE) {
-      await this.validarSupervisorReceptor(bodega);
-    }
+    const noCatalogados = dto.productosNoCatalogados ?? [];
+    this.validarProductosNoCatalogados(dto.detalles.length, noCatalogados, usuario);
 
     const productoIds = dto.detalles.map(
       (detalle) => detalle.productoId,
@@ -179,6 +193,27 @@ export class SolicitudesService {
 
     const solicitudId = await this.dataSource.transaction(
       async (administrador) => {
+        const supervisorReceptorId = usuario.rol === RolUsuario.RESPONSABLE
+          ? await this.validarSupervisorReceptor(bodega, administrador)
+          : null;
+        for (const d of dto.detalles) await validarCantidadUnidad(administrador, productos.find(p => p.id === d.productoId)!.unidad, d.cantidadSolicitada);
+        for (const d of noCatalogados) await validarCantidadUnidad(administrador, d.unidad, d.cantidadSolicitada);
+        let observacion = this.normalizarObservacion(dto.observacionSolicitante);
+        if (dto.solicitudBaseId) {
+          if (usuario.rol !== RolUsuario.SUPERVISOR) {
+            throw new ForbiddenException("Solo el Supervisor puede preparar una solicitud basada en un pedido recibido.");
+          }
+          const base = await this.obtenerSolicitudBloqueada(administrador, dto.solicitudBaseId);
+          if (base.usuarioSolicitante.rol !== RolUsuario.RESPONSABLE) {
+            throw new ForbiddenException("El pedido de origen debe pertenecer a un Responsable.");
+          }
+          this.validarSolicitudAbierta(base);
+          // El origen solo sirve como plantilla. El destino ya se validó mediante
+          // validarBodegaAsignada y validarBodegaSegunRol, sin mover stock del origen.
+          await this.resolverRutaAtencionSupervisor(administrador, base.bodegaSolicitante, usuario);
+          observacion = `Solicitud basada en ${base.codigo}.` + (observacion ? ` ${observacion}` : "");
+          if (observacion.length > 500) throw new ConflictException("La observación, incluida la referencia de origen, no puede superar 500 caracteres.");
+        }
         const solicitudes = administrador.getRepository(Solicitud);
         const detalles = administrador.getRepository(SolicitudDetalle);
 
@@ -188,9 +223,7 @@ export class SolicitudesService {
           bodegaSolicitanteId: bodega.id,
           solicitudOrigenId: null,
           estado: EstadoSolicitud.PENDIENTE,
-          observacionSolicitante: this.normalizarObservacion(
-            dto.observacionSolicitante,
-          ),
+          observacionSolicitante: observacion,
           observacionAtencion: null,
           usuarioAtencionId: null,
           atendidaAt: null,
@@ -198,19 +231,34 @@ export class SolicitudesService {
 
         const guardada = await solicitudes.save(solicitud);
 
-        await detalles.save(
-          dto.detalles.map((detalle) =>
-            detalles.create({
-              solicitudId: guardada.id,
-              productoId: detalle.productoId,
-              cantidadSolicitada: detalle.cantidadSolicitada,
-              cantidadEntregada: 0,
-              cantidadRechazada: 0,
-              cantidadPendiente: detalle.cantidadSolicitada,
-            }),
-          ),
-        );
+        if (dto.detalles.length > 0) {
+          await detalles.save(
+            dto.detalles.map((detalle) =>
+              detalles.create({
+                solicitudId: guardada.id,
+                productoId: detalle.productoId,
+                cantidadSolicitada: detalle.cantidadSolicitada,
+                cantidadEntregada: 0,
+                cantidadRechazada: 0,
+                cantidadPendiente: detalle.cantidadSolicitada,
+              }),
+            ),
+          );
+        }
 
+        if (noCatalogados.length > 0) {
+          const manuales = administrador.getRepository(SolicitudProductoNoCatalogado);
+          await manuales.save(noCatalogados.map((item) => manuales.create({
+            solicitudId: guardada.id,
+            nombreSolicitado: normalizarNombreBienSolicitado(item.nombreSolicitado),
+            unidad: item.unidad.trim().replace(/\s+/g, " "),
+            cantidadSolicitada: item.cantidadSolicitada,
+            observacion: item.observacion?.trim() || null,
+            estado: "pendiente",
+          })));
+        }
+
+        await registrarAvisoDeNuevaSolicitud(administrador, guardada, supervisorReceptorId);
         return guardada.id;
       },
     );
@@ -222,6 +270,7 @@ export class SolicitudesService {
   // históricas de Movimientos, incluidas las entregas ya revertidas.
   async editar(id: string, dto: EditarSolicitudDto, usuario: UsuarioAutenticado): Promise<SolicitudPublica> {
     await this.validarHorarioDeEnvio(usuario);
+    if (dto.solicitudBaseId) throw new ConflictException("No se puede cambiar el origen de una solicitud enviada.");
     const ids = dto.detalles.map((detalle) => detalle.productoId);
     if (new Set(ids).size !== ids.length) {
       throw new ConflictException("No puedes solicitar un mismo bien dos veces.");
@@ -243,8 +292,23 @@ export class SolicitudesService {
       this.validarBodegaActiva(solicitud.bodegaSolicitante);
       await this.validarBodegaAsignada(usuario, solicitud.bodegaSolicitante);
       this.validarBodegaSegunRol(usuario, solicitud.bodegaSolicitante);
-      if (usuario.rol === RolUsuario.RESPONSABLE) {
-        await this.validarSupervisorReceptor(solicitud.bodegaSolicitante);
+      const supervisorReceptorId = usuario.rol === RolUsuario.RESPONSABLE
+        ? await this.validarSupervisorReceptor(solicitud.bodegaSolicitante, administrador)
+        : null;
+
+      const manualesAnteriores = solicitud.productosNoCatalogados;
+      const manualesEditados = dto.productosNoCatalogados;
+      this.validarProductosNoCatalogados(dto.detalles.length, manualesEditados ?? manualesAnteriores, usuario);
+
+      if (manualesAnteriores.some((bien) => bien.estado !== "pendiente")) {
+        throw new ConflictException("La solicitud ya tiene bienes no registrados revisados y no puede editarse.");
+      }
+
+      const manualesPorId = new Map(manualesAnteriores.map((bien) => [bien.id, bien]));
+      const idsManuales = (manualesEditados ?? []).flatMap((bien) => bien.id ? [bien.id] : []);
+      const idsManualesEditados = new Set(idsManuales);
+      if (idsManualesEditados.size !== idsManuales.length || idsManuales.some((id) => !manualesPorId.has(id))) {
+        throw new ConflictException("Cada identificador debe corresponder a un bien no registrado distinto de esta solicitud.");
       }
 
       const productos = await administrador.getRepository(Producto).find({ where: { id: In(ids) } });
@@ -255,10 +319,15 @@ export class SolicitudesService {
         throw new ConflictException("No puedes solicitar bienes inactivos.");
       }
 
+      for (const d of dto.detalles) await validarCantidadUnidad(administrador, productos.find(p => p.id === d.productoId)!.unidad, d.cantidadSolicitada);
+
       // Un abastecimiento creado a partir del pedido de un Responsable no es
       // un pedido independiente: el Supervisor solo ajusta las cantidades y
       // la observación, nunca añade, sustituye ni elimina los bienes de origen.
       if (solicitud.solicitudOrigenId !== null) {
+        if (manualesEditados?.length || manualesAnteriores.length) {
+          throw new ConflictException("No se pueden modificar bienes no registrados en un abastecimiento vinculado.");
+        }
         const productosOriginales = new Set(solicitud.detalles.map((detalle) => detalle.productoId));
         if (dto.detalles.length !== productosOriginales.size ||
             dto.detalles.some((detalle) => !productosOriginales.has(detalle.productoId))) {
@@ -267,6 +336,27 @@ export class SolicitudesService {
           );
         }
       }
+
+      for (const bien of manualesEditados ?? []) {
+        await validarCantidadUnidad(administrador, bien.unidad, bien.cantidadSolicitada);
+      }
+
+      const observacionEditada = this.normalizarObservacion(dto.observacionSolicitante);
+      const cantidadesAnteriores = new Map(solicitud.detalles.map((detalle) =>
+        [detalle.productoId, detalle.cantidadSolicitada]));
+      const cambiaronBienes = cantidadesAnteriores.size !== dto.detalles.length || dto.detalles.some(
+        (detalle) => cantidadesAnteriores.get(detalle.productoId) !== detalle.cantidadSolicitada,
+      );
+      const cambiaronManuales = manualesEditados !== undefined && (
+        manualesEditados.length !== manualesAnteriores.length || manualesEditados.some((bien) => {
+          const anterior = bien.id ? manualesPorId.get(bien.id) : undefined;
+          return !anterior ||
+            anterior.nombreSolicitado !== normalizarNombreBienSolicitado(bien.nombreSolicitado) ||
+            anterior.unidad !== bien.unidad.trim().replace(/\s+/g, " ") ||
+            anterior.cantidadSolicitada !== bien.cantidadSolicitada ||
+            (anterior.observacion ?? null) !== this.normalizarObservacion(bien.observacion);
+        })
+      );
 
       const repositorio = administrador.getRepository(SolicitudDetalle);
       const nuevosPorProducto = new Map(dto.detalles.map((detalle) => [detalle.productoId, detalle]));
@@ -350,8 +440,38 @@ export class SolicitudesService {
         }
       }
 
+      // Omitir la lista conserva los bienes manuales para clientes anteriores.
+      // Enviar una lista vacía retira todos los bienes manuales pendientes.
+      if (manualesEditados) {
+        const repoManuales = administrador.getRepository(SolicitudProductoNoCatalogado);
+        const retirados = manualesAnteriores.filter((bien) => !idsManualesEditados.has(bien.id));
+        if (retirados.length > 0) {
+          await repoManuales.delete({ solicitudId: solicitud.id, id: In(retirados.map((bien) => bien.id)) });
+        }
+
+        for (const bien of manualesEditados) {
+          const datos = {
+            nombreSolicitado: normalizarNombreBienSolicitado(bien.nombreSolicitado),
+            unidad: bien.unidad.trim().replace(/\s+/g, " "),
+            cantidadSolicitada: bien.cantidadSolicitada,
+            observacion: this.normalizarObservacion(bien.observacion),
+          };
+          if (bien.id) {
+            await repoManuales.update({ id: bien.id, solicitudId: solicitud.id }, datos);
+          } else {
+            await repoManuales.save(repoManuales.create({ ...datos, solicitudId: solicitud.id, estado: "pendiente" }));
+          }
+        }
+      }
+
+      const resumenManuales = (bienes: Array<Pick<SolicitudProductoNoCatalogado, "nombreSolicitado" | "unidad" | "cantidadSolicitada">>) =>
+        bienes.map((bien) => `${bien.nombreSolicitado}:${bien.cantidadSolicitada} ${bien.unidad}`).join(",").slice(0, 65);
+      const cambioManuales = manualesEditados && (manualesAnteriores.length || manualesEditados.length)
+        ? ` Manuales antes [${resumenManuales(manualesAnteriores)}]. Después [${resumenManuales(manualesEditados)}].`
+        : "";
+
       await administrador.getRepository(Solicitud).update(solicitud.id, {
-        observacionSolicitante: this.normalizarObservacion(dto.observacionSolicitante),
+        observacionSolicitante: observacionEditada,
         updatedAt: new Date(),
       });
       await administrador.getRepository(AuditoriaAdministrativa).save({
@@ -359,8 +479,11 @@ export class SolicitudesService {
         modulo: "solicitudes",
         accion: "editar",
         registroId: solicitud.id,
-        descripcion: `Edición ${solicitud.codigo}. Antes ${resumenAnterior}. Después ${resumenNuevo}`.slice(0, 255),
+        descripcion: `Edición ${solicitud.codigo}.${cambioManuales} Antes ${resumenAnterior}. Después ${resumenNuevo}`.slice(0, 255),
       });
+      if (cambiaronBienes || cambiaronManuales || observacionEditada !== (solicitud.observacionSolicitante ?? null)) {
+        await registrarAvisoDeNuevaSolicitud(administrador, solicitud, supervisorReceptorId, true);
+      }
     });
     return this.buscarPorId(id, usuario);
   }
@@ -412,7 +535,7 @@ export class SolicitudesService {
               .map((detalle) => detalle.productoId)),
       );
 
-      const detallesSeleccionados = dto.detalles.map((seleccion) => {
+      const detallesSeleccionados = await Promise.all(dto.detalles.map(async (seleccion) => {
         const detalle = solicitudOrigen.detalles.find((item) => item.id === seleccion.detalleId);
         if (!detalle || detalle.cantidadPendiente <= 0) {
           throw new ConflictException("El bien ya no tiene cantidades pendientes en la solicitud original.");
@@ -422,14 +545,15 @@ export class SolicitudesService {
             `El bien "${detalle.producto.nombre}" ya tiene un abastecimiento pendiente. Puedes editar su cantidad en Mis solicitudes o solicitar otros bienes sin abastecimiento en trámite.`,
           );
         }
-        if (!Number.isSafeInteger(seleccion.cantidadSolicitada) || seleccion.cantidadSolicitada <= 0) {
-          throw new ConflictException("La cantidad de abastecimiento debe ser un entero positivo.");
+        if (seleccion.cantidadSolicitada <= 0) {
+          throw new ConflictException("La cantidad de abastecimiento debe ser mayor que cero.");
         }
         if (detalle.producto.estado !== EstadoProducto.ACTIVO) {
           throw new ConflictException("No puedes solicitar abastecimiento de un producto inactivo.");
         }
+        await validarCantidadUnidad(administrador, detalle.producto.unidad, seleccion.cantidadSolicitada);
         return { productoId: detalle.productoId, cantidad: seleccion.cantidadSolicitada };
-      });
+      }));
 
       const area = await this.obtenerAreaSolicitud(administrador, solicitudOrigen.bodegaSolicitante);
       const nueva = administrador.getRepository(Solicitud).create({
@@ -454,6 +578,7 @@ export class SolicitudesService {
           cantidadPendiente: item.cantidad,
         })),
       );
+      await registrarAvisoDeNuevaSolicitud(administrador, guardada, null);
       return guardada.id;
     });
     return this.buscarPorId(nuevaId, usuario);
@@ -472,6 +597,79 @@ export class SolicitudesService {
       .andWhere("solicitud.usuarioSolicitanteId = :usuarioId", { usuarioId: usuario.id })
       .orderBy("solicitud.createdAt", "DESC")
       .getMany()).map((solicitud) => this.convertirAPublica(solicitud));
+  }
+
+  async vincularBien(
+    solicitudId: string,
+    bienId: string,
+    productoId: string,
+    usuario: UsuarioAutenticado,
+  ): Promise<SolicitudPublica> {
+    await this.dataSource.transaction(async (administrador) => {
+      const solicitud = await this.obtenerSolicitudBloqueada(administrador, solicitudId);
+      await this.validarAtencionSegunUsuario(administrador, solicitud, usuario);
+      this.validarBodegaActiva(solicitud.bodegaSolicitante);
+
+      const bien = solicitud.productosNoCatalogados.find((item) => item.id === bienId);
+      if (!bien) throw new NotFoundException("El bien no registrado no pertenece a esta solicitud.");
+
+      if (bien.estado === "vinculado") {
+        const vinculado = solicitud.detalles.find((detalle) => detalle.id === bien.detalleVinculadoId);
+        if (vinculado?.productoId === productoId) return;
+      }
+      this.validarSolicitudAbierta(solicitud);
+      if (bien.estado !== "pendiente") {
+        throw new ConflictException("Este bien ya se revisó y no puede vincularse de nuevo.");
+      }
+
+      const producto = await administrador.getRepository(Producto).findOne({
+        where: { id: productoId, estado: EstadoProducto.ACTIVO },
+        lock: { mode: "pessimistic_read" },
+      });
+      if (!producto) throw new NotFoundException("Selecciona un producto activo del inventario.");
+      if (bien.unidad !== producto.unidad) {
+        throw new ConflictException("El producto debe tener la misma unidad de medida del bien solicitado.");
+      }
+
+      const repoDetalles = administrador.getRepository(SolicitudDetalle);
+      const existente = await repoDetalles.findOne({ where: { solicitudId, productoId } });
+      const detalle = existente ?? repoDetalles.create({
+        solicitudId,
+        productoId,
+        cantidadSolicitada: 0,
+        cantidadPendiente: 0,
+        cantidadEntregada: 0,
+        cantidadRechazada: 0,
+      });
+      if (detalle.retirado) {
+        detalle.cantidadSolicitada = 0;
+        detalle.cantidadPendiente = 0;
+        detalle.cantidadEntregada = 0;
+        detalle.cantidadRechazada = 0;
+      }
+
+      // La solicitud conserva un detalle por producto y las entregas previas.
+      detalle.retirado = false;
+      detalle.cantidadSolicitada = redondearCantidad(detalle.cantidadSolicitada + bien.cantidadSolicitada);
+      detalle.cantidadPendiente = redondearCantidad(detalle.cantidadPendiente + bien.cantidadSolicitada);
+      await validarCantidadUnidad(administrador, producto.unidad, detalle.cantidadSolicitada);
+      const guardado = await repoDetalles.save(detalle);
+
+      await administrador.getRepository(SolicitudProductoNoCatalogado).update(bien.id, {
+        estado: "vinculado",
+        detalleVinculadoId: guardado.id,
+      });
+      await administrador.getRepository(Solicitud).update(solicitudId, { updatedAt: new Date() });
+      await administrador.getRepository(AuditoriaAdministrativa).save({
+        usuarioId: usuario.id,
+        modulo: "solicitudes",
+        accion: "vincular_bien",
+        registroId: solicitudId,
+        descripcion: `Vinculación en ${solicitud.codigo}: ${bien.nombreSolicitado} → ${producto.codigo} (${bien.cantidadSolicitada} ${bien.unidad})`.slice(0, 255),
+      });
+    });
+
+    return this.buscarPorId(solicitudId, usuario);
   }
 
   async atender(
@@ -501,6 +699,11 @@ export class SolicitudesService {
         usuario,
       );
       this.validarSolicitudAbierta(solicitud);
+      if (solicitud.productosNoCatalogados.some((item) => item.estado === "pendiente")) {
+        throw new ConflictException(
+          "La solicitud contiene productos que aún no están registrados. Deben revisarse y vincularse con el inventario antes de atenderla. No se modificó el stock.",
+        );
+      }
 
       for (const atencion of dto.detalles) {
         const detalle = solicitud.detalles.find(
@@ -513,9 +716,9 @@ export class SolicitudesService {
           );
         }
 
-        const totalResolver =
-          atencion.cantidadEntregada +
-          atencion.cantidadRechazada;
+        await validarCantidadUnidad(administrador, detalle.producto.unidad, atencion.cantidadEntregada);
+        await validarCantidadUnidad(administrador, detalle.producto.unidad, atencion.cantidadRechazada);
+        const totalResolver = redondearCantidad(atencion.cantidadEntregada + atencion.cantidadRechazada);
 
         if (totalResolver <= 0) {
           throw new ConflictException(
@@ -542,11 +745,9 @@ export class SolicitudesService {
           );
         }
 
-        detalle.cantidadEntregada +=
-          atencion.cantidadEntregada;
-        detalle.cantidadRechazada +=
-          atencion.cantidadRechazada;
-        detalle.cantidadPendiente -= totalResolver;
+        detalle.cantidadEntregada = redondearCantidad(detalle.cantidadEntregada + (atencion.cantidadEntregada));
+        detalle.cantidadRechazada = redondearCantidad(detalle.cantidadRechazada + (atencion.cantidadRechazada));
+        detalle.cantidadPendiente = redondearCantidad(detalle.cantidadPendiente - (totalResolver));
 
         await administrador
           .getRepository(SolicitudDetalle)
@@ -562,6 +763,7 @@ export class SolicitudesService {
       await administrador
         .getRepository(Solicitud)
         .save(solicitud);
+      await registrarAvisoDeRespuesta(administrador, solicitud, dto.detalles.every((detalle) => detalle.cantidadEntregada === 0));
     });
 
     return this.buscarPorId(id, usuario);
@@ -586,13 +788,19 @@ export class SolicitudesService {
       this.validarSolicitudAbierta(solicitud);
 
       for (const detalle of solicitud.detalles) {
-        detalle.cantidadRechazada +=
-          detalle.cantidadPendiente;
+        detalle.cantidadRechazada = redondearCantidad(detalle.cantidadRechazada + (detalle.cantidadPendiente));
         detalle.cantidadPendiente = 0;
 
         await administrador
           .getRepository(SolicitudDetalle)
           .save(detalle);
+      }
+
+      for (const item of solicitud.productosNoCatalogados) {
+        if (item.estado === "pendiente") {
+          item.estado = "rechazado";
+          await administrador.getRepository(SolicitudProductoNoCatalogado).save(item);
+        }
       }
 
       solicitud.estado = this.calcularEstado(solicitud.detalles);
@@ -604,6 +812,7 @@ export class SolicitudesService {
       await administrador
         .getRepository(Solicitud)
         .save(solicitud);
+      await registrarAvisoDeRespuesta(administrador, solicitud, true);
     });
 
     return this.buscarPorId(id, usuario);
@@ -689,7 +898,7 @@ export class SolicitudesService {
             0,
           );
 
-          if (cantidadRegistrada !== detalle.cantidadEntregada) {
+          if (redondearCantidad(cantidadRegistrada) !== detalle.cantidadEntregada) {
             throw new ConflictException(
               `No se puede revertir "${detalle.producto.nombre}" porque el historial de entregas no coincide con la cantidad registrada.`,
             );
@@ -743,6 +952,14 @@ export class SolicitudesService {
           .save(detalle);
       }
 
+      if (eraRechazada) {
+        for (const item of solicitud.productosNoCatalogados) {
+          if (item.estado === "rechazado") {
+            item.estado = "pendiente";
+            await administrador.getRepository(SolicitudProductoNoCatalogado).save(item);
+          }
+        }
+      }
       solicitud.estado = EstadoSolicitud.PENDIENTE;
       solicitud.observacionAtencion = dto.motivo.trim();
       solicitud.usuarioAtencionId = usuario.id;
@@ -899,7 +1116,8 @@ export class SolicitudesService {
         "bodegaSolicitante",
       )
       .leftJoinAndSelect("solicitud.detalles", "detalle", "detalle.retirado = false")
-      .leftJoinAndSelect("detalle.producto", "producto");
+      .leftJoinAndSelect("detalle.producto", "producto")
+      .leftJoinAndSelect("solicitud.productosNoCatalogados", "productoNoCatalogado");
   }
 
   private aplicarFiltros(
@@ -935,6 +1153,7 @@ export class SolicitudesService {
           OR LOWER(bodegaSolicitante.nombre) LIKE :buscar
           OR LOWER(producto.codigo) LIKE :buscar
           OR LOWER(producto.nombre) LIKE :buscar
+          OR LOWER(productoNoCatalogado.nombreSolicitado) LIKE :buscar
           OR LOWER(COALESCE(solicitud.observacionSolicitante, '')) LIKE :buscar
           OR LOWER(COALESCE(solicitud.observacionAtencion, '')) LIKE :buscar)`,
         { buscar },
@@ -969,8 +1188,9 @@ export class SolicitudesService {
         "solicitud.bodegaSolicitante",
         "bodegaSolicitante",
       )
-      .innerJoinAndSelect("solicitud.detalles", "detalle", "detalle.retirado = false")
-      .innerJoinAndSelect("detalle.producto", "producto")
+      .leftJoinAndSelect("solicitud.detalles", "detalle", "detalle.retirado = false")
+      .leftJoinAndSelect("detalle.producto", "producto")
+      .leftJoinAndSelect("solicitud.productosNoCatalogados", "productoNoCatalogado")
       .where("solicitud.id = :id", { id })
       .getOne();
 
@@ -1032,14 +1252,14 @@ export class SolicitudesService {
     );
   }
 
-  private async validarSupervisorReceptor(bodega: Bodega): Promise<void> {
+  private async validarSupervisorReceptor(bodega: Bodega, administrador: EntityManager): Promise<string> {
     const areaId = bodega.tipo === TipoBodega.PRINCIPAL
       ? bodega.id : bodega.bodegaPadreId;
     if (!areaId) {
       throw new ConflictException("La sucursal no tiene una bodega principal asociada.");
     }
 
-    const asignaciones = await this.asignacionesRepository.find({
+    const asignaciones = await administrador.getRepository(UsuarioBodega).find({
       where: {
         bodegaId: areaId,
         tipoAsignacion: TipoAsignacion.SUPERVISOR,
@@ -1067,6 +1287,7 @@ export class SolicitudesService {
         "Hay varios Supervisores asignados a esta bodega. Es necesario seleccionar el destinatario antes de enviar solicitudes.",
       );
     }
+    return [...supervisoresActivos][0];
   }
 
   private validarSolicitudAbierta(solicitud: Solicitud): void {
@@ -1080,9 +1301,8 @@ export class SolicitudesService {
     }
 
     if (
-      solicitud.detalles.every(
-        (detalle) => detalle.cantidadPendiente === 0,
-      )
+      solicitud.detalles.every((detalle) => detalle.cantidadPendiente === 0) &&
+      !solicitud.productosNoCatalogados.some((item) => item.estado === "pendiente")
     ) {
       throw new ConflictException(
         "La solicitud no tiene cantidades pendientes.",
@@ -1345,8 +1565,8 @@ export class SolicitudesService {
       });
     }
 
-    existenciaOrigen.cantidad -= cantidad;
-    existenciaDestino.cantidad += cantidad;
+    existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad - (cantidad));
+    existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad + (cantidad));
 
     await existencias.save([
       existenciaOrigen,
@@ -1428,8 +1648,8 @@ export class SolicitudesService {
       });
     }
 
-    existenciaOrigen.cantidad -= cantidad;
-    existenciaDestino.cantidad += cantidad;
+    existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad - (cantidad));
+    existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad + (cantidad));
 
     await existencias.save([
       existenciaOrigen,
@@ -1608,6 +1828,36 @@ export class SolicitudesService {
     );
   }
 
+  /** Control de negocio además de la validación declarativa del DTO. */
+  private validarProductosNoCatalogados(
+    cantidadRegistrados: number,
+    manuales: Array<{ nombreSolicitado: string; unidad: string; cantidadSolicitada: number }>,
+    usuario: UsuarioAutenticado,
+  ): void {
+    if (cantidadRegistrados + manuales.length === 0) {
+      throw new ConflictException("Agrega al menos un bien a la solicitud.");
+    }
+    if (manuales.length > 0 && usuario.rol !== RolUsuario.RESPONSABLE && usuario.rol !== RolUsuario.SUPERVISOR) {
+      throw new ForbiddenException("Solo el Responsable o Supervisor puede solicitar bienes no registrados en inventario.");
+    }
+    const claves = new Set<string>();
+    for (const item of manuales) {
+      const nombre = typeof item.nombreSolicitado === "string" ? normalizarNombreBienSolicitado(item.nombreSolicitado) : "";
+      const unidad = typeof item.unidad === "string" ? item.unidad.trim() : "";
+      if (nombre.length < 3 || nombre.length > 160 || unidad.length < 1 || unidad.length > 60 ||
+          !Number.isFinite(item.cantidadSolicitada) || item.cantidadSolicitada <= 0 ||
+          item.cantidadSolicitada > 999999999.999 ||
+          Math.abs(item.cantidadSolicitada * 1000 - Math.round(item.cantidadSolicitada * 1000)) > 0.0000001) {
+        throw new ConflictException("Revisa el nombre, unidad y cantidad de los productos no registrados.");
+      }
+      const clave = `${nombre.toLocaleLowerCase("es")}::${unidad.toLocaleLowerCase("es")}`;
+      if (claves.has(clave)) {
+        throw new ConflictException("No repitas un mismo producto no registrado y su unidad dentro de la solicitud.");
+      }
+      claves.add(clave);
+    }
+  }
+
   private normalizarObservacion(
     observacion?: string,
   ): string | null {
@@ -1659,6 +1909,16 @@ export class SolicitudesService {
         nombre: solicitud.bodegaSolicitante.nombre,
         tipo: solicitud.bodegaSolicitante.tipo,
       },
+      productosNoCatalogados: (solicitud.productosNoCatalogados ?? []).map((item) => ({
+        id: item.id,
+        nombreSolicitado: normalizarNombreBienSolicitado(item.nombreSolicitado),
+        unidad: item.unidad,
+        cantidadSolicitada: Number(item.cantidadSolicitada),
+        observacion: item.observacion,
+        estado: item.estado,
+        detalleVinculadoId: item.detalleVinculadoId ?? null,
+        nombreProductoVinculado: solicitud.detalles.find((detalle) => detalle.id === item.detalleVinculadoId)?.producto.nombre ?? null,
+      })),
       detalles: solicitud.detalles.map((detalle) => ({
         id: detalle.id,
         producto: {
@@ -1667,6 +1927,7 @@ export class SolicitudesService {
           nombre: detalle.producto.nombre,
           tipoProducto: detalle.producto.tipoProducto,
           atributo: detalle.producto.atributo,
+          unidad: detalle.producto.unidad,
         },
         cantidadSolicitada: detalle.cantidadSolicitada,
         cantidadEntregada: detalle.cantidadEntregada,

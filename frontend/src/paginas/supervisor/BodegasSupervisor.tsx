@@ -137,7 +137,7 @@ function BodegasSupervisor() {
   const { usuarios } = useUsuarios();
   const location = useLocation();
   const { obtenerInventarioPorBodega, productos, recargarDatosInventario } = useInventario();
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
 
   const bodegasPrincipales = useMemo(
     () => obtenerBodegasPrincipalesUsuario(usuarioActual),
@@ -279,7 +279,7 @@ function BodegasSupervisor() {
             <td>${item.codigo}</td>
             <td>${item.descripcion}</td>
             <td>${item.categoria}</td>
-            <td>${item.cantidad}</td>
+            <td>${item.cantidad} ${abreviarUnidad(item.unidad).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td>
             <td>${obtenerTextoEstadoBien(estadoBien)}</td>
             <td>${limpiarNombreBodega(item.bodega)}</td>
             <td>${item.fechaAsignacion}</td>
@@ -515,6 +515,7 @@ function BodegasSupervisor() {
                 "Categoría",
                 "Atributo",
                 ...(mostrarSucursalEnTabla ? ["Sucursal"] : []),
+                "Medida",
                 "Cantidad",
                 "Estado",
                 "Fecha asignación",
@@ -545,6 +546,7 @@ function BodegasSupervisor() {
                         {mostrarSucursalEnTabla && (
                           <td>{limpiarNombreBodega(item.bodega)}</td>
                         )}
+                        <td>{abreviarUnidad(item.unidad)}</td>
                         <td>{item.cantidad}</td>
                         <td>
                           <span className={`badge-bien badge-bien-${estadoBien}`}>
@@ -599,7 +601,7 @@ function BodegasSupervisor() {
           ] },
           { titulo: "Existencias", campos: [
             { etiqueta: "Cantidad", valor: detalleBien.cantidad },
-            { etiqueta: "Unidad", valor: detalleBien.unidad || "No registrada" },
+            { etiqueta: "Medida", valor: detalleBien.unidad ? abreviarUnidad(detalleBien.unidad) : "No registrada" },
             { etiqueta: "Serie", valor: productoAsociadoDetalle?.serie },
             { etiqueta: "Marca", valor: productoAsociadoDetalle?.marca },
             { etiqueta: "Modelo", valor: productoAsociadoDetalle?.modelo },

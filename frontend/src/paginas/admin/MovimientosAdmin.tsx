@@ -1,3 +1,4 @@
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
 
@@ -168,6 +169,7 @@ function obtenerDestinoMovimiento(movimiento: Movimiento) {
 }
 
 function MovimientosAdmin() {
+  const { abreviarUnidad } = useConfiguracion();
 
   const {
 
@@ -863,7 +865,7 @@ function MovimientosAdmin() {
 
                     <td>{obtenerDestinoMovimiento(movimiento)}</td>
 
-                    <td>{movimiento.cantidad}</td>
+                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
 
                     <td>
 
@@ -907,7 +909,7 @@ function MovimientosAdmin() {
 
                           title="Descargar reporte PDF"
 
-                          onClick={() => generarReporteMovimientoPdf(movimiento)}
+                          onClick={() => generarReporteMovimientoPdf(movimiento, abreviarUnidad)}
 
                         >
 
@@ -964,7 +966,7 @@ function MovimientosAdmin() {
         secciones={[
           { titulo: "Datos del movimiento", campos: [
             { etiqueta: "Código ULEAM", valor: obtenerCodigoUleamMovimiento(movimientoDetalle) },
-            { etiqueta: "Cantidad", valor: movimientoDetalle.cantidad },
+            { etiqueta: "Cantidad", valor: `${movimientoDetalle.cantidad} ${movimientoDetalle.unidad ? abreviarUnidad(movimientoDetalle.unidad) : ""}` },
             { etiqueta: "Registra", valor: movimientoDetalle.usuario },
             { etiqueta: "Fecha", valor: formatearFechaMovimiento(movimientoDetalle.fecha) }
           ] },
@@ -977,7 +979,7 @@ function MovimientosAdmin() {
         observaciones={[
           { titulo: "Observación", contenido: obtenerObservacionMovimiento(movimientoDetalle.observacion || "") }
         ]}
-        acciones={<button className="boton-principal" type="button" onClick={() => generarReporteMovimientoPdf(movimientoDetalle)}>Generar PDF</button>}
+        acciones={<button className="boton-principal" type="button" onClick={() => generarReporteMovimientoPdf(movimientoDetalle, abreviarUnidad)}>Generar PDF</button>}
         onCerrar={() => setMovimientoDetalle(null)}
       />
       ) : null}

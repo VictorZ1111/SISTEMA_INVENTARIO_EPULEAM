@@ -17,6 +17,7 @@ function TablaBase({
   accion,
 }: Props) {
   const estaVacia = Children.toArray(children).length === 0;
+  const tieneAcciones = columnas.at(-1)?.trim().toLowerCase() === "acciones";
   const identificador = `${titulo || ""} ${columnas.join(" ")}`.toLowerCase();
   const mensajeVacioPredeterminado = identificador.includes("solicitud") || identificador.includes("solicitado")
     ? "Aún no se han registrado solicitudes."
@@ -47,6 +48,8 @@ function TablaBase({
           "pendiente",
           "stock",
           "disponible",
+          "medida",
+          "unidad de medida",
         ].includes(etiqueta);
 
       return esCantidad ? `tabla-columna-centro-${indice + 1}` : null;
@@ -64,7 +67,7 @@ function TablaBase({
       )}
 
       <div className="tabla-contenedor">
-        <table className={columnasCentradas}>
+        <table className={[columnasCentradas, tieneAcciones && "tabla-con-acciones"].filter(Boolean).join(" ")}>
           <thead>
             <tr>
               {columnas.map((columna) => (

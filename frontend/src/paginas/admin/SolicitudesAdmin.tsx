@@ -1,3 +1,10 @@
+import { convertirSolicitudBackend } from "../../utilidades/mapeadoresInventario";
+import { separarObservacionSolicitud, tituloObservacionRespuesta } from "../../utilidades/observacionesSolicitud";
+import { PanelesFicha } from "../../componentes/FichaInformacion";
+import { BienesNoRegistradosSolicitud, GrupoBienesSolicitud, formatearCantidadSolicitud } from "../../componentes/TablasDetalleSolicitud";
+import CampoCantidad from "../../componentes/CampoCantidad";
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
+import { cantidadValida, redondearCantidad } from "../../utilidades/cantidades";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
@@ -8,15 +15,17 @@ import {
   X,
 } from "lucide-react";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
+import { useSolicitudDesdeAviso } from "../../componentes/useSolicitudDesdeAviso";
 
 import TablaBase from "../../componentes/TablaBase";
 
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
 
+import { useAuth } from "../../contexto/AuthContext";
 import { useInventario } from "../../contexto/InventarioContext";
 
 import { useUsuarios } from "../../contexto/UsuariosContext";
@@ -134,6 +143,8 @@ function obtenerItemsSolicitud(solicitud: Solicitud): ItemSolicitud[] {
 }
 
 function SolicitudesAdmin() {
+  const { usuarioActual } = useAuth();
+  const { permiteDecimales, abreviarUnidad } = useConfiguracion();
   const {
     solicitudes,
     productos,
@@ -141,8 +152,45 @@ function SolicitudesAdmin() {
     atenderSolicitud,
     reversarAtencionSolicitud,
     reversarRechazoSolicitud,
+    recargarDatosInventario,
+    recargarSolicitudes,
   } = useInventario();
   const { bodegasDisponibles } = useUsuarios();
+  const [cargandoListado, setCargandoListado] = useState(true);
+  const [errorListado, setErrorListado] = useState("");
+
+  useEffect(() => {
+    const controlador = new AbortController();
+    let enCurso = false;
+
+    const actualizarListado = async () => {
+      if (enCurso || controlador.signal.aborted || document.hidden) return;
+      enCurso = true;
+      try {
+        await recargarSolicitudes(controlador.signal);
+        if (!controlador.signal.aborted) setErrorListado("");
+      } catch (error) {
+        if (!controlador.signal.aborted) {
+          setErrorListado(error instanceof Error ? error.message : "Intenta recargar la página.");
+        }
+      } finally {
+        enCurso = false;
+        if (!controlador.signal.aborted) setCargandoListado(false);
+      }
+    };
+
+    void actualizarListado();
+    const intervalo = window.setInterval(actualizarListado, 15000);
+    window.addEventListener("focus", actualizarListado);
+    document.addEventListener("visibilitychange", actualizarListado);
+    return () => {
+      controlador.abort();
+      window.clearInterval(intervalo);
+      window.removeEventListener("focus", actualizarListado);
+      document.removeEventListener("visibilitychange", actualizarListado);
+    };
+  }, [recargarSolicitudes]);
+
   const [busqueda, setBusqueda] = useState("");
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
   const [estadoFiltro, setEstadoFiltro] =
@@ -191,6 +239,7 @@ function SolicitudesAdmin() {
       const items = obtenerItemsSolicitud(solicitud);
       const coincideBusqueda =
         texto === "" ||
+        solicitud.codigo?.toLowerCase().includes(texto) ||
         solicitud.solicitante.toLowerCase().startsWith(texto) ||
         solicitud.bodega.toLowerCase().startsWith(texto) ||
         items.some((item) =>
@@ -235,6 +284,7 @@ function SolicitudesAdmin() {
     }, 3000);
   };
   const obtenerDisponibilidadItem = (item: ItemSolicitud) => {
+    if (item.noCatalogado) return { productoIdDisponible: undefined, disponible: 0 };
     const productoDisponible = productos.find((producto) => {
       const coincideId = item.productoId ? producto.id === item.productoId : false;
       const coincideNombre =
@@ -247,7 +297,7 @@ function SolicitudesAdmin() {
       const estaDisponible =
         producto.estado !== "inactivo" &&
         (!producto.ubicacion || producto.ubicacion === "Inventario General");
-      return estaDisponible && (coincideId || coincideNombre);
+      return estaDisponible && (item.productoId ? coincideId : coincideNombre);
     });
     return {
       productoIdDisponible: productoDisponible?.id,
@@ -255,15 +305,14 @@ function SolicitudesAdmin() {
     };
   };
   const prepararRevisionSolicitud = (solicitud: Solicitud) => {
-    const items = obtenerItemsSolicitud(solicitud).map((item) => {
+    const manualesPendientes = Boolean(solicitud.productosNoCatalogados?.some(item => item.estado === "pendiente"));
+    const items = obtenerItemsSolicitud(solicitud).filter(item => !item.noCatalogado).map((item) => {
       const pendiente = Math.max(
         0,
-        item.cantidad -
-          (item.cantidadEntregada || 0) -
-          (item.cantidadRechazada || 0)
+        redondearCantidad(item.cantidad - (item.cantidadEntregada || 0) - (item.cantidadRechazada || 0))
       );
       const disponibilidad = obtenerDisponibilidadItem(item);
-      const cantidadAEntregar = Math.min(pendiente, disponibilidad.disponible);
+      const cantidadAEntregar = manualesPendientes ? 0 : Math.min(pendiente, disponibilidad.disponible);
       return {
         ...item,
         pendiente,
@@ -281,6 +330,11 @@ function SolicitudesAdmin() {
     setMostrarObservacionAdmin(false);
     setMotivoReversion("");
   };
+  useSolicitudDesdeAviso(
+    (solicitud) => prepararRevisionSolicitud(convertirSolicitudBackend(solicitud)),
+    () => mostrarMensaje("error", "No se pudo abrir la solicitud de la notificación."),
+  );
+
   const cerrarDetalle = () => {
     setSolicitudDetalle(null);
     setItemsRevision([]);
@@ -331,16 +385,15 @@ function SolicitudesAdmin() {
     });
   };
   const cambiarCantidad = (id: string | undefined, campo: "cantidadAEntregar" | "cantidadARechazar", valor: string) => {
-    if (!id || (valor !== "" && !/^\d+$/.test(valor))) return;
+    if (!id || (valor !== "" && !/^\d*(?:\.\d{0,3})?$/.test(valor))) return;
     const numero = valor === "" ? 0 : Number(valor);
-    if (!Number.isSafeInteger(numero)) return;
     const item = itemsRevision.find((dato) => dato.id === id);
-    if (!item) return;
+    if (!item || !cantidadValida(numero, permiteDecimales(item.unidad))) return;
     const maximo = campo === "cantidadAEntregar"
       ? Math.min(item.disponible, Math.max(0, item.pendiente - item.cantidadARechazar))
       : Math.max(0, item.pendiente - item.cantidadAEntregar);
-    const cantidad = Math.min(numero, maximo);
-    setBorradoresCantidades((anterior) => ({ ...anterior, [`${id}:${campo}`]: valor === "" ? "" : String(cantidad) }));
+    const cantidad = redondearCantidad(Math.min(numero, maximo));
+    setBorradoresCantidades((anterior) => ({ ...anterior, [`${id}:${campo}`]: valor === "" ? "" : numero <= maximo ? valor : String(cantidad) }));
     setItemsRevision((anterior) => anterior.map((dato) => dato.id === id ? { ...dato, [campo]: cantidad } : dato));
   };
 
@@ -354,7 +407,7 @@ function SolicitudesAdmin() {
   };
 
   const atenderDisponible = async () => {
-    if (!solicitudDetalle) return;
+    if (!solicitudDetalle || tieneBienesSinRegistrar) return;
     const entregas = itemsRevision
       .filter((item) => item.cantidadAEntregar + item.cantidadARechazar > 0)
       .map((item) => ({
@@ -469,13 +522,15 @@ function SolicitudesAdmin() {
     fechaFiltro !== "" ||
     ordenSolicitudes !== "asc";
   const itemsPendientes = itemsRevision.filter((item) => item.pendiente > 0);
-  const puedeAtenderDisponible = itemsPendientes.some(
+  const mostrarHistorial = itemsRevision.some(item => (item.cantidadEntregada || 0) > 0 || (item.cantidadRechazada || 0) > 0);
+  const tieneBienesSinRegistrar = Boolean(solicitudDetalle?.productosNoCatalogados?.some(item => item.estado === "pendiente"));
+  const puedeAtenderDisponible = !tieneBienesSinRegistrar && itemsPendientes.some(
     (item) => item.cantidadAEntregar + item.cantidadARechazar > 0
   );
   const solicitudCompletaDisponible =
     itemsPendientes.length > 0 &&
     itemsPendientes.every((item) => item.cantidadAEntregar + item.cantidadARechazar >= item.pendiente);
-  const textoBotonAtencion = solicitudCompletaDisponible
+  const textoBotonAtencion = tieneBienesSinRegistrar || solicitudCompletaDisponible
     ? "Atender solicitud"
     : puedeAtenderDisponible
       ? "Aceptar parcialmente"
@@ -566,31 +621,22 @@ function SolicitudesAdmin() {
             <Paintbrush size={18} />
           </button>
         </div>
+        {errorListado && <p role="alert">No se pudieron actualizar las solicitudes. {errorListado}</p>}
         <div className="solicitudes-tabla-scroll">
           <TablaBase
             columnas={[
             "Bien solicitado",
-            "Cantidad",
-            "Entregado",
             "Solicitante",
             "Bodega",
             "Fecha",
             "Estado",
             "Acciones",
           ]}
-          mensajeVacio="No existen solicitudes registradas"
+          mensajeVacio={cargandoListado ? "Cargando solicitudes…" : errorListado ? "No se pudo consultar el listado." : "No existen solicitudes con estos filtros."}
         >
           {solicitudesFiltradas.length > 0
             ? solicitudesFiltradas.map((solicitud) => {
                 const items = obtenerItemsSolicitud(solicitud);
-                const cantidadTotal = items.reduce(
-                  (total, item) => total + item.cantidad,
-                  0
-                );
-                const cantidadEntregada = items.reduce(
-                  (total, item) => total + (item.cantidadEntregada || 0),
-                  0
-                );
                 return (
                   <tr key={solicitud.id}>
                     <td>
@@ -602,8 +648,6 @@ function SolicitudesAdmin() {
                         </strong>
                       </div>
                     </td>
-                    <td>{cantidadTotal}</td>
-                    <td>{cantidadEntregada}</td>
                     <td>{solicitud.solicitante}</td>
                     <td>{solicitud.bodega.replace("Bodega ", "")}</td>
                     <td>{solicitud.fecha}</td>
@@ -671,24 +715,16 @@ function SolicitudesAdmin() {
                 </button>
               </div>
             </div>
-            <div className="detalle-producto-grid detalle-solicitud-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Solicitante</span>
-                <strong>{solicitudDetalle.solicitante}</strong>
-              </div>
-              <div>
-                <span>Bodega destino</span>
-                <strong>{solicitudDetalle.bodega.replace("Bodega ", "")}</strong>
-              </div>
-              <div>
-                <span>Fecha</span>
-                <strong>{solicitudDetalle.fecha}</strong>
-              </div>
-              <div className="detalle-completo detalle-observacion-solicitud">
-                <span>Observación</span>
-                <strong>{formatearTextoSolicitud(solicitudDetalle.descripcion)}</strong>
-              </div>
-            </div>
+            <div className="solicitud-atencion-contenido">
+              <PanelesFicha secciones={[{ titulo: "Datos de la solicitud", campos: [
+                { etiqueta: "Solicitante", valor: solicitudDetalle.solicitante },
+                { etiqueta: "Bodega", valor: solicitudDetalle.bodega.replace("Bodega ", "") },
+                { etiqueta: "Fecha", valor: solicitudDetalle.fecha },
+                { etiqueta: "Código", valor: solicitudDetalle.codigo },
+                ...(separarObservacionSolicitud(solicitudDetalle.descripcion).referencia ? [{ etiqueta: "Basada en", valor: separarObservacionSolicitud(solicitudDetalle.descripcion).referencia }] : []),
+              ] }]} observacionLateral={{ titulo: "Observación del solicitante", contenido: separarObservacionSolicitud(solicitudDetalle.descripcion).texto }} />
+              {solicitudDetalle.observacionAdmin && <section className="ficha-informacion-panel ficha-observacion-lateral"><h3>{tituloObservacionRespuesta(usuarioActual?.id, solicitudDetalle.usuarioAtencionId)}</h3><p>{solicitudDetalle.observacionAdmin}</p></section>}
+            {itemsRevision.length > 0 && <GrupoBienesSolicitud titulo="Bienes del inventario">
             <div className="tabla-card tabla-solicitud-atencion">
               <div className="tabla-contenedor">
                 <table>
@@ -696,9 +732,9 @@ function SolicitudesAdmin() {
                     <tr>
                       <th>Bien solicitado</th>
                       <th>Atributo</th>
-                      <th>Solicitado</th>
-                      <th>Entregado</th>
-                      <th>Rechazado</th>
+                      <th className="tabla-celda-medida">Medida</th>
+                      <th>Cantidad</th>
+                      {mostrarHistorial && <><th>Entregado</th><th>Rechazado</th><th>Pendiente</th></>}
                       <th>Disponible</th>
                       <th>A entregar</th>
                       <th>A rechazar</th>
@@ -744,26 +780,30 @@ function SolicitudesAdmin() {
                                 )?.empresa || "No registrado"
                               : "No aplica"}
                           </td>
-                          <td>{item.cantidad}</td>
-                          <td>{item.cantidadEntregada || 0}</td>
-                          <td>{item.cantidadRechazada || 0}</td>
-                          <td>{item.disponible}</td>
+                          <td className="tabla-celda-medida">{abreviarUnidad(item.unidad)}</td>
+                          <td>{formatearCantidadSolicitud(item.cantidad)}</td>
+                          {mostrarHistorial && <>
+                            <td>{formatearCantidadSolicitud(item.cantidadEntregada || 0)}</td>
+                            <td>{formatearCantidadSolicitud(item.cantidadRechazada || 0)}</td>
+                            <td>{formatearCantidadSolicitud(item.pendiente)}</td>
+                          </>}
+                          <td>{formatearCantidadSolicitud(item.disponible)}</td>
                           <td>
-                            <input className="input-cantidad-tabla" type="number" min="0" step="1"
-                              max={Math.min(item.disponible, item.pendiente)} disabled={itemCerrado}
+                            <CampoCantidad className="input-cantidad-tabla"  min="0" decimales={permiteDecimales(item.unidad)}
+                              max={Math.min(item.disponible, item.pendiente)} disabled={itemCerrado || tieneBienesSinRegistrar}
                               value={borradoresCantidades[`${item.id}:cantidadAEntregar`] ?? item.cantidadAEntregar}
                               aria-label={`Cantidad a entregar de ${item.productoSolicitado}`}
                               onFocus={(e) => e.currentTarget.select()}
-                              onChange={(e) => cambiarCantidad(item.id, "cantidadAEntregar", e.target.value)}
+                              alCambiar={(valor) => cambiarCantidad(item.id, "cantidadAEntregar", valor)}
                               onBlur={() => finalizarEdicion(item.id, "cantidadAEntregar")} />
                           </td>
                           <td>
-                            <input className="input-cantidad-tabla" type="number" min="0" step="1"
-                              max={item.pendiente} disabled={itemCerrado}
+                            <CampoCantidad className="input-cantidad-tabla"  min="0" decimales={permiteDecimales(item.unidad)}
+                              max={item.pendiente} disabled={itemCerrado || tieneBienesSinRegistrar}
                               value={borradoresCantidades[`${item.id}:cantidadARechazar`] ?? item.cantidadARechazar}
                               aria-label={`Cantidad a rechazar de ${item.productoSolicitado}`}
                               onFocus={(e) => e.currentTarget.select()}
-                              onChange={(e) => cambiarCantidad(item.id, "cantidadARechazar", e.target.value)}
+                              alCambiar={(valor) => cambiarCantidad(item.id, "cantidadARechazar", valor)}
                               onBlur={() => finalizarEdicion(item.id, "cantidadARechazar")} />
                           </td>
                           <td>
@@ -794,12 +834,24 @@ function SolicitudesAdmin() {
                     : "solicitud-stock-aviso-suficiente"
               }`} role="status">
                 {itemsPendientes.some((item) => item.disponible === 0)
-                  ? "No hay existencias de uno o más bienes solicitados. Puedes rechazar cantidades o dejarlas pendientes."
+                  ? "No hay existencias de uno o más bienes del inventario solicitados."
                   : itemsPendientes.some((item) => item.disponible < item.pendiente)
-                    ? "El stock del Inventario general es insuficiente. Puedes atender parcialmente o rechazar cantidades."
-                    : "Hay existencias suficientes en el Inventario general para atender esta solicitud."}
+                    ? "El stock del Inventario general es insuficiente para cubrir todos los bienes registrados."
+                    : "Hay existencias suficientes para los bienes del inventario solicitados."}
               </p>
             )}
+            </GrupoBienesSolicitud>}
+            <BienesNoRegistradosSolicitud key={solicitudDetalle.id}
+              items={solicitudDetalle.productosNoCatalogados ?? []} abreviarUnidad={abreviarUnidad}
+              avisoPendiente="Vincula los bienes pendientes a productos del inventario para poder registrar la entrega."
+              vinculacion={solicitudDetalle.estado === "pendiente" || solicitudDetalle.estado === "parcial" ? {
+                solicitudId: String(solicitudDetalle.id),
+                alVincular: (actualizada) => {
+                  prepararRevisionSolicitud(convertirSolicitudBackend(actualizada));
+                  void recargarDatosInventario().catch(() => undefined);
+                },
+              } : undefined}
+            />
             {solicitudDetalle.estado !== "rechazada" &&
               solicitudDetalle.estado !== "atendida" &&
               !solicitudDetalle.pendientesRechazados && (
@@ -814,8 +866,10 @@ function SolicitudesAdmin() {
                     </button>
                   ) : (
                     <div className="campo-observacion-admin-solicitud">
-                      <label>Observación</label>
+                      <label htmlFor="observacion-respuesta-admin">Observación</label>
                       <textarea
+                        id="observacion-respuesta-admin"
+                        maxLength={500}
                         value={observacionAdmin}
                         onChange={(e) => setObservacionAdmin(e.target.value)}
                         placeholder="Escribe una observación"
@@ -834,6 +888,7 @@ function SolicitudesAdmin() {
                   )}
                 </div>
               )}
+            </div>
             {(solicitudDetalle.estado !== "rechazada" &&
               solicitudDetalle.estado !== "atendida" &&
               !solicitudDetalle.pendientesRechazados) && (

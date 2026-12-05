@@ -8,6 +8,7 @@ import "../estilos/layout.css";
 import "../estilos/sidebar.css";
 import "../estilos/dashboard.css";
 import "../estilos/mejorasInterfaz5B5.css";
+import "../estilos/tablas-desplazamiento.css";
 
 interface Props {
   children: ReactNode;
@@ -19,7 +20,7 @@ const TIEMPO_VISUAL_APARTADO_MS = 1650;
 
 function LayoutPrincipal({ children }: Props) {
   const { pathname } = useLocation();
-  const { usuarioActual } = useAuth();
+  const { usuarioActual, actualizarAccesoSolicitudes } = useAuth();
   const [momentoActual, setMomentoActual] = useState(Date.now());
   const hastaMs = usuarioActual?.accesoTemporalHasta
     ? new Date(usuarioActual.accesoTemporalHasta).getTime()
@@ -52,6 +53,22 @@ function LayoutPrincipal({ children }: Props) {
     const reloj = window.setInterval(actualizar, 15_000);
     return () => window.clearInterval(reloj);
   }, [esUsuarioSolicitante, usuarioActual?.accesoTemporalHasta]);
+
+  useEffect(() => {
+    if (!esUsuarioSolicitante) return;
+    const sincronizar = () => {
+      if (!document.hidden) void actualizarAccesoSolicitudes().catch(() => undefined);
+    };
+    sincronizar();
+    const intervalo = window.setInterval(sincronizar, 15_000);
+    window.addEventListener("focus", sincronizar);
+    document.addEventListener("visibilitychange", sincronizar);
+    return () => {
+      window.clearInterval(intervalo);
+      window.removeEventListener("focus", sincronizar);
+      document.removeEventListener("visibilitychange", sincronizar);
+    };
+  }, [esUsuarioSolicitante, actualizarAccesoSolicitudes]);
 
   return (
     <div className="layout-principal">

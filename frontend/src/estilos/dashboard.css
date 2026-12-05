@@ -1,4 +1,4 @@
-﻿/* ========================= */
+/* ========================= */
 /* ENCABEZADO DE PÃGINA */
 /* ========================= */
 
@@ -691,6 +691,31 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Las tablas de ancho automático se ajustan a la fila con más acciones. */
+:where(table.tabla-con-acciones > :is(thead, tbody) > tr > :is(th, td):last-child:not([colspan])) {
+  width: 1%;
+}
+
+table.tabla-con-acciones > :is(thead, tbody) > tr > :is(th, td):last-child:not([colspan]) {
+  white-space: nowrap;
+  text-align: center !important;
+}
+
+table.tabla-con-acciones > tbody > tr > td:last-child > button {
+  margin-inline: auto;
+}
+
+table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla {
+  display: inline-flex;
+  max-width: 100%;
+  justify-content: center !important;
+  vertical-align: middle;
+}
+
+table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton-icono-tabla {
+  flex-shrink: 0;
 }
 
 .boton-icono-tabla {
@@ -6548,15 +6573,7 @@ textarea,
 }
 
 .stock-supervisor-tabla-scroll .acciones-tabla {
-  display: grid !important;
-  grid-template-columns: repeat(3, 34px) !important;
-  justify-content: start !important;
-  gap: 7px !important;
-}
-
-.stock-supervisor-tabla-scroll .tabla-contenedor th:nth-child(7),
-.stock-supervisor-tabla-scroll .tabla-contenedor td:nth-child(7) {
-  min-width: 145px;
+  gap: 7px;
 }
 
 @media (max-width: 1180px) {
@@ -7942,14 +7959,12 @@ textarea,
   padding-right: 10px !important;
 }
 
-/* Admin: Detalle -> Reporte -> Reversa, todos en lÃ­nea y comenzando
-   debajo del encabezado Acciones. Si falta Reversa, los otros dos no saltan. */
+/* Las acciones se agrupan debajo del encabezado a partir de los botones de la fila. */
 .movimientos-tabla-scroll .acciones-movimientos {
   display: inline-flex !important;
   width: max-content !important;
   align-items: center !important;
-  justify-content: flex-start !important;
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
   gap: 7px !important;
   margin: 0 !important;
 }
@@ -8814,3 +8829,40 @@ textarea,
 /* Topes de tablas largos: su cabecera y sus registros se desplazan en el contenedor propio. */
 .tabla-card .tabla-contenedor { max-height: max(270px, min(520px, calc(100vh - 365px))); }
 .modal-fondo .tabla-card .tabla-contenedor { max-height: 300px; }
+
+/* 5F.01B: bienes no encontrados en el catálogo (solo descripción, sin stock). */
+.solicitud-catalogo-panel { overflow-y:auto; }
+.solicitud-manual-bloque { flex:0 0 auto; }
+.solicitud-manual-enlace {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:#1e293b;
+  padding:10px 13px; font:inherit; font-size:13px; font-weight:650; cursor:pointer;
+}
+.solicitud-manual-enlace:hover { border-color:#94a3b8; background:#f1f5f9; }
+.solicitud-manual-formulario { border:1px solid #dce4ee; border-radius:13px; background:#fff; padding:14px; display:grid; gap:12px; }
+.solicitud-manual-cabecera { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.solicitud-manual-cabecera strong { font-size:14px; color:#111827; }
+.solicitud-manual-cabecera button { display:grid; place-items:center; border:0; background:transparent; color:#64748b; cursor:pointer; }
+.solicitud-manual-campos { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
+.solicitud-manual-campos label { display:flex; flex-direction:column; gap:5px; min-width:0; font-size:12px; color:#475569; font-weight:600; }
+.solicitud-manual-campos .solicitud-manual-nombre { grid-column:1/-1; }
+.solicitud-manual-campos input, .solicitud-manual-campos select { box-sizing:border-box; width:100%; min-height:40px; border:1px solid #dbe3ed; border-radius:9px; padding:8px 10px; color:#0f172a; font:inherit; background:#fff; }
+.solicitud-manual-pie { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+.solicitud-manual-pie span,.solicitud-manual-pendiente small { font-size:12px; color:#64748b; line-height:1.4; }
+.solicitud-manual-fila { background:#fff; }
+.solicitud-manual-fila small,.solicitud-manual-etiqueta { display:block; margin-top:4px; color:#64748b; font-size:11px; font-weight:400; }
+.solicitud-manual-pendiente { display:grid; gap:5px; margin:12px 0; padding:13px 15px; background:#f8fafc; border:1px solid #dbe3ed; border-radius:11px; color:#334155; }
+.solicitud-manual-pendiente strong { font-size:13px; }
+.solicitud-manual-pendiente p { margin:0; font-size:13px; }
+@media (max-width:650px) {
+  .solicitud-manual-campos { grid-template-columns:1fr; }
+  .solicitud-manual-campos .solicitud-manual-nombre { grid-column:auto; }
+}
+
+/* 5F.01C: unidad seleccionable, control de cantidad uniforme y observación única. */
+.solicitud-manual-campos select { cursor:pointer; }
+.solicitud-manual-campos input:focus-visible, .solicitud-manual-campos select:focus-visible {
+  outline:2px solid #2563eb; outline-offset:1px;
+}
+.solicitud-manual-fila .input-cantidad-tabla { background:#fff; }
+.solicitud-manual-fila strong { font-weight:600; }

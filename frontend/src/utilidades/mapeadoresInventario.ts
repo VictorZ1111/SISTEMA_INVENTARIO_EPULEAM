@@ -1,3 +1,4 @@
+import { normalizarNombreBienSolicitado } from "./normalizarNombreBien";
 import type { InventarioFrontendBackend } from "../api/inventarioApi";
 import type { MovimientoBackend } from "../api/movimientosApi";
 import type { SolicitudBackend } from "../api/solicitudesApi";
@@ -35,6 +36,7 @@ export function convertirMovimientoBackend(movimiento: MovimientoBackend): Movim
     origen,
     destino,
     cantidad: movimiento.cantidad,
+    unidad: movimiento.producto?.unidad,
     cantidadAnterior: movimiento.cantidadAnterior,
     cantidadNueva: movimiento.cantidadNueva,
     documento: movimiento.solicitudId
@@ -58,11 +60,34 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
     id: detalle.id,
     productoId: detalle.producto.id,
     productoSolicitado: detalle.producto.nombre,
+    unidad: detalle.producto.unidad,
     cantidad: detalle.cantidadSolicitada,
     cantidadEntregada: detalle.cantidadEntregada,
     cantidadRechazada: detalle.cantidadRechazada,
     cantidadPendiente: detalle.cantidadPendiente,
   }));
+
+  const productosNoCatalogados = (solicitud.productosNoCatalogados ?? []).map((item) => ({
+    id: item.id,
+    nombreSolicitado: normalizarNombreBienSolicitado(item.nombreSolicitado),
+    unidad: item.unidad,
+    cantidadSolicitada: Number(item.cantidadSolicitada),
+    observacion: item.observacion,
+    estado: item.estado,
+    nombreProductoVinculado: item.nombreProductoVinculado,
+  }));
+
+  items.push(...productosNoCatalogados.filter((item) => item.estado !== "vinculado").map((item) => ({
+    id: item.id,
+    productoSolicitado: item.nombreSolicitado,
+    cantidad: item.cantidadSolicitada,
+    cantidadEntregada: 0,
+    cantidadRechazada: item.estado === "rechazado" ? item.cantidadSolicitada : 0,
+    cantidadPendiente: item.estado === "pendiente" ? item.cantidadSolicitada : 0,
+    noCatalogado: true,
+    unidad: item.unidad,
+    observacion: item.observacion,
+  })));
 
   const cantidad = items.reduce((total, item) => total + item.cantidad, 0);
   const cantidadEntregada = items.reduce(
@@ -94,9 +119,7 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
     cantidadEntregada,
     cantidadRechazada,
     unidad: "Unidad",
-    descripcion:
-      solicitud.observacionSolicitante ||
-      `Solicitud ${solicitud.codigo}`,
+    descripcion: solicitud.observacionSolicitante || "",
     estado: solicitud.estado,
     fecha: solicitud.createdAt.slice(0, 10),
     createdAt: solicitud.createdAt,
@@ -104,9 +127,11 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
     atendidaAt: solicitud.atendidaAt,
     reversada: Boolean(solicitud.reversa),
     items,
+    productosNoCatalogados,
     pendientesRechazados:
       cantidadPendiente === 0 && cantidadRechazada > 0,
     observacionAdmin: solicitud.observacionAtencion || "",
+    usuarioAtencionId: solicitud.usuarioAtencion?.id,
   };
 }
 

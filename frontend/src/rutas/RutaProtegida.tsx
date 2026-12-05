@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 
 import { useAuth } from "../contexto/AuthContext";
@@ -10,6 +10,7 @@ interface Props {
 }
 
 function RutaProtegida({ children, rolesPermitidos }: Props) {
+  const { pathname, search } = useLocation();
   const {
     estaAutenticado,
     usuarioActual,
@@ -22,7 +23,7 @@ function RutaProtegida({ children, rolesPermitidos }: Props) {
   }
 
   if (!estaAutenticado || !usuarioActual) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" replace state={{ volverA: pathname + search }} />;
   }
 
   if (rolesPermitidos && !rolesPermitidos.includes(usuarioActual.rol)) {

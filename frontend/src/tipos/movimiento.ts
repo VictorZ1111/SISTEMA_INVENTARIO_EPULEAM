@@ -16,6 +16,7 @@ export interface Movimiento {
   origen: string;
   destino: string;
   cantidad: number;
+  unidad?: string;
   cantidadAnterior?: number | null;
   cantidadNueva?: number | null;
   documento: string;

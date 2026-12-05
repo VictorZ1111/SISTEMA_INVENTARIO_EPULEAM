@@ -13,10 +13,12 @@ import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
 import { createHmac } from "node:crypto";
 import { cifrarCodigoAcceso, descifrarCodigoAcceso } from "./seguridad-codigos";
-import { MoreThan, Repository } from "typeorm";
+import { EntityManager, MoreThan, Repository } from "typeorm";
 
 import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.interface";
 import { AuditoriaService } from "../auditoria/auditoria.service";
+import type { EventoNotificacionCuenta } from "../solicitudes/notificaciones/notificacion-solicitud.entity";
+import { registrarAvisosDeCuenta } from "../solicitudes/notificaciones/notificaciones-solicitudes.service";
 import { Bodega } from "../bodegas/entities/bodega.entity";
 import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
@@ -175,40 +177,56 @@ export class UsuariosService implements OnApplicationBootstrap {
     dto: ActualizarUsuarioDto,
     actor: UsuarioAutenticado,
   ): Promise<UsuarioPublico> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
+    const guardado = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
 
-    if (dto.nombre !== undefined) {
-      usuario.nombre = normalizarNombre(dto.nombre);
-    }
+      const rolAnterior = usuario.rol;
+      const correoAnterior = usuario.correo;
+      const horarioAnterior = usuario.horarioAcceso ?? null;
 
-    if (dto.telefono !== undefined) {
-      usuario.telefono = this.normalizarTelefono(dto.telefono);
-    }
+      if (dto.nombre !== undefined) {
+        usuario.nombre = normalizarNombre(dto.nombre);
+      }
 
-    if (
-      dto.rol !== undefined &&
-      usuario.rol === RolUsuario.SUPERVISOR &&
-      dto.rol !== RolUsuario.SUPERVISOR
-    ) {
-      await this.validarSupervisorSinStock(usuario.id);
-    }
+      if (dto.telefono !== undefined) {
+        usuario.telefono = this.normalizarTelefono(dto.telefono);
+      }
 
-    if (dto.rol !== undefined) {
-      usuario.rol = dto.rol;
-    }
+      if (
+        dto.rol !== undefined &&
+        usuario.rol === RolUsuario.SUPERVISOR &&
+        dto.rol !== RolUsuario.SUPERVISOR
+      ) {
+        await this.validarSupervisorSinStock(usuario.id);
+      }
 
-    if (dto.correo !== undefined) {
-      usuario.correo = await this.validarCorreoIndividualDisponible(dto.correo, usuario.id);
-    }
+      if (dto.rol !== undefined) {
+        usuario.rol = dto.rol;
+      }
 
-    if (dto.horarioAcceso !== undefined) {
-      usuario.horarioAcceso = validarHorarioSemanal(dto.horarioAcceso);
-      usuario.accesoTemporalPermitido = null;
-      usuario.accesoTemporalHasta = null;
-    }
+      if (dto.correo !== undefined) {
+        usuario.correo = await this.validarCorreoIndividualDisponible(dto.correo, usuario.id);
+      }
 
-    const guardado = await this.guardarConCorreoIndividual(usuario);
+      if (dto.horarioAcceso !== undefined) {
+        usuario.horarioAcceso = validarHorarioSemanal(dto.horarioAcceso);
+        usuario.accesoTemporalPermitido = null;
+        usuario.accesoTemporalHasta = null;
+      }
+
+      const eventos: EventoNotificacionCuenta[] = [];
+      if (usuario.rol !== rolAnterior) eventos.push("rol_actualizado");
+      if (usuario.correo !== correoAnterior) eventos.push("correo_actualizado");
+      if (dto.horarioAcceso !== undefined &&
+          JSON.stringify(horarioAnterior?.map(({ dia, activo, desde, hasta }) => [dia, activo, desde, hasta]) ?? null) !==
+        JSON.stringify(usuario.horarioAcceso?.map(({ dia, activo, desde, hasta }) => [dia, activo, desde, hasta]) ?? null)) {
+        eventos.push("horario_actualizado");
+      }
+      const guardado = await this.guardarConCorreoIndividual(usuario, transaccion.getRepository(Usuario));
+      await registrarAvisosDeCuenta(transaccion, guardado.id, eventos);
+      return guardado;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -224,14 +242,17 @@ export class UsuariosService implements OnApplicationBootstrap {
     estado: EstadoUsuario,
     actor: UsuarioAutenticado,
   ): Promise<UsuarioPublico> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
-
-    usuario.estado = estado;
-    usuario.accesoTemporalPermitido = null;
-    usuario.accesoTemporalHasta = null;
-
-    const guardado = await this.usuariosRepository.save(usuario);
+    const guardado = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
+      const reactivada = usuario.estado !== EstadoUsuario.ACTIVO && estado === EstadoUsuario.ACTIVO;
+      usuario.estado = estado;
+      usuario.accesoTemporalPermitido = null;
+      usuario.accesoTemporalHasta = null;
+      const guardado = await transaccion.getRepository(Usuario).save(usuario);
+      if (reactivada) await registrarAvisosDeCuenta(transaccion, guardado.id, ["cuenta_reactivada"]);
+      return guardado;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -248,28 +269,38 @@ export class UsuariosService implements OnApplicationBootstrap {
     permitido: boolean,
     actor: UsuarioAutenticado,
   ): Promise<UsuarioPublico> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
-    if (usuario.estado !== EstadoUsuario.ACTIVO) {
-      throw new BadRequestException("Primero debes activar la cuenta del usuario.");
-    }
-    if (!usuario.horarioAcceso) {
-      throw new BadRequestException("Configura un horario de solicitudes para utilizar excepciones de dos horas.");
-    }
-    const dentro = estaDentroDeHorarioSemanal(usuario.horarioAcceso);
-    if (permitido === dentro) {
-      throw new BadRequestException(permitido
-        ? "El usuario ya está dentro del horario de solicitudes."
-        : "El usuario ya está fuera del horario de solicitudes.");
-    }
-    usuario.accesoTemporalPermitido = permitido;
-    usuario.accesoTemporalHasta = new Date(Date.now() + 2 * 60 * 60 * 1000);
-    const guardado = await this.usuariosRepository.save(usuario);
+    const guardado = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
+      if (usuario.estado !== EstadoUsuario.ACTIVO) {
+        throw new BadRequestException("Primero debes activar la cuenta del usuario.");
+      }
+      if (!usuario.horarioAcceso) {
+        throw new BadRequestException("Configura un horario de solicitudes para utilizar excepciones de dos horas.");
+      }
+      const dentro = estaDentroDeHorarioSemanal(usuario.horarioAcceso);
+      if (permitido === dentro) {
+        throw new BadRequestException(permitido
+          ? "El usuario ya está dentro del horario de solicitudes."
+          : "El usuario ya está fuera del horario de solicitudes.");
+      }
+      const excepcionYaVigente = usuario.accesoTemporalPermitido === permitido &&
+        usuario.accesoTemporalHasta !== null && usuario.accesoTemporalHasta.getTime() > Date.now();
+      usuario.accesoTemporalPermitido = permitido;
+      usuario.accesoTemporalHasta = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      const guardado = await transaccion.getRepository(Usuario).save(usuario);
+      if (!excepcionYaVigente) {
+        await registrarAvisosDeCuenta(transaccion, guardado.id, [
+          permitido ? "solicitudes_habilitadas" : "solicitudes_restringidas",
+        ]);
+      }
+      return guardado;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id, modulo: "usuarios",
       accion: permitido ? "solicitudes_temporalmente_permitidas" : "solicitudes_temporalmente_restringidas",
-      registroId: usuario.id,
-      descripcion: `${permitido ? "Permiso extraordinario de solicitudes" : "Restricción temporal de solicitudes"} de ${usuario.nombre} durante dos horas.`,
+      registroId: guardado.id,
+      descripcion: `${permitido ? "Permiso extraordinario de solicitudes" : "Restricción temporal de solicitudes"} de ${guardado.nombre} durante dos horas.`,
     });
     return this.convertirAPublico(guardado);
   }
@@ -308,19 +339,22 @@ export class UsuariosService implements OnApplicationBootstrap {
     codigoAdministradorGeneral: string,
     actor: UsuarioAutenticado,
   ): Promise<{ message: string }> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
+    const usuario = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
+      await this.validarAutorizacionAdministradorGeneral(codigoAdministradorGeneral);
+      await this.validarCodigoDisponible(nuevoCodigo, usuario.id);
 
-    await this.validarAutorizacionAdministradorGeneral(
-      codigoAdministradorGeneral,
-    );
-    await this.validarCodigoDisponible(nuevoCodigo, usuario.id);
-
-    usuario.codigoAccesoHash = await this.crearHashCodigo(nuevoCodigo);
-    usuario.codigoAccesoBusqueda = this.crearHuellaCodigo(nuevoCodigo);
-    usuario.codigoAccesoCifrado = this.cifrarParaRecuperacion(nuevoCodigo);
-
-    await this.usuariosRepository.save(usuario);
+      const repositorio = transaccion.getRepository(Usuario);
+      const huella = this.crearHuellaCodigo(nuevoCodigo);
+      const mismoCodigo = await repositorio.existsBy({ id: usuario.id, codigoAccesoBusqueda: huella });
+      usuario.codigoAccesoHash = await this.crearHashCodigo(nuevoCodigo);
+      usuario.codigoAccesoBusqueda = huella;
+      usuario.codigoAccesoCifrado = this.cifrarParaRecuperacion(nuevoCodigo);
+      await repositorio.save(usuario);
+      if (!mismoCodigo) await registrarAvisosDeCuenta(transaccion, usuario.id, ["codigo_actualizado"]);
+      return usuario;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -423,9 +457,11 @@ export class UsuariosService implements OnApplicationBootstrap {
     };
   }
 
-  private async obtenerPorId(id: string): Promise<Usuario> {
-    const usuario = await this.usuariosRepository.findOne({
+  private async obtenerPorId(id: string, transaccion?: EntityManager): Promise<Usuario> {
+    const repositorio = transaccion?.getRepository(Usuario) ?? this.usuariosRepository;
+    const usuario = await repositorio.findOne({
       where: { id },
+      lock: transaccion ? { mode: "pessimistic_write" } : undefined,
     });
 
     if (!usuario) {
@@ -467,9 +503,11 @@ export class UsuariosService implements OnApplicationBootstrap {
   }
 
   /** Traduce el conflicto de unicidad de PostgreSQL a un mensaje que la interfaz puede mostrar. */
-  private async guardarConCorreoIndividual(usuario: Usuario): Promise<Usuario> {
+  private async guardarConCorreoIndividual(
+    usuario: Usuario, repositorio = this.usuariosRepository,
+  ): Promise<Usuario> {
     try {
-      return await this.usuariosRepository.save(usuario);
+      return await repositorio.save(usuario);
     } catch (error: unknown) {
       const driverError = (error as { driverError?: { code?: string; constraint?: string } })?.driverError;
       if (driverError?.code === "23505" && driverError.constraint === "UQ_USUARIOS_CORREO_INDIVIDUAL") {

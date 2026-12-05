@@ -2,6 +2,7 @@ import { clienteApi } from "./clienteApi";
 import { obtenerMovimientosApi } from "./movimientosApi";
 
 export type PeriodoActas = "dia" | "mes" | "anio" | "rango";
+export type CategoriaActa = "interna" | "recepcion" | "devolucion";
 export type TipoBienActa = "todos" | "consumible" | "no_consumible";
 
 export interface FiltrosActas {
@@ -11,7 +12,6 @@ export interface FiltrosActas {
   anio: string;
   fechaInicio: string;
   fechaFin: string;
-  custodioId: string;
   tipoProducto: TipoBienActa;
 }
 
@@ -23,8 +23,24 @@ export interface RegistroActa {
   origen: string;
   destino: string;
   cantidad: number;
+  unidad: string | null;
   usuario: string;
   usuarioId: string;
+  acta: {
+    rolOperador: "administrador" | "supervisor" | "responsable";
+    tipoOrigen: string | null;
+    tipoDestino: string | null;
+    custodioDestino: { id: string; nombre: string } | null;
+    solicitudCodigo: string | null;
+    atributos: {
+      serie: string | null;
+      modelo: string | null;
+      marca: string | null;
+      material: string | null;
+      color: string | null;
+      procedencia: string | null;
+    };
+  };
   createdAt: string;
   observacion: string;
   revertido: boolean;
@@ -34,8 +50,22 @@ interface ReporteMovimientosApi {
   items: Array<Omit<RegistroActa, "revertido">>;
 }
 
-function esInventarioGeneral(nombre: string) {
-  return /inventario general|epuleam ep/i.test(nombre);
+export async function consultarIdsRevertidos() {
+  const movimientos = await obtenerMovimientosApi(true);
+  return new Set(movimientos.map((movimiento) => movimiento.movimientoOriginalId).filter(Boolean));
+}
+
+export function categoriaDelRegistro(registro: RegistroActa): CategoriaActa | null {
+  const { tipoOrigen, tipoDestino, rolOperador } = registro.acta;
+  if (registro.tipo === "entrada" && tipoDestino === "inventario_general" && rolOperador === "administrador") {
+    return "interna";
+  }
+  if (registro.tipo === "transferencia" && tipoOrigen === "inventario_general" &&
+      tipoDestino === "stock_supervisor" && rolOperador === "administrador") return "recepcion";
+  if (registro.tipo === "devolucion" && tipoDestino === "inventario_general" && rolOperador === "supervisor") {
+    return "devolucion";
+  }
+  return null;
 }
 
 /** Consulta de solo lectura. No crea actas ni movimientos. */
@@ -49,27 +79,13 @@ export async function consultarRegistrosActas(filtros: FiltrosActas): Promise<Re
     params.set("fechaFin", filtros.fechaFin);
   }
   if (filtros.tipoProducto !== "todos") params.set("tipoProducto", filtros.tipoProducto);
-  if (filtros.custodioId !== "todos" && filtros.custodioId !== "administracion") {
-    params.set("custodioId", filtros.custodioId);
-  }
 
-  const [reporte, movimientos] = await Promise.all([
+  const [reporte, idsRevertidos] = await Promise.all([
     clienteApi.get<ReporteMovimientosApi>(`/reportes/movimientos?${params}`),
-    obtenerMovimientosApi(true),
+    consultarIdsRevertidos(),
   ]);
 
-  const idsRevertidos = new Set(
-    movimientos.map((movimiento) => movimiento.movimientoOriginalId).filter(Boolean),
-  );
-
   return reporte.data.items
-    .filter((item) =>
-      (item.tipo === "entrada" && esInventarioGeneral(item.destino)) ||
-      item.tipo === "transferencia",
-    )
-    .filter((item) =>
-      filtros.custodioId !== "administracion" ||
-      esInventarioGeneral(item.origen) || esInventarioGeneral(item.destino),
-    )
-    .map((item) => ({ ...item, revertido: idsRevertidos.has(item.id) }));
+    .map((item) => ({ ...item, revertido: idsRevertidos.has(item.id) }))
+    .filter((item) => categoriaDelRegistro(item) !== null);
 }

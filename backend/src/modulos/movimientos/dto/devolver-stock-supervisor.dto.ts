@@ -1,5 +1,5 @@
 import {
-  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -18,10 +18,8 @@ export class DevolverStockSupervisorDto {
   })
   bodegaStockId!: string;
 
-  @IsInt({
-    message: "La cantidad a devolver debe ser un número entero.",
-  })
-  @Min(1, {
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @Min(0.001, {
     message: "La cantidad a devolver debe ser mayor que cero.",
   })
   cantidad!: number;

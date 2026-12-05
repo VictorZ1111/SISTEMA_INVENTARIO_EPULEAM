@@ -111,6 +111,6 @@
 .inventario-detalle-modal .detalle-producto-item { padding: 8px 10px; }
 .inventario-detalle-modal .inventario-detalle-campos { gap: 8px; }
 .inventario-detalle-modal .inventario-detalle-resumen { margin-bottom: 10px; }
-.tabla-inventario-scroll table th:last-child,
-.tabla-inventario-scroll table td:last-child { width: 226px; min-width: 226px; max-width: 226px; padding-left: 8px; padding-right: 8px; }
-.tabla-inventario-scroll .acciones-tabla { justify-content: flex-start; }
+.tabla-inventario-scroll table.tabla-con-acciones :is(th, td):last-child:not([colspan]) {
+  padding-inline: 8px;
+}

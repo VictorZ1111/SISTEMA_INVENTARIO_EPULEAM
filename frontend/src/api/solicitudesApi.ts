@@ -1,3 +1,4 @@
+import type { ProductoNoCatalogadoSolicitud } from "../tipos/solicitud";
 import { clienteApi } from "./clienteApi";
 
 export interface SolicitudBackend {
@@ -19,6 +20,7 @@ export interface SolicitudBackend {
   usuarioAtencion: { id: string; nombre: string; rol: string } | null;
   reversa: { id: string; motivo: string; createdAt: string } | null;
   bodegaSolicitante: { id: string; nombre: string; tipo: string };
+  productosNoCatalogados?: ProductoNoCatalogadoSolicitud[];
   detalles: Array<{
     id: string;
     producto: {
@@ -27,6 +29,7 @@ export interface SolicitudBackend {
       nombre: string;
       tipoProducto: string;
       atributo: string | null;
+      unidad: string;
     };
     cantidadSolicitada: number;
     cantidadEntregada: number;
@@ -35,13 +38,22 @@ export interface SolicitudBackend {
   }>;
 }
 
+export interface ProductoNoCatalogadoPayload {
+  nombreSolicitado: string;
+  unidad: string;
+  cantidadSolicitada: number;
+  observacion?: string;
+}
+
 export interface CrearSolicitudPayload {
+  solicitudBaseId?: string;
   bodegaSolicitanteId: string;
   observacionSolicitante?: string;
   detalles: Array<{
     productoId: string;
     cantidadSolicitada: number;
   }>;
+  productosNoCatalogados?: ProductoNoCatalogadoPayload[];
 }
 
 export interface AtenderSolicitudPayload {
@@ -53,9 +65,14 @@ export interface AtenderSolicitudPayload {
   observacionAtencion?: string;
 }
 
-export async function obtenerSolicitudesApi(esAdministrador: boolean) {
+export async function obtenerSolicitudesApi(esAdministrador: boolean, signal?: AbortSignal) {
   const ruta = esAdministrador ? "/solicitudes" : "/solicitudes/mias";
-  const { data } = await clienteApi.get<SolicitudBackend[]>(ruta);
+  const { data } = await clienteApi.get<SolicitudBackend[]>(ruta, { signal });
+  return data;
+}
+
+export async function obtenerSolicitudPorIdApi(id: string, signal?: AbortSignal) {
+  const { data } = await clienteApi.get<SolicitudBackend>(`/solicitudes/${encodeURIComponent(id)}`, { signal });
   return data;
 }
 
@@ -65,10 +82,15 @@ export async function obtenerSolicitudesRecibidasApi() {
 }
 
 export async function crearSolicitudApi(payload: CrearSolicitudPayload) {
-  await clienteApi.post("/solicitudes", payload);
+  const { data } = await clienteApi.post<SolicitudBackend>("/solicitudes", payload);
+  return data;
 }
 
-export async function editarSolicitudApi(id: string, payload: CrearSolicitudPayload) {
+type EditarSolicitudPayload = Omit<CrearSolicitudPayload, "solicitudBaseId" | "productosNoCatalogados"> & {
+  productosNoCatalogados?: Array<ProductoNoCatalogadoPayload & { id?: string }>;
+};
+
+export async function editarSolicitudApi(id: string, payload: EditarSolicitudPayload) {
   const { data } = await clienteApi.patch<SolicitudBackend>(`/solicitudes/${id}`, payload);
   return data;
 }
@@ -82,6 +104,26 @@ export async function rechazarSolicitudApi(
     { observacionAtencion },
   );
 
+  return data;
+}
+
+interface ProductoParaVincular {
+  id: string;
+  codigo: string;
+  nombre: string;
+  unidad: string;
+}
+
+export async function obtenerProductosParaVincularApi() {
+  const { data } = await clienteApi.get<ProductoParaVincular[]>("/productos/activos");
+  return data;
+}
+
+export async function vincularBienSolicitudApi(solicitudId: string, bienId: string, productoId: string) {
+  const { data } = await clienteApi.post<SolicitudBackend>(
+    `/solicitudes/${solicitudId}/bienes-no-registrados/${bienId}/vincular`,
+    { productoId },
+  );
   return data;
 }
 

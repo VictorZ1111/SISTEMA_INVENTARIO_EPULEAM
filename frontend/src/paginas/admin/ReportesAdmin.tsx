@@ -1,3 +1,4 @@
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import axios from "axios";
 import { imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
 import {
@@ -103,6 +104,7 @@ interface ReporteMovimientoItem {
   origen: string;
   destino: string;
   cantidad: number;
+  unidad: string | null;
   cantidadAnterior: number | null;
   cantidadNueva: number | null;
   empresa: string | null;
@@ -289,6 +291,7 @@ function obtenerMensajeError(error: unknown) {
 }
 
 function ReportesAdmin() {
+  const { abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
 
   const [bodegas, setBodegas] = useState<BodegaBackend[]>([]);
@@ -463,7 +466,7 @@ function ReportesAdmin() {
     const filasInventario = reporte.inventario.items.map((item) => [
       item.codigo,
       item.producto,
-      item.cantidad,
+      `${item.cantidad} ${item.unidad ? abreviarUnidad(item.unidad) : ""}`.trim(),
       obtenerNombreTipoProducto(item.tipoProducto),
       item.tipoProducto === "no_consumible"
         ? item.atributo || item.empresa || "No registrado"
@@ -479,7 +482,7 @@ function ReportesAdmin() {
       item.producto,
       item.origen,
       item.destino,
-      item.cantidad,
+      `${item.cantidad} ${item.unidad ? abreviarUnidad(item.unidad) : ""}`.trim(),
       item.usuario,
       item.fecha,
       item.observacion || "Sin observación",
@@ -488,7 +491,6 @@ function ReportesAdmin() {
     return `
       <p class="resumen">
         Inventario: ${reporte.inventario.resumen.totalRegistros} registros ·
-        Cantidad total: ${reporte.inventario.resumen.totalCantidad} ·
         Movimientos: ${reporte.movimientos.resumen.totalMovimientos}
       </p>
       <h2>Inventario</h2>

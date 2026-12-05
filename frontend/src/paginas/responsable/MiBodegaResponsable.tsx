@@ -120,7 +120,7 @@ function MiBodegaResponsable() {
   const { usuarioActual } = useAuth();
   const { usuarios } = useUsuarios();
   const { obtenerInventarioPorBodega, productos, recargarDatosInventario } = useInventario();
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
 
   const bodegasPrincipales = useMemo(
     () => obtenerBodegasPrincipalesUsuario(usuarioActual).filter(
@@ -425,6 +425,7 @@ function MiBodegaResponsable() {
                 "Categoría",
                 "Atributo",
                 ...(mostrarSucursalEnTabla ? ["Sucursal"] : []),
+                "Medida",
                 "Cantidad",
                 "Estado",
                 "Fecha asignación",
@@ -455,6 +456,7 @@ function MiBodegaResponsable() {
                         {mostrarSucursalEnTabla && (
                           <td>{limpiarNombreBodega(item.bodega)}</td>
                         )}
+                        <td>{abreviarUnidad(item.unidad)}</td>
                         <td>{item.cantidad}</td>
                         <td>
                           <span className={`badge-bien badge-bien-${estadoBien}`}>
@@ -506,7 +508,7 @@ function MiBodegaResponsable() {
           ] },
           { titulo: "Existencias", campos: [
             { etiqueta: "Cantidad", valor: detalleBien.cantidad },
-            { etiqueta: "Unidad", valor: detalleBien.unidad || "No registrada" },
+            { etiqueta: "Medida", valor: detalleBien.unidad ? abreviarUnidad(detalleBien.unidad) : "No registrada" },
             { etiqueta: "Serie", valor: productoAsociadoDetalle?.serie },
             { etiqueta: "Marca", valor: productoAsociadoDetalle?.marca },
             { etiqueta: "Modelo", valor: productoAsociadoDetalle?.modelo },

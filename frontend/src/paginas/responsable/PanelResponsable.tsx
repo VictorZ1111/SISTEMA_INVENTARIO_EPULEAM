@@ -11,7 +11,7 @@ import { useNavigate } from "react-router-dom";
 
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
 import { nombreVisualUsuario } from "../../utilidades/nombresVisuales";
-import TablaBase from "../../componentes/TablaBase";
+import TablaInventarioGeneral from "../../componentes/TablaInventarioGeneral";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 
 import { useAuth } from "../../contexto/AuthContext";
@@ -72,7 +72,7 @@ function PanelResponsable() {
   const navigate = useNavigate();
   const { usuarioActual } = useAuth();
   const { productos } = useInventario();
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
 
   const [busqueda, setBusqueda] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState("todas");
@@ -287,45 +287,12 @@ function PanelResponsable() {
         </div>
 
         <div className="responsable-tabla-scroll responsable-tabla-panel responsable-inventario-tabla">
-          <TablaBase
-            columnas={["Código", "Bien", "Categoría", "Atributo", "Bodega", "Estado", "Acciones"]}
-            mensajeVacio="No existen bienes disponibles para visualizar"
-          >
-            {productosInventarioGeneral.length > 0
-              ? productosInventarioGeneral.map((producto) => (
-                  <tr key={producto.id}>
-                    <td>{producto.codigo}</td>
-                    <td>{producto.descripcion}</td>
-                    <td>{producto.categoria || "Sin categoría"}</td>
-                    <td>
-                      {producto.tipoProducto === "no_consumible"
-                        ? producto.empresa || "No registrado"
-                        : "No aplica"}
-                    </td>
-                    <td>{obtenerBodegaProducto(producto)}</td>
-                    <td>
-                      <span
-                        className={`badge-bien badge-bien-${obtenerClaseEstadoBien(
-                          String(producto.estadoBien || "bueno")
-                        )}`}
-                      >
-                        {obtenerTextoEstadoBien(String(producto.estadoBien || "bueno"))}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="boton-icono-tabla boton-icono-alerta"
-                        type="button"
-                        title="Ver información"
-                        onClick={() => setDetalleProducto(producto)}
-                      >
-                        !
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              : null}
-          </TablaBase>
+          <TablaInventarioGeneral bienes={productosInventarioGeneral} mostrarCantidad={false} obtenerBodega={obtenerBodegaProducto}
+            mensajeVacio="No existen bienes disponibles en Inventario General"
+            acciones={(producto) => (
+              <button className="boton-icono-tabla boton-icono-alerta" type="button" title="Ver información"
+                aria-label={`Ver información de ${producto.descripcion}`} onClick={() => setDetalleProducto(producto)}>!</button>
+            )} />
         </div>
       </section>
 
@@ -422,6 +389,7 @@ function PanelResponsable() {
             { etiqueta: "Categoría", valor: detalleProducto.categoria || "Sin categoría" },
             { etiqueta: "Ubicación", valor: obtenerBodegaProducto(detalleProducto) },
             { etiqueta: "Cantidad", valor: detalleProducto.cantidad },
+            { etiqueta: "Medida", valor: abreviarUnidad(detalleProducto.unidad) },
             { etiqueta: "Custodio actual", valor: detalleProducto.custodioActual || "No registrado" }
           ] },
           { titulo: "Características", campos: [

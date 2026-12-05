@@ -1,3 +1,4 @@
+import ConfiguracionUnidades from "../../componentes/ConfiguracionUnidades";
 import {
   AlertTriangle,
   Edit,
@@ -155,7 +156,7 @@ function ConfiguracionAdmin() {
     <div className="pagina-admin pagina-configuracion-categorias">
       <EncabezadoPagina
         titulo="Configuración del Sistema"
-        descripcion="Administra las categorías utilizadas en el Inventario General."
+        descripcion="Administra las categorías y unidades de medida del Inventario General."
       />
 
       {mensajeSistema && (
@@ -233,6 +234,8 @@ function ConfiguracionAdmin() {
           </TablaBase>
         </div>
       </section>
+
+      <ConfiguracionUnidades />
 
       {modalCategoria && (
         <div className="modal-fondo">

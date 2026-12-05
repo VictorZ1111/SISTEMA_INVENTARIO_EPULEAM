@@ -25,6 +25,7 @@ interface FichaInformacionProps {
   estado?: ReactNode;
   secciones: SeccionFicha[];
   observaciones?: ObservacionFicha[];
+  observacionLateral?: ObservacionFicha;
   contenidoExtra?: ReactNode;
   acciones?: ReactNode;
   onCerrar: () => void;
@@ -41,6 +42,7 @@ export default function FichaInformacion({
   estado,
   secciones,
   observaciones = [],
+  observacionLateral,
   contenidoExtra,
   acciones,
   onCerrar,
@@ -68,7 +70,24 @@ export default function FichaInformacion({
               {nombre != null && <h3>{nombre}</h3>}
             </div>
           )}
-          <div className="ficha-informacion-paneles">
+          <PanelesFicha secciones={secciones} observacionLateral={observacionLateral} />
+          {observaciones.map((observacion) => (
+            <section className="ficha-informacion-panel ficha-informacion-observacion" key={observacion.titulo}>
+              <h3>{observacion.titulo}</h3>
+              <p>{observacion.contenido || "Sin observación"}</p>
+            </section>
+          ))}
+          {contenidoExtra && <div className="ficha-informacion-extra">{contenidoExtra}</div>}
+          {acciones && <div className="ficha-informacion-acciones">{acciones}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PanelesFicha({ secciones, observacionLateral }: { secciones: SeccionFicha[]; observacionLateral?: ObservacionFicha }) {
+  return (
+    <div className="ficha-informacion-paneles">
             {secciones.map((seccion) => (
               <section className="ficha-informacion-panel" key={seccion.titulo}>
                 <h3>{seccion.titulo}</h3>
@@ -82,17 +101,12 @@ export default function FichaInformacion({
                 </div>
               </section>
             ))}
+            {observacionLateral && (
+              <section className="ficha-informacion-panel ficha-observacion-lateral">
+                <h3>{observacionLateral.titulo}</h3>
+                <p>{observacionLateral.contenido || "Sin observación"}</p>
+              </section>
+            )}
           </div>
-          {observaciones.map((observacion) => (
-            <section className="ficha-informacion-panel ficha-informacion-observacion" key={observacion.titulo}>
-              <h3>{observacion.titulo}</h3>
-              <p>{observacion.contenido || "Sin observación"}</p>
-            </section>
-          ))}
-          {contenidoExtra && <div className="ficha-informacion-extra">{contenidoExtra}</div>}
-          {acciones && <div className="ficha-informacion-acciones">{acciones}</div>}
-        </div>
-      </div>
-    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { cantidadNumerica } from "../../../utilidades/cantidades";
 import {
   Check,
   Column,
@@ -59,7 +60,7 @@ export class Existencia {
   bodega!: Bodega;
 
   @Column({
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
     default: 0,
   })
   cantidad!: number;

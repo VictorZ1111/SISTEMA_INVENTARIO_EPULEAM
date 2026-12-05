@@ -1,3 +1,4 @@
+import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
   ConflictException,
@@ -218,6 +219,7 @@ export class ProductosService {
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
+        await validarCantidadUnidad(administrador, producto.unidad, cantidadInicial);
         const guardado = await productos.save(producto);
 
         if (cantidadInicial > 0) {
@@ -377,7 +379,19 @@ export class ProductosService {
         "codigoUleam",
         dto.codigoUleam,
       );
-      this.actualizarCampoTexto(producto, "unidad", dto.unidad);
+      if (dto.unidad !== undefined && dto.unidad !== producto.unidad) {
+        const permite = await validarCantidadUnidad(administrador, dto.unidad, 0);
+        if (!permite) {
+          const [uso] = await administrador.query(`SELECT EXISTS(
+            SELECT 1 FROM existencias WHERE producto_id=$1 AND cantidad<>trunc(cantidad)
+            UNION ALL SELECT 1 FROM solicitud_detalles WHERE producto_id=$1 AND (cantidad_solicitada<>trunc(cantidad_solicitada) OR cantidad_entregada<>trunc(cantidad_entregada) OR cantidad_rechazada<>trunc(cantidad_rechazada))
+            UNION ALL SELECT 1 FROM movimientos WHERE producto_id=$1 AND (cantidad<>trunc(cantidad) OR cantidad_anterior<>trunc(cantidad_anterior) OR cantidad_nueva<>trunc(cantidad_nueva))
+          ) AS fracciones`, [producto.id]);
+          if (uso.fracciones) throw new ConflictException("El bien tiene cantidades fraccionarias en su historial; no puede pasar a una unidad entera.");
+        }
+        producto.unidad = dto.unidad;
+      }
+      if (dto.cantidad !== undefined) await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
       this.actualizarCampoOpcional(
         producto,
         "observacion",
@@ -425,7 +439,7 @@ export class ProductosService {
         bodegaOrigenId: bodega.id,
         bodegaDestinoId: bodega.id,
         usuarioId: actor.id,
-        cantidad: Math.abs(dto.cantidad - cantidadAnterior),
+        cantidad: redondearCantidad(Math.abs(dto.cantidad - cantidadAnterior)),
         cantidadAnterior,
         cantidadNueva: dto.cantidad,
         observacion: `Edición del producto ${producto.codigo} - ${producto.nombre}. Stock: ${cantidadAnterior} → ${dto.cantidad}.`,

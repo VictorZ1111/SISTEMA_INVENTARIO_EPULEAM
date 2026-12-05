@@ -274,7 +274,7 @@ function crearEntrega(datos: DatosActaPdf): string {
   const tableY = Math.min(460, y - 17);
   const tableEnd = d.table([
     { titulo: "#", ancho: 43 }, { titulo: "BIEN", ancho: 360 }, { titulo: "CANTIDAD", ancho: 114 },
-  ], ["1", datos.bien || "[Descripción del bien]", String(datos.cantidad)], tableY, false);
+  ], ["1", datos.bien || "[Descripción del bien]", `${datos.cantidad} ${datos.unidad || ""}`.trim()], tableY, false);
   const paragraphEnd = d.paragraph([
     raw("Para constancia de la aceptación de lo entregado, las partes suscriben la presente Acta de Entrega - Recepción, en "),
     val("[número de ejemplares]"), raw(" ejemplares del mismo valor y contenido legal, en el lugar y fecha señalados."),
@@ -315,7 +315,7 @@ function crearRecepcion(datos: DatosActaPdf): string {
     { titulo: "Procedencia", ancho: 49 },
   ];
   const endTable = d.table(cols, [
-    "1", clean(datos.codigo, "-"), datos.bien, String(datos.cantidad),
+    "1", clean(datos.codigo, "-"), datos.bien, `${datos.cantidad} ${datos.unidad || ""}`.trim(),
     "-", "-", "-", "-", "-", clean(datos.destino, "-"), clean(datos.origen, "-"),
   ], tableY, true);
   let yClosing = d.paragraph([

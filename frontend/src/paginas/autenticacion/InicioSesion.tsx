@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../contexto/AuthContext";
+import type { RolUsuario } from "../../tipos/usuario";
 import UleamLoader from "../../componentes/UleamLoader";
 
 import imagenFondo from "../../assets/imagenes/EP.png";
@@ -16,6 +17,8 @@ const TIEMPO_MINIMO_LOADER_INGRESO_MS = 1650;
 
 function InicioSesion() {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const volverA: unknown = state?.volverA;
 
   const {
     iniciarSesion,
@@ -25,6 +28,13 @@ function InicioSesion() {
     cargandoSesion,
   } = useAuth();
 
+  const destinoDeSesion = useCallback((rol: RolUsuario) => {
+    const inicio = obtenerRutaPorRol(rol);
+    if (typeof volverA === "string" && !volverA.includes("\\") &&
+        (volverA === inicio || volverA.startsWith(inicio + "/"))) return volverA;
+    return inicio;
+  }, [obtenerRutaPorRol, volverA]);
+
   const [usuarioCorreo, setUsuarioCorreo] = useState("");
   const [codigoAcceso, setCodigoAcceso] = useState("");
   const [mensajeError, setMensajeError] = useState("");
@@ -32,7 +42,7 @@ function InicioSesion() {
 
   useEffect(() => {
     if (!enviando && !cargandoSesion && estaAutenticado && usuarioActual) {
-      navigate(obtenerRutaPorRol(usuarioActual.rol), {
+      navigate(destinoDeSesion(usuarioActual.rol), {
         replace: true,
       });
     }
@@ -42,7 +52,7 @@ function InicioSesion() {
     estaAutenticado,
     usuarioActual,
     navigate,
-    obtenerRutaPorRol,
+    destinoDeSesion,
   ]);
 
   const enviarFormulario = async (event: FormEvent<HTMLFormElement>) => {
@@ -74,7 +84,7 @@ function InicioSesion() {
 
     try {
       const usuario = await iniciarSesion(correoCompleto, codigoAcceso);
-      rutaDestino = obtenerRutaPorRol(usuario.rol);
+      rutaDestino = destinoDeSesion(usuario.rol);
     } catch (error) {
       setMensajeError(
         error instanceof Error

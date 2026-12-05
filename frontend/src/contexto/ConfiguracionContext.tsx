@@ -1,4 +1,5 @@
 import axios from "axios";
+import { obtenerUnidadesApi, guardarUnidadApi, eliminarUnidadApi, type DatosUnidadMedida, type UnidadMedida } from "../api/unidadesApi";
 import {
   createContext,
   useCallback,
@@ -27,6 +28,12 @@ export interface CategoriaProducto {
 }
 
 interface ConfiguracionContexto {
+  unidades: UnidadMedida[];
+  recargarUnidades: () => Promise<void>;
+  guardarUnidad: (datos: DatosUnidadMedida, codigo?: string) => Promise<void>;
+  eliminarUnidad: (codigo: string) => Promise<void>;
+  permiteDecimales: (codigo?: string) => boolean;
+  abreviarUnidad: (codigo?: string | null) => string;
   categorias: CategoriaProducto[];
   categoriasActivas: CategoriaProducto[];
   cargandoCategorias: boolean;
@@ -76,11 +83,33 @@ function obtenerMensajeError(error: unknown) {
   }
 
   if (error instanceof Error && error.message.trim()) return error.message;
-  return "No se pudo completar la operación de categorías.";
+  return "No se pudo completar la operación de configuración.";
 }
 
 export function ConfiguracionProvider({ children }: Props) {
   const { usuarioActual, cargandoSesion } = useAuth();
+  const [unidades, setUnidades] = useState<UnidadMedida[]>([]);
+  const recargarUnidades = useCallback(async () => {
+    if (!usuarioActual) { setUnidades([]); return; }
+    setUnidades(await obtenerUnidadesApi());
+  }, [usuarioActual]);
+  useEffect(() => {
+    if (!cargandoSesion) void recargarUnidades().catch(() => setUnidades([]));
+  }, [cargandoSesion, recargarUnidades]);
+  const guardarUnidad = useCallback(async (datos: DatosUnidadMedida, codigo?: string) => {
+    try {
+      const unidad = await guardarUnidadApi(datos, codigo);
+      setUnidades(actuales => [...actuales.filter(u => u.codigo !== unidad.codigo), unidad]
+        .sort((a,b) => a.nombre.localeCompare(b.nombre, "es")));
+    } catch (error) { throw new Error(obtenerMensajeError(error)); }
+  }, []);
+  const eliminarUnidad = useCallback(async (codigo: string) => {
+    try { await eliminarUnidadApi(codigo); setUnidades(actuales => actuales.filter(u => u.codigo !== codigo)); }
+    catch (error) { throw new Error(obtenerMensajeError(error)); }
+  }, []);
+  const permiteDecimales = useCallback((codigo?: string) => unidades.find(u => u.codigo === codigo)?.decimales ?? false, [unidades]);
+  const abreviarUnidad = useCallback((codigo?: string | null) => unidades.find(u => u.codigo === codigo)?.abreviatura ??
+    (codigo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(codigo) ? "—" : codigo || "Unidad"), [unidades]);
   const [categorias, setCategorias] = useState<CategoriaProducto[]>([]);
   const [cargandoCategorias, setCargandoCategorias] = useState(false);
 
@@ -201,6 +230,7 @@ export function ConfiguracionProvider({ children }: Props) {
 
   const valor = useMemo(
     () => ({
+      unidades, recargarUnidades, guardarUnidad, eliminarUnidad, permiteDecimales, abreviarUnidad,
       categorias,
       categoriasActivas,
       cargandoCategorias,
@@ -211,6 +241,7 @@ export function ConfiguracionProvider({ children }: Props) {
       cambiarEstadoCategoria,
     }),
     [
+      unidades, recargarUnidades, guardarUnidad, eliminarUnidad, permiteDecimales, abreviarUnidad,
       categorias,
       categoriasActivas,
       cargandoCategorias,

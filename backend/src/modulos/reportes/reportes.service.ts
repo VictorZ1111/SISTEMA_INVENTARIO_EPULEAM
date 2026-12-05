@@ -10,6 +10,7 @@ import {
   SelectQueryBuilder,
 } from "typeorm";
 
+import type { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
 import { UsuarioBodega } from "../asignaciones/entities/usuario-bodega.entity";
 import { Bodega } from "../bodegas/entities/bodega.entity";
 import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
@@ -81,6 +82,7 @@ export interface ReporteMovimientoItem {
   productoId: string | null;
   codigo: string | null;
   producto: string;
+  unidad: string | null;
   origen: string;
   destino: string;
   cantidad: number;
@@ -89,6 +91,21 @@ export interface ReporteMovimientoItem {
   empresa: string | null;
   usuario: string;
   usuarioId: string;
+  acta: {
+    rolOperador: RolUsuario;
+    tipoOrigen: TipoBodega | null;
+    tipoDestino: TipoBodega | null;
+    custodioDestino: { id: string; nombre: string } | null;
+    solicitudCodigo: string | null;
+    atributos: {
+      serie: string | null;
+      modelo: string | null;
+      marca: string | null;
+      material: string | null;
+      color: string | null;
+      procedencia: string | null;
+    };
+  };
   fecha: string;
   createdAt: Date;
   observacion: string;
@@ -281,6 +298,8 @@ export class ReportesService {
       .leftJoinAndSelect("bodegaOrigen.bodegaPadre", "bodegaOrigenPadre")
       .leftJoinAndSelect("movimiento.bodegaDestino", "bodegaDestino")
       .leftJoinAndSelect("bodegaDestino.bodegaPadre", "bodegaDestinoPadre")
+      .leftJoinAndSelect("bodegaDestino.supervisor", "supervisorDestinoActa")
+      .leftJoinAndSelect("movimiento.solicitud", "solicitudActa")
       .leftJoinAndSelect("movimiento.usuario", "usuario");
   }
 
@@ -705,6 +724,7 @@ export class ReportesService {
       productoId: producto?.id ?? null,
       codigo: producto?.codigo ?? null,
       producto: producto?.nombre ?? "Sin producto",
+      unidad: producto?.unidad ?? null,
       origen: this.obtenerNombreBodegaMovimientoReporte(
         movimiento.bodegaOrigen,
         "Entrada externa",
@@ -719,6 +739,23 @@ export class ReportesService {
       empresa: producto?.atributo ?? null,
       usuario: movimiento.usuario.nombre,
       usuarioId: movimiento.usuarioId,
+      acta: {
+        rolOperador: movimiento.usuario.rol,
+        tipoOrigen: movimiento.bodegaOrigen?.tipo ?? null,
+        tipoDestino: movimiento.bodegaDestino?.tipo ?? null,
+        custodioDestino: movimiento.bodegaDestino?.supervisor
+          ? { id: movimiento.bodegaDestino.supervisor.id, nombre: movimiento.bodegaDestino.supervisor.nombre }
+          : null,
+        solicitudCodigo: movimiento.solicitud?.codigo ?? null,
+        atributos: {
+          serie: producto?.serie ?? null,
+          modelo: producto?.modelo ?? null,
+          marca: producto?.marca ?? null,
+          material: producto?.material ?? null,
+          color: producto?.color ?? null,
+          procedencia: producto?.procedencia ?? null,
+        },
+      },
       fecha: movimiento.createdAt.toISOString().slice(0, 10),
       createdAt: movimiento.createdAt,
       observacion: movimiento.observacion ?? "Sin observación",

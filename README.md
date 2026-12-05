@@ -1015,3 +1015,24 @@ El archivo `README.md` de la **raíz** es la única documentación general de fu
 5. Comprobar `npm run build` en ambas carpetas; iniciar backend y frontend. Probar con un usuario de prueba nuevo, y con otro antiguo cuyo código se restablezca una vez.
 
 **Producción:** usar obligatoriamente HTTPS, proteger el acceso a cPanel y a la clave privada y no registrar solicitudes HTTP con el código de autorización. Nunca guardar la respuesta de consulta ni el código introducido en logs de aplicaciones o proxies. No ejecutar migraciones sobre producción sin respaldo.
+
+
+### Etapa 5F.01D — Unidades de medida
+
+- Catálogo compartido de unidades (configuración del Administrador); código estable, nombre, abreviatura, precisión y estado. No se añade filtro de unidad al inventario.
+- La migración `1794520000000-UnidadesMedida` reutiliza `productos.unidad`, conserva las unidades anteriores y amplía las cantidades de existencias, solicitudes y movimientos a `numeric(15,3)`. No convierte cantidades. Las unidades nuevas o reasignadas deben estar activas. La precisión de una unidad en uso no se modifica.
+- Los bienes no registrados siguen siendo requerimientos informativos; se conservan los permisos y flujo previo. La nueva solicitud separa los bienes registrados y manuales.
+- Las etiquetas de los movimientos y solicitudes de catálogo muestran la unidad actual del bien, no una reconstrucción histórica. No se debe usar el cambio de unidad como conversión de stock.
+- Antes de aplicar, respalda PostgreSQL y prueba en una copia. La reversión automática de esta migración se bloquea para no perder cantidades fraccionarias.
+
+```powershell
+cd backend
+npm run typeorm -- migration:show -d src/database/data-source.ts
+npm run typeorm -- migration:run -d src/database/data-source.ts
+npm run build
+npm test -- --runInBand
+cd ../frontend
+npm run build
+```
+
+Validación funcional: crear un bien entero y otro en kg; probar 2,5 kg y rechazar 1,5 unidades; editar la unidad de un bien existente sin cambiar su stock; comprobar solicitud mixta, atención parcial, transferencia, devolución, consumo, reversa, actas y reportes. No aplicar a producción hasta completar estas pruebas.

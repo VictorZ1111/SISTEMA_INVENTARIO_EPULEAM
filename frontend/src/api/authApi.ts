@@ -34,7 +34,7 @@ export interface AsignacionesBackend {
 }
 
 export async function obtenerPerfilApi() {
-  const { data } = await clienteApi.get<UsuarioBackend>("/auth/perfil");
+  const { data } = await clienteApi.get<UsuarioBackend>("/auth/perfil", { timeout: 10_000 });
   return data;
 }
 

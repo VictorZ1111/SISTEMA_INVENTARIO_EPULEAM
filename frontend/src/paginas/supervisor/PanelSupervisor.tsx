@@ -12,7 +12,7 @@ import { useNavigate } from "react-router-dom";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
 import { nombreVisualUsuario } from "../../utilidades/nombresVisuales";
-import TablaBase from "../../componentes/TablaBase";
+import TablaInventarioGeneral from "../../componentes/TablaInventarioGeneral";
 
 import { useAuth } from "../../contexto/AuthContext";
 import {
@@ -72,7 +72,7 @@ function PanelSupervisor() {
   const navigate = useNavigate();
   const { usuarioActual } = useAuth();
   const { productos } = useInventario();
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
 
   const [busqueda, setBusqueda] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState("todas");
@@ -289,50 +289,12 @@ function PanelSupervisor() {
         </div>
 
         <div className={`responsable-tabla-scroll responsable-tabla-panel responsable-inventario-tabla tabla-scroll-adaptable ${productosInventarioGeneral.length === 0 ? "tabla-scroll-sin-registros" : ""}`}>
-          <TablaBase
-            columnas={["Código", "Bien", "Categoría", "Atributo", "Bodega", "Estado", "Acciones"]}
+          <TablaInventarioGeneral bienes={productosInventarioGeneral} mostrarCantidad={false} obtenerBodega={obtenerBodegaProducto}
             mensajeVacio="No existen bienes disponibles en Inventario General"
-          >
-            {productosInventarioGeneral.length > 0
-              ? productosInventarioGeneral.map((producto) => (
-                  <tr key={producto.id}>
-                    <td>{producto.codigo}</td>
-                    <td>
-                      <div className="celda-producto">
-                        <strong>{producto.descripcion}</strong>
-                        <span>{producto.codigoUleam || "Sin código ULEAM"}</span>
-                      </div>
-                    </td>
-                    <td>{producto.categoria || "Sin categoría"}</td>
-                    <td>
-                      {producto.tipoProducto === "no_consumible"
-                        ? producto.empresa || "No registrado"
-                        : "No aplica"}
-                    </td>
-                    <td>{obtenerBodegaProducto(producto)}</td>
-                    <td>
-                      <span
-                        className={`badge-bien badge-bien-${obtenerClaseEstadoBien(
-                          String(producto.estadoBien || "bueno")
-                        )}`}
-                      >
-                        {obtenerTextoEstadoBien(String(producto.estadoBien || "bueno"))}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="boton-icono-tabla boton-icono-alerta"
-                        type="button"
-                        title="Ver información"
-                        onClick={() => setProductoDetalle(producto)}
-                      >
-                        !
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              : null}
-          </TablaBase>
+            acciones={(producto) => (
+              <button className="boton-icono-tabla boton-icono-alerta" type="button" title="Ver información"
+                aria-label={`Ver información de ${producto.descripcion}`} onClick={() => setProductoDetalle(producto)}>!</button>
+            )} />
         </div>
       </section>
 
@@ -425,6 +387,7 @@ function PanelSupervisor() {
             { etiqueta: "Categoría", valor: productoDetalle.categoria || "Sin categoría" },
             { etiqueta: "Ubicación", valor: obtenerBodegaProducto(productoDetalle) },
             { etiqueta: "Cantidad", valor: productoDetalle.cantidad },
+            { etiqueta: "Medida", valor: abreviarUnidad(productoDetalle.unidad) },
             { etiqueta: "Custodio actual", valor: productoDetalle.custodioActual || "No registrado" }
           ] },
           { titulo: "Características", campos: [

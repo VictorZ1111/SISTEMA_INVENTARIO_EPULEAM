@@ -1,12 +1,12 @@
-import { IsInt, IsOptional, IsString, IsUUID, MaxLength, Min } from "class-validator";
+import { IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from "class-validator";
 
 /** Devolución de una existencia ubicada en una bodega o sucursal final. */
 export class DevolverDesdeBodegaDto {
   @IsUUID("4", { message: "La existencia seleccionada no es válida." })
   existenciaId!: string;
 
-  @IsInt({ message: "La cantidad a devolver debe ser un entero." })
-  @Min(1, { message: "Debes devolver al menos una unidad." })
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @Min(0.001, { message: "Debes devolver al menos una unidad." })
   cantidad!: number;
 
   @IsOptional()

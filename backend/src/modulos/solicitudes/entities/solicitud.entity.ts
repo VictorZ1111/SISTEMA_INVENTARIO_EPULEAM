@@ -16,6 +16,7 @@ import { Usuario } from "../../usuarios/entities/usuario.entity";
 import { EstadoSolicitud } from "../enums/estado-solicitud.enum";
 import { ReversaSolicitud } from "./reversa-solicitud.entity";
 import { SolicitudDetalle } from "./solicitud-detalle.entity";
+import { SolicitudProductoNoCatalogado } from "./solicitud-producto-no-catalogado.entity";
 
 @Entity({ name: "solicitudes" })
 @Index("IDX_SOLICITUDES_USUARIO", ["usuarioSolicitanteId"])
@@ -143,6 +144,13 @@ export class Solicitud {
     },
   )
   detalles!: SolicitudDetalle[];
+
+  @OneToMany(
+    () => SolicitudProductoNoCatalogado,
+    (detalle) => detalle.solicitud,
+    { cascade: false },
+  )
+  productosNoCatalogados!: SolicitudProductoNoCatalogado[];
 
   @CreateDateColumn({
     name: "created_at",

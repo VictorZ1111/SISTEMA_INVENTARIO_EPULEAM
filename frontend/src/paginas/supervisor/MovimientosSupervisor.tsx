@@ -1,3 +1,4 @@
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
@@ -83,6 +84,7 @@ function limpiarObservacionMovimiento(observacion: string) {
 
 
 function MovimientosSupervisor() {
+  const { abreviarUnidad } = useConfiguracion();
   const { usuarioActual } = useAuth();
   const { movimientos, productos, reversarMovimientoSolicitud } = useInventario();
 
@@ -402,7 +404,7 @@ function MovimientosSupervisor() {
                     <td>{movimiento.producto}</td>
                     <td>{limpiarNombreBodega(movimiento.origen)}</td>
                     <td>{limpiarNombreBodega(movimiento.destino)}</td>
-                    <td>{movimiento.cantidad}</td>
+                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
                     <td>
                       {productos.find(
                         (producto) =>
@@ -431,7 +433,7 @@ function MovimientosSupervisor() {
                           className="boton-icono-tabla"
                           type="button"
                           title="Descargar reporte PDF"
-                          onClick={() => generarReporteMovimientoPdf(movimiento)}
+                          onClick={() => generarReporteMovimientoPdf(movimiento, abreviarUnidad)}
                         >
                           <Download size={18} />
                         </button>
@@ -469,7 +471,7 @@ function MovimientosSupervisor() {
         secciones={[
           { titulo: "Datos del movimiento", campos: [
             { etiqueta: "Código ULEAM", valor: productoDetalle?.codigoUleam || "No registrado" },
-            { etiqueta: "Cantidad", valor: detalleMovimiento.cantidad },
+            { etiqueta: "Cantidad", valor: `${detalleMovimiento.cantidad} ${detalleMovimiento.unidad ? abreviarUnidad(detalleMovimiento.unidad) : ""}` },
             { etiqueta: "Fecha", valor: detalleMovimiento.fecha },
             { etiqueta: "Registra", valor: detalleMovimiento.usuario }
           ] },

@@ -1,0 +1,14 @@
+/* Control de cantidad común: flechas siempre visibles y sin saltos de milésimas. */
+.campo-cantidad { position:relative; display:block; width:100%; min-width:0; }
+.campo-cantidad--tabla { display:inline-block; width:92px; max-width:100%; min-width:76px; vertical-align:middle; }
+.campo-cantidad > input[type="number"] { box-sizing:border-box; width:100% !important; max-width:100%; padding-right:25px !important; appearance:textfield; -moz-appearance:textfield; }
+.campo-cantidad > input::-webkit-inner-spin-button,
+.campo-cantidad > input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.campo-cantidad-flechas { position:absolute; right:6px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; width:16px; gap:1px; }
+.campo-cantidad-flechas button { display:grid; place-items:center; width:16px; height:14px; padding:0; border:0; border-radius:3px; background:transparent; color:#64748b; cursor:pointer; }
+.campo-cantidad-flechas button:hover:not(:disabled) { background:#e2e8f0; color:#111827; }
+.campo-cantidad-flechas button:disabled { opacity:.35; cursor:default; }
+.campo-cantidad-flechas button:focus-visible { outline:2px solid #475569; outline-offset:1px; }
+.campo-cantidad-arriba,.campo-cantidad-abajo { width:0; height:0; border-left:4px solid transparent; border-right:4px solid transparent; }
+.campo-cantidad-arriba { border-bottom:5px solid currentColor; }
+.campo-cantidad-abajo { border-top:5px solid currentColor; }

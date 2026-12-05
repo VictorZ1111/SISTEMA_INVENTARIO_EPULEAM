@@ -1,3 +1,4 @@
+import { redondearCantidad } from "../../utilidades/cantidades";
 import {
   ConflictException,
   ForbiddenException,
@@ -236,8 +237,8 @@ export class ReversionesMovimientosService {
       });
     }
 
-    existenciaDestino.cantidad -= movimiento.cantidad;
-    existenciaOrigen.cantidad += movimiento.cantidad;
+    existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad - (movimiento.cantidad));
+    existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad + (movimiento.cantidad));
     await existencias.save([existenciaDestino, existenciaOrigen]);
 
     const movimientos = administrador.getRepository(Movimiento);
@@ -312,7 +313,7 @@ export class ReversionesMovimientosService {
     }
 
     const anterior = existencia.cantidad;
-    existencia.cantidad += movimiento.cantidad;
+    existencia.cantidad = redondearCantidad(existencia.cantidad + (movimiento.cantidad));
     await existencias.save(existencia);
 
     if (movimiento.accion !== "baja_por_consumo") {
@@ -395,8 +396,8 @@ export class ReversionesMovimientosService {
       );
     }
 
-    detalle.cantidadEntregada -= movimiento.cantidad;
-    detalle.cantidadPendiente += movimiento.cantidad;
+    detalle.cantidadEntregada = redondearCantidad(detalle.cantidadEntregada - (movimiento.cantidad));
+    detalle.cantidadPendiente = redondearCantidad(detalle.cantidadPendiente + (movimiento.cantidad));
 
     // En una atención mixta, los rechazos forman parte de la decisión
     // revertida. Cuando ya no quedan unidades entregadas activas en el pedido,
@@ -409,7 +410,7 @@ export class ReversionesMovimientosService {
     if (noQuedanEntregas) {
       for (const item of detallesActivos) {
         if (item.cantidadRechazada > 0) {
-          item.cantidadPendiente += item.cantidadRechazada;
+          item.cantidadPendiente = redondearCantidad(item.cantidadPendiente + (item.cantidadRechazada));
           item.cantidadRechazada = 0;
         }
       }
@@ -420,7 +421,7 @@ export class ReversionesMovimientosService {
         item.cantidadEntregada < 0 ||
         item.cantidadRechazada < 0 ||
         item.cantidadPendiente < 0 ||
-        item.cantidadEntregada + item.cantidadRechazada + item.cantidadPendiente !==
+        redondearCantidad(item.cantidadEntregada + item.cantidadRechazada + item.cantidadPendiente) !==
           item.cantidadSolicitada
       ) {
         throw new ConflictException(

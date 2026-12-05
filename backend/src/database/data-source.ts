@@ -11,7 +11,9 @@ import { Movimiento } from "../modulos/movimientos/entities/movimiento.entity";
 import { Producto } from "../modulos/productos/entities/producto.entity";
 import { ReversaSolicitud } from "../modulos/solicitudes/entities/reversa-solicitud.entity";
 import { SolicitudDetalle } from "../modulos/solicitudes/entities/solicitud-detalle.entity";
+import { SolicitudProductoNoCatalogado } from "../modulos/solicitudes/entities/solicitud-producto-no-catalogado.entity";
 import { Solicitud } from "../modulos/solicitudes/entities/solicitud.entity";
+import { NotificacionSolicitud } from "../modulos/solicitudes/notificaciones/notificacion-solicitud.entity";
 import { Usuario } from "../modulos/usuarios/entities/usuario.entity";
 
 function obtenerVariable(nombre: string): string {
@@ -32,6 +34,8 @@ const dataSource = new DataSource({
   password: obtenerVariable("DB_PASSWORD"),
   database: obtenerVariable("DB_DATABASE"),
 
+  ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: true } : false,
+
   entities: [
     Usuario,
     AuditoriaAdministrativa,
@@ -43,7 +47,9 @@ const dataSource = new DataSource({
     Movimiento,
     Solicitud,
     SolicitudDetalle,
+    SolicitudProductoNoCatalogado,
     ReversaSolicitud,
+    NotificacionSolicitud,
   ],
   migrations: ["src/database/migrations/*{.ts,.js}"],
 

@@ -1,9 +1,11 @@
+import { cantidadValida } from "../utilidades/cantidades";
 import axios from "axios";
 import {
   createContext,
   useContext,
   useEffect,
   useState,
+  useRef,
   useCallback,
   type ReactNode,
 } from "react";
@@ -87,6 +89,7 @@ interface InventarioContexto {
   inventarioBodegas: InventarioBodega[];
   solicitudes: Solicitud[];
   recargarDatosInventario: () => Promise<void>;
+  recargarSolicitudes: (signal?: AbortSignal) => Promise<void>;
 
   agregarProducto: (
     producto: Omit<Producto, "id" | "fechaRegistro">,
@@ -157,7 +160,7 @@ function obtenerMensajeErrorInventario(error: unknown) {
 
 export function InventarioProvider({ children }: Props) {
   const { usuarioActual, cargandoSesion } = useAuth();
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, permiteDecimales } = useConfiguracion();
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [inventarioBodegas, setInventarioBodegas] = useState<InventarioBodega[]>([]);
@@ -165,27 +168,41 @@ export function InventarioProvider({ children }: Props) {
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
   const [solicitudes, setSolicitudes] = useState<Solicitud[]>([]);
 
-  const recargarSolicitudesMovimientos = useCallback(async () => {
+  const lecturaSolicitudes = useRef(0);
+
+  const recargarSolicitudes = useCallback(async (signal?: AbortSignal) => {
+    const lectura = ++lecturaSolicitudes.current;
     if (!usuarioActual) {
       setSolicitudes([]);
-      setMovimientos([]);
       return;
     }
 
     try {
-      const [solicitudesBackend, movimientosBackend] = await Promise.all([
-        obtenerSolicitudesApi(usuarioActual.rol === "admin"),
-        obtenerMovimientosApi(usuarioActual.rol === "admin"),
-      ]);
-
-      setSolicitudes(solicitudesBackend.map(convertirSolicitudBackend));
-      setMovimientos(movimientosBackend.map(convertirMovimientoBackend));
+      const datos = await obtenerSolicitudesApi(usuarioActual.rol === "admin", signal);
+      if (!signal?.aborted && lectura === lecturaSolicitudes.current) {
+        setSolicitudes(datos.map(convertirSolicitudBackend));
+      }
     } catch (error) {
-      setSolicitudes([]);
+      if (!signal?.aborted) throw new Error(obtenerMensajeErrorInventario(error));
+    }
+  }, [usuarioActual]);
+
+  const recargarMovimientos = useCallback(async () => {
+    if (!usuarioActual) {
       setMovimientos([]);
+      return;
+    }
+    try {
+      const datos = await obtenerMovimientosApi(usuarioActual.rol === "admin");
+      setMovimientos(datos.map(convertirMovimientoBackend));
+    } catch (error) {
       throw new Error(obtenerMensajeErrorInventario(error));
     }
   }, [usuarioActual]);
+
+  const recargarSolicitudesMovimientos = useCallback(async () => {
+    await Promise.all([recargarSolicitudes(), recargarMovimientos()]);
+  }, [recargarSolicitudes, recargarMovimientos]);
 
   const recargarProductosInventario = useCallback(async () => {
     if (!usuarioActual) {
@@ -282,11 +299,11 @@ export function InventarioProvider({ children }: Props) {
       return;
     }
 
-    void recargarSolicitudesMovimientos().catch(() => {
-      setSolicitudes([]);
-      setMovimientos([]);
-    });
-  }, [cargandoSesion, usuarioActual, recargarSolicitudesMovimientos]);
+    const controlador = new AbortController();
+    void recargarSolicitudes(controlador.signal).catch(() => undefined);
+    void recargarMovimientos().catch(() => undefined);
+    return () => controlador.abort();
+  }, [cargandoSesion, usuarioActual, recargarSolicitudes, recargarMovimientos]);
 
   const buscarCategoriaId = useCallback(
     (nombre: string) =>
@@ -532,7 +549,7 @@ export function InventarioProvider({ children }: Props) {
     if (datos.cantidadTotal > productoEncontrado.cantidad) return false;
 
     const cantidadPorDestino = datos.cantidadTotal / datos.destinos.length;
-    if (!Number.isInteger(cantidadPorDestino)) return false;
+    if (!cantidadValida(cantidadPorDestino, permiteDecimales(productoEncontrado.unidad))) return false;
 
     try {
       const bodegaOrigen = await buscarBodegaPorNombre("Inventario General");
@@ -607,20 +624,31 @@ export function InventarioProvider({ children }: Props) {
           cantidadSolicitada: item.cantidad,
         }));
 
-      if (detalles.length === 0) {
+      const productosNoCatalogados = (solicitud.productosNoCatalogados ?? []).map((item) => ({
+        nombreSolicitado: item.nombreSolicitado,
+        unidad: item.unidad,
+        cantidadSolicitada: item.cantidadSolicitada,
+        observacion: item.observacion?.trim() || undefined,
+      }));
+
+      if (detalles.length === 0 && productosNoCatalogados.length === 0) {
         return {
           exito: false,
           mensaje: "Agrega al menos un bien válido a la solicitud.",
         };
       }
 
-      await crearSolicitudApi({
+      const enviada = await crearSolicitudApi({
+        solicitudBaseId: solicitud.solicitudBaseId,
         bodegaSolicitanteId: bodega.id,
         observacionSolicitante: solicitud.descripcion?.trim() || undefined,
         detalles,
+        productosNoCatalogados,
       });
 
-      await recargarSolicitudesMovimientos();
+      const confirmada = convertirSolicitudBackend(enviada);
+      lecturaSolicitudes.current++;
+      setSolicitudes((listado) => [confirmada, ...listado.filter((item) => item.id !== confirmada.id)]);
 
       return {
         exito: true,
@@ -643,13 +671,26 @@ export function InventarioProvider({ children }: Props) {
         productoId: String(item.productoId || ""),
         cantidadSolicitada: item.cantidad,
       }));
-      if (!detalles.length || detalles.some((item) => !item.productoId || !Number.isSafeInteger(item.cantidadSolicitada) || item.cantidadSolicitada <= 0)) {
-        return { exito: false, mensaje: "Agrega bienes con cantidades enteras mayores que cero." };
+      const solicitudActual = solicitudes.find((item) => String(item.id) === String(id));
+      const idsManualesGuardados = new Set(solicitudActual?.productosNoCatalogados?.map((item) => item.id));
+      const productosNoCatalogados = solicitud.productosNoCatalogados?.map((item) => ({
+        id: idsManualesGuardados.has(item.id) ? item.id : undefined,
+        nombreSolicitado: item.nombreSolicitado,
+        unidad: item.unidad,
+        cantidadSolicitada: item.cantidadSolicitada,
+        observacion: item.observacion?.trim() || undefined,
+      }));
+      if (detalles.length + (productosNoCatalogados?.length ?? idsManualesGuardados.size) === 0) {
+        return { exito: false, mensaje: "Agrega al menos un bien a la solicitud." };
+      }
+      if (detalles.some((item) => !item.productoId || !cantidadValida(item.cantidadSolicitada, true) || item.cantidadSolicitada <= 0)) {
+        return { exito: false, mensaje: "Agrega bienes con cantidades válidas mayores que cero." };
       }
       await editarSolicitudApi(String(id), {
         bodegaSolicitanteId: bodega.id,
         observacionSolicitante: solicitud.descripcion.trim() || undefined,
         detalles,
+        productosNoCatalogados,
       });
       await recargarSolicitudesMovimientos();
       return { exito: true, estado: "pendiente", mensaje: "Solicitud actualizada correctamente." };
@@ -845,6 +886,7 @@ export function InventarioProvider({ children }: Props) {
     inventarioBodegas,
     solicitudes,
     recargarDatosInventario,
+    recargarSolicitudes,
     agregarProducto,
     editarProducto,
     desactivarProducto,
