@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, RefreshCw, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   marcarAvisoSolicitudLeido, marcarTodosLosAvisosLeidos, obtenerAvisosSolicitudes, type AvisoSolicitud,
 } from "../api/notificacionesSolicitudesApi";
-import UleamLoader from "./UleamLoader";
+import { CargaApartadoContext } from "../contexto/CargaApartadoContext";
 import "../estilos/notificaciones.css";
 
 const mensajes: Record<AvisoSolicitud["evento"], [titulo: string, cuerpo: string]> = {
@@ -47,6 +47,7 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
   actualizarAcceso: () => Promise<void>;
 }) {
   const navegar = useNavigate();
+  const ejecutarConCargaApartado = useContext(CargaApartadoContext);
   const botonCampana = useRef<HTMLButtonElement>(null);
   const contenedor = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -162,14 +163,13 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
     if (actualizacionManual.current) return;
     actualizacionManual.current = true;
     setActualizando(true);
+    setAbierta(false);
     setEstadoActualizacion("");
 
     try {
-      const [avisos, acceso] = await Promise.allSettled([
-        recargar(),
-        actualizarAcceso(),
-        new Promise<void>((resolver) => window.setTimeout(resolver, 650)),
-      ]);
+      const [avisos, acceso] = await ejecutarConCargaApartado(() =>
+        Promise.allSettled([recargar(), actualizarAcceso()]),
+      );
       setEstadoActualizacion(avisos.status === "fulfilled" && avisos.value && acceso.status === "fulfilled"
         ? "Notificaciones y acceso actualizados." : "No se pudo completar la actualización. Vuelve a intentarlo.");
     } finally {
@@ -201,15 +201,9 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
       <button className="notificaciones-campana" type="button"
         title="Actualizar notificaciones y acceso" aria-label="Actualizar notificaciones y acceso"
         disabled={actualizando} onClick={() => void actualizar()}>
-        <RefreshCw size={19} aria-hidden="true" className={actualizando ? "notificaciones-girando" : undefined} />
+        <RefreshCw size={19} aria-hidden="true" />
       </button>
       <span className="notificaciones-estado" role="status">{estadoActualizacion}</span>
-      {actualizando && createPortal(
-        <div className="notificaciones-carga-manual">
-          <UleamLoader texto="Actualizando notificaciones y acceso…" size={120} />
-        </div>,
-        document.body,
-      )}
       {abierta && createPortal(
         <section ref={panel} className="notificaciones-panel" style={posicion} aria-label="Notificaciones del sistema">
           <div className="notificaciones-titulo">

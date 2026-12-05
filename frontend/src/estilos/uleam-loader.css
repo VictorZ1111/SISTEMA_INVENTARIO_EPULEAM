@@ -122,8 +122,8 @@
 .login-loader-sustituto .uleam-loader__texto,
 .uleam-apartado-cargando .uleam-loader__texto { display: none; }
 
-/* Centrado únicamente dentro del panel de contenido derecho. */
-.contenido-principal .uleam-apartado-cargando {
+/* La restauración de sesión y la navegación comparten el mismo fondo. */
+.uleam-apartado-cargando {
   width: 100%;
   min-height: calc(100dvh - 68px);
   display: grid;
@@ -132,6 +132,9 @@
   isolation: isolate;
   overflow: hidden;
   background-color: #f8fafc;
+}
+.uleam-apartado-cargando.uleam-apartado-cargando--pantalla-completa {
+  min-height: 100dvh;
 }
 .contenido-principal .uleam-apartado-contenido { width: 100%; min-width: 0; }
 .contenido-principal .uleam-apartado-contenido--espera { display: none; }
@@ -142,7 +145,7 @@
 }
 
 /* Marcas diagonales pequeñas de contorno; solo durante la carga. */
-.contenido-principal .uleam-apartado-cargando::before {
+.uleam-apartado-cargando::before {
   content: "";
   position: absolute;
   z-index: 0;
@@ -152,7 +155,7 @@
   background-repeat: repeat;
   background-size: 170px 120px;
 }
-.contenido-principal .uleam-apartado-cargando > .uleam-loader {
+.uleam-apartado-cargando > .uleam-loader {
   position: relative;
   z-index: 1;
 }

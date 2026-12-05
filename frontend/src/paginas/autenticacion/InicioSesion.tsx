@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -37,6 +38,7 @@ function InicioSesion() {
 
   const [usuarioCorreo, setUsuarioCorreo] = useState("");
   const [codigoAcceso, setCodigoAcceso] = useState("");
+  const [codigoVisible, setCodigoVisible] = useState(false);
   const [mensajeError, setMensajeError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -78,6 +80,7 @@ function InicioSesion() {
     const correoCompleto = usuarioCorreoLimpio;
 
     setMensajeError("");
+    setCodigoVisible(false);
     setEnviando(true);
     const inicio = Date.now();
     let rutaDestino = "";
@@ -150,21 +153,38 @@ function InicioSesion() {
             </div>
 
             <div className="grupo-campo">
-              <label>Código de acceso</label>
-              <input
-                className="login-input"
-                type="text"
-                value={codigoAcceso}
-                onChange={(e) => {
-                  setCodigoAcceso(e.target.value);
-                  setMensajeError("");
-                }}
-                placeholder="Código de acceso"
-                maxLength={128}
-                autoComplete="off"
-                required
-                disabled={enviando || cargandoSesion}
-              />
+              <label htmlFor="codigo-acceso-login">Código de acceso</label>
+              <div className="login-campo-codigo">
+                <input
+                  id="codigo-acceso-login"
+                  className="login-input"
+                  type={codigoVisible ? "text" : "password"}
+                  value={codigoAcceso}
+                  onChange={(e) => {
+                    setCodigoAcceso(e.target.value);
+                    setMensajeError("");
+                  }}
+                  placeholder="Código de acceso"
+                  maxLength={128}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  disabled={enviando || cargandoSesion}
+                />
+                <button
+                  type="button"
+                  className="login-visibilidad-codigo"
+                  aria-controls="codigo-acceso-login"
+                  aria-label={codigoVisible ? "Ocultar código de acceso" : "Mostrar código de acceso"}
+                  onClick={() => setCodigoVisible((visible) => !visible)}
+                  disabled={enviando || cargandoSesion}
+                >
+                  {codigoVisible
+                    ? <EyeOff size={18} aria-hidden="true" />
+                    : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             {mensajeError && (

@@ -139,31 +139,10 @@
   clip-path: inset(50%);
 }
 
-.notificaciones-girando {
-  animation: notificaciones-giro 0.8s linear infinite;
-}
-
-@keyframes notificaciones-giro {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .notificaciones-girando { animation: none; }
-}
-
 @media (max-width: 700px) {
   .encabezado-pagina:has(.notificaciones-barra) {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 12px;
   }
-}
-
-.notificaciones-carga-manual {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-  display: grid;
-  place-items: center;
-  background: rgb(255 255 255 / 78%);
 }

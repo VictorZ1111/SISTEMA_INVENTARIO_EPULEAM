@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import UleamLoader from "../componentes/UleamLoader";
+import CargaApartado from "../componentes/CargaApartado";
 import BarraLateral from "../componentes/BarraLateral";
 import { useAuth } from "../contexto/AuthContext";
+import { CargaApartadoContext } from "../contexto/CargaApartadoContext";
 import { estaDentroDeHorario } from "../tipos/horarioAcceso";
 import "../estilos/layout.css";
 import "../estilos/sidebar.css";
@@ -37,7 +38,23 @@ function LayoutPrincipal({ children }: Props) {
     ? `${Math.floor(minutosRestantes / 60)} h ${String(minutosRestantes % 60).padStart(2, "0")} min`
     : `${minutosRestantes} min`;
   const [rutaLista, setRutaLista] = useState("");
-  const mostrandoLoader = rutaLista !== pathname;
+  const [cargaManual, setCargaManual] = useState<{ ruta: string } | null>(null);
+  const mostrandoLoader = rutaLista !== pathname || cargaManual?.ruta === pathname;
+
+  async function ejecutarConCarga<T>(operacion: () => Promise<T>): Promise<T> {
+    const carga = { ruta: pathname };
+    setCargaManual(carga);
+    const tiempoVisual = new Promise<void>((resolver) => {
+      window.setTimeout(resolver, TIEMPO_VISUAL_APARTADO_MS);
+    });
+
+    try {
+      return await operacion();
+    } finally {
+      await tiempoVisual;
+      setCargaManual((actual) => actual === carga ? null : actual);
+    }
+  }
 
   useEffect(() => {
     const temporizador = window.setTimeout(() => {
@@ -75,11 +92,7 @@ function LayoutPrincipal({ children }: Props) {
       <BarraLateral />
 
       <main className="contenido-principal">
-        {mostrandoLoader && (
-          <div className="uleam-apartado-cargando">
-            <UleamLoader size={122} texto="Cargando apartado..." />
-          </div>
-        )}
+        {mostrandoLoader && <CargaApartado />}
         <div className={mostrandoLoader ? "uleam-apartado-contenido uleam-apartado-contenido--espera" : "uleam-apartado-contenido"}>
           {esUsuarioSolicitante && (solicitudesRestringidas || solicitudesHabilitadas || fueraDeHorario) && (
             <div
@@ -107,7 +120,9 @@ function LayoutPrincipal({ children }: Props) {
               )}
             </div>
           )}
-          {children}
+          <CargaApartadoContext.Provider value={ejecutarConCarga}>
+            {children}
+          </CargaApartadoContext.Provider>
         </div>
       </main>
     </div>
