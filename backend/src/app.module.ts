@@ -6,6 +6,7 @@ import * as Joi from "joi";
 
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
+import { configuracionPostgres } from "./database/configuracion-postgres";
 import { AsignacionesModule } from "./modulos/asignaciones/asignaciones.module";
 import { AuthModule } from "./modulos/auth/auth.module";
 import { BodegasModule } from "./modulos/bodegas/bodegas.module";
@@ -28,11 +29,12 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
           .default("development"),
         PORT: Joi.number().port().default(3000),
 
-        DB_HOST: Joi.string().required(),
+        DATABASE_URL: Joi.string().trim().empty("").uri({ scheme: ["postgres", "postgresql"] }),
+        DB_HOST: Joi.string().when("DATABASE_URL", { is: Joi.exist(), otherwise: Joi.required() }),
         DB_PORT: Joi.number().port().default(5432),
-        DB_USERNAME: Joi.string().required(),
-        DB_PASSWORD: Joi.string().required(),
-        DB_DATABASE: Joi.string().required(),
+        DB_USERNAME: Joi.string().when("DATABASE_URL", { is: Joi.exist(), otherwise: Joi.required() }),
+        DB_PASSWORD: Joi.string().when("DATABASE_URL", { is: Joi.exist(), otherwise: Joi.required() }),
+        DB_DATABASE: Joi.string().when("DATABASE_URL", { is: Joi.exist(), otherwise: Joi.required() }),
         DB_SSL: Joi.boolean().default(false),
 
         CORREO_HABILITADO: Joi.boolean().default(false),
@@ -87,13 +89,11 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         type: "postgres",
-        host: configService.getOrThrow<string>("DB_HOST"),
-        port: configService.getOrThrow<number>("DB_PORT"),
-        username: configService.getOrThrow<string>("DB_USERNAME"),
-        password: configService.getOrThrow<string>("DB_PASSWORD"),
-        database: configService.getOrThrow<string>("DB_DATABASE"),
+        ...configuracionPostgres((nombre) => {
+          const valor = configService.get<string | number | boolean>(nombre);
+          return valor === undefined ? undefined : String(valor);
+        }),
         autoLoadEntities: true,
-        ssl: configService.get<boolean>("DB_SSL") ? { rejectUnauthorized: true } : false,
         synchronize: false,
         migrationsRun: false,
         logging:

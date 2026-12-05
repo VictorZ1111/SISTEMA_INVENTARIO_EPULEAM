@@ -9,7 +9,9 @@ Crea dos proyectos desde la misma rama de `VictorZ1111/SISTEMA_INVENTARIO_EPULEA
 | API NestJS | `backend` | Node.js 22 o una versión compatible con las dependencias. Configura las variables de `backend/.env.example`. `FRONTEND_URL` debe ser el origen HTTPS de la web, sin ruta. |
 | Web Vite | `frontend` | Preset Vite. `VITE_API_URL=https://tu-api.vercel.app/api`. Usa el dominio permanente de la API. |
 
-Usa una base PostgreSQL accesible desde Vercel. Para compartir con compañeros, puedes usar una base de pruebas independiente con usuarios de prueba. Activa `DB_SSL=true` si el proveedor exige TLS. Ejecuta las migraciones una vez contra esa base, desde `backend`, con las variables `DB_*` configuradas para ese destino.
+Conecta Neon al proyecto del backend en el entorno **Production**. El backend toma `DATABASE_URL` de la integración con Neon. Para ejecutar migraciones, copia de forma privada `DATABASE_URL_UNPOOLED` desde Neon y configúrala en la terminal que va a ejecutarlas o en tu `backend/.env` local. Esa variable tiene prioridad para las migraciones. El backend local sigue admitiendo `DB_*`.
+
+Ejecuta la migración desde `backend` contra la base de pruebas de Neon. Deja `CORREO_HABILITADO=false` en Vercel mientras el correo esté pausado.
 
 ```powershell
 npm run typeorm -- migration:run -d src/database/data-source.ts

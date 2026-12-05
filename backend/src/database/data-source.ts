@@ -1,6 +1,7 @@
 import "dotenv/config";
 
 import { DataSource } from "typeorm";
+import { configuracionPostgres } from "./configuracion-postgres";
 
 import { UsuarioBodega } from "../modulos/asignaciones/entities/usuario-bodega.entity";
 import { AuditoriaAdministrativa } from "../modulos/auditoria/entities/auditoria-administrativa.entity";
@@ -16,25 +17,9 @@ import { Solicitud } from "../modulos/solicitudes/entities/solicitud.entity";
 import { NotificacionSolicitud } from "../modulos/solicitudes/notificaciones/notificacion-solicitud.entity";
 import { Usuario } from "../modulos/usuarios/entities/usuario.entity";
 
-function obtenerVariable(nombre: string): string {
-  const valor = process.env[nombre];
-
-  if (!valor) {
-    throw new Error(`Falta la variable de entorno ${nombre}.`);
-  }
-
-  return valor;
-}
-
 const dataSource = new DataSource({
   type: "postgres",
-  host: obtenerVariable("DB_HOST"),
-  port: Number(process.env.DB_PORT ?? 5432),
-  username: obtenerVariable("DB_USERNAME"),
-  password: obtenerVariable("DB_PASSWORD"),
-  database: obtenerVariable("DB_DATABASE"),
-
-  ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: true } : false,
+  ...configuracionPostgres((nombre) => process.env[nombre], true),
 
   entities: [
     Usuario,
