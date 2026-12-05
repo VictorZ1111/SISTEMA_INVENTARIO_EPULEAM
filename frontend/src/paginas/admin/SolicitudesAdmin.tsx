@@ -1,3 +1,10 @@
+import { convertirSolicitudBackend } from "../../utilidades/mapeadoresInventario";
+import { separarObservacionSolicitud, tituloObservacionRespuesta } from "../../utilidades/observacionesSolicitud";
+import { PanelesFicha } from "../../componentes/FichaInformacion";
+import { BienesNoRegistradosSolicitud, GrupoBienesSolicitud, formatearCantidadSolicitud } from "../../componentes/TablasDetalleSolicitud";
+import CampoCantidad from "../../componentes/CampoCantidad";
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
+import { cantidadValida, redondearCantidad } from "../../utilidades/cantidades";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
@@ -7,14 +14,26 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+
+import { useEffect, useMemo, useState } from "react";
 
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
-import TablaBase from "../../componentes/TablaBase";
-import CampoDesplegable from "../../componentes/CampoDesplegable";
+import { useSolicitudDesdeAviso } from "../../componentes/useSolicitudDesdeAviso";
 
-import { bodegasAdmin } from "../../datos/datosAdmin";
+import TablaBase from "../../componentes/TablaBase";
+
+import CampoDesplegable from "../../componentes/CampoDesplegable";
+import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
+
+import { useAuth } from "../../contexto/AuthContext";
 import { useInventario } from "../../contexto/InventarioContext";
+
+import { useUsuarios } from "../../contexto/UsuariosContext";
+
+import { LIMITE_REVERSA_MS } from "../../dominio/reversiones";
+
+import { obtenerFechaIso } from "../../utilidades/fechas";
+
 import type {
   EstadoSolicitud,
   ItemSolicitud,
@@ -27,6 +46,7 @@ type FiltroEstadoSolicitud =
   | "parcial"
   | "atendida"
   | "rechazada";
+
 type OrdenSolicitudes = "asc" | "desc";
 
 interface MensajeSistema {
@@ -44,6 +64,7 @@ interface ItemRevisionSolicitud extends ItemSolicitud {
   disponible: number;
   pendiente: number;
   cantidadAEntregar: number;
+  cantidadARechazar: number;
   productoIdDisponible?: string | number;
 }
 
@@ -61,7 +82,6 @@ function obtenerTextoEstado(estado: EstadoSolicitud) {
 
 function limpiarTextoSolicitud(texto: string) {
   const textoLimpio = texto.trim();
-
   return textoLimpio
     .replace(/^solicitud\s+de\s+reposici[oó]n\s+de\s+/i, "")
     .replace(/^solicitud\s+de\s+/i, "")
@@ -71,9 +91,7 @@ function limpiarTextoSolicitud(texto: string) {
 
 function formatearTextoSolicitud(texto: string) {
   const textoLimpio = limpiarTextoSolicitud(texto);
-
   if (!textoLimpio) return texto.trim();
-
   return textoLimpio.charAt(0).toUpperCase() + textoLimpio.slice(1);
 }
 
@@ -90,263 +108,9 @@ function normalizarTexto(texto: string) {
     .trim();
 }
 
-function obtenerFechaIsoSolicitud(fecha: string) {
-  const coincidencia = fecha.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (coincidencia) return coincidencia[1];
-
-  const fechaConvertida = new Date(fecha);
-  if (Number.isNaN(fechaConvertida.getTime())) return "";
-
-  const anio = fechaConvertida.getFullYear();
-  const mes = String(fechaConvertida.getMonth() + 1).padStart(2, "0");
-  const dia = String(fechaConvertida.getDate()).padStart(2, "0");
-  return `${anio}-${mes}-${dia}`;
-}
-
-const MESES_CALENDARIO_SOLICITUDES = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "septiembre",
-  "octubre",
-  "noviembre",
-  "diciembre",
-];
-
-const DIAS_CALENDARIO_SOLICITUDES = ["L", "M", "X", "J", "V", "S", "D"];
-
-function crearFechaIsoSolicitud(fecha: Date) {
-  const anio = fecha.getFullYear();
-  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
-  const dia = String(fecha.getDate()).padStart(2, "0");
-  return `${anio}-${mes}-${dia}`;
-}
-
-function formatearFechaFiltroSolicitud(fechaIso: string) {
-  if (!fechaIso) return "";
-  const [anio, mes, dia] = fechaIso.split("-");
-  if (!anio || !mes || !dia) return "";
-  return `${dia}/${mes}/${anio}`;
-}
-
-function convertirTextoFechaSolicitudAIso(texto: string) {
-  const coincidencia = texto.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!coincidencia) return null;
-
-  const dia = Number(coincidencia[1]);
-  const mes = Number(coincidencia[2]);
-  const anio = Number(coincidencia[3]);
-  const fecha = new Date(anio, mes - 1, dia);
-
-  if (
-    fecha.getFullYear() !== anio ||
-    fecha.getMonth() !== mes - 1 ||
-    fecha.getDate() !== dia
-  ) {
-    return null;
-  }
-
-  return crearFechaIsoSolicitud(fecha);
-}
-
-function normalizarEntradaFechaSolicitud(texto: string) {
-  const soloNumeros = texto.replace(/\D/g, "").slice(0, 8);
-  const partes = [];
-
-  if (soloNumeros.length > 0) partes.push(soloNumeros.slice(0, 2));
-  if (soloNumeros.length > 2) partes.push(soloNumeros.slice(2, 4));
-  if (soloNumeros.length > 4) partes.push(soloNumeros.slice(4, 8));
-
-  return partes.join("/");
-}
-
-interface SelectorFechaSolicitudProps {
-  valor: string;
-  alCambiar: (valor: string) => void;
-}
-
-function SelectorFechaSolicitud({ valor, alCambiar }: SelectorFechaSolicitudProps) {
-  const contenedorRef = useRef<HTMLDivElement | null>(null);
-  const [abierto, setAbierto] = useState(false);
-  const [textoFecha, setTextoFecha] = useState(() => formatearFechaFiltroSolicitud(valor));
-  const [fechaInvalida, setFechaInvalida] = useState(false);
-  const [mesVisible, setMesVisible] = useState(() => {
-    if (valor) {
-      const [anio, mes] = valor.split("-").map(Number);
-      if (anio && mes) return new Date(anio, mes - 1, 1);
-    }
-    const hoy = new Date();
-    return new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-  });
-
-  useEffect(() => {
-    const cerrarAlHacerClickFuera = (evento: MouseEvent) => {
-      if (contenedorRef.current && !contenedorRef.current.contains(evento.target as Node)) {
-        setAbierto(false);
-      }
-    };
-
-    document.addEventListener("mousedown", cerrarAlHacerClickFuera);
-    return () => document.removeEventListener("mousedown", cerrarAlHacerClickFuera);
-  }, []);
-
-  useEffect(() => {
-    setTextoFecha(formatearFechaFiltroSolicitud(valor));
-    setFechaInvalida(false);
-
-    if (!valor) return;
-    const [anio, mes] = valor.split("-").map(Number);
-    if (anio && mes) setMesVisible(new Date(anio, mes - 1, 1));
-  }, [valor]);
-
-  const anio = mesVisible.getFullYear();
-  const mes = mesVisible.getMonth();
-  const primerDia = new Date(anio, mes, 1);
-  const desplazamientoLunes = (primerDia.getDay() + 6) % 7;
-  const diasMes = new Date(anio, mes + 1, 0).getDate();
-  const celdas = Array.from({ length: desplazamientoLunes + diasMes }, (_, indice) => {
-    if (indice < desplazamientoLunes) return null;
-    return indice - desplazamientoLunes + 1;
-  });
-  const hoyIso = crearFechaIsoSolicitud(new Date());
-
-  const aplicarTextoFecha = () => {
-    if (!textoFecha.trim()) {
-      setFechaInvalida(false);
-      alCambiar("");
-      return;
-    }
-
-    const fechaIso = convertirTextoFechaSolicitudAIso(textoFecha);
-    if (!fechaIso) {
-      setFechaInvalida(true);
-      return;
-    }
-
-    setFechaInvalida(false);
-    alCambiar(fechaIso);
-    const [nuevoAnio, nuevoMes] = fechaIso.split("-").map(Number);
-    setMesVisible(new Date(nuevoAnio, nuevoMes - 1, 1));
-  };
-
-  const seleccionarDia = (dia: number) => {
-    const fechaIso = crearFechaIsoSolicitud(new Date(anio, mes, dia));
-    alCambiar(fechaIso);
-    setTextoFecha(formatearFechaFiltroSolicitud(fechaIso));
-    setFechaInvalida(false);
-    setAbierto(false);
-  };
-
-  const seleccionarHoy = () => {
-    const hoy = new Date();
-    const fechaIso = crearFechaIsoSolicitud(hoy);
-    alCambiar(fechaIso);
-    setTextoFecha(formatearFechaFiltroSolicitud(fechaIso));
-    setFechaInvalida(false);
-    setMesVisible(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
-    setAbierto(false);
-  };
-
-  const limpiar = () => {
-    alCambiar("");
-    setTextoFecha("");
-    setFechaInvalida(false);
-    setAbierto(false);
-  };
-
-  return (
-    <div className="movimientos-fecha-selector solicitudes-fecha-selector" ref={contenedorRef}>
-      <div
-        className={`movimientos-fecha-filtro${abierto ? " movimientos-fecha-filtro--abierto" : ""}${fechaInvalida ? " movimientos-fecha-filtro--invalido" : ""}`}
-      >
-        <button
-          className="movimientos-fecha-filtro__calendario"
-          type="button"
-          aria-label="Abrir calendario"
-          aria-haspopup="dialog"
-          aria-expanded={abierto}
-          title="Seleccionar fecha"
-          onMouseDown={(evento) => evento.preventDefault()}
-          onClick={() => setAbierto((estado) => !estado)}
-        >
-          <span className="movimientos-fecha-filtro__marca" aria-hidden="true" />
-        </button>
-        <input
-          type="text"
-          inputMode="numeric"
-          value={textoFecha}
-          placeholder="dd/mm/aaaa"
-          aria-label="Filtrar por fecha"
-          maxLength={10}
-          onChange={(evento) => {
-            const textoNormalizado = normalizarEntradaFechaSolicitud(evento.target.value);
-            setTextoFecha(textoNormalizado);
-            setFechaInvalida(false);
-            if (!textoNormalizado) alCambiar("");
-          }}
-          onBlur={aplicarTextoFecha}
-          onKeyDown={(evento) => {
-            if (evento.key === "Enter") {
-              aplicarTextoFecha();
-              (evento.currentTarget as HTMLInputElement).blur();
-            }
-          }}
-        />
-      </div>
-
-      {abierto && (
-        <div className="movimientos-calendario" role="dialog" aria-label="Seleccionar fecha">
-          <div className="movimientos-calendario__cabecera">
-            <button type="button" className="movimientos-calendario__navegacion" aria-label="Mes anterior" onClick={() => setMesVisible(new Date(anio, mes - 1, 1))}>‹</button>
-            <strong>{`${MESES_CALENDARIO_SOLICITUDES[mes]} de ${anio}`}</strong>
-            <button type="button" className="movimientos-calendario__navegacion" aria-label="Mes siguiente" onClick={() => setMesVisible(new Date(anio, mes + 1, 1))}>›</button>
-          </div>
-          <div className="movimientos-calendario__semana" aria-hidden="true">
-            {DIAS_CALENDARIO_SOLICITUDES.map((dia) => <span key={dia}>{dia}</span>)}
-          </div>
-          <div className="movimientos-calendario__dias">
-            {celdas.map((dia, indice) => {
-              if (!dia) return <span className="movimientos-calendario__vacio" key={`vacio-${indice}`} />;
-              const fechaIso = crearFechaIsoSolicitud(new Date(anio, mes, dia));
-              const seleccionado = fechaIso === valor;
-              const esHoy = fechaIso === hoyIso;
-              return (
-                <button
-                  type="button"
-                  key={fechaIso}
-                  className={[
-                    "movimientos-calendario__dia",
-                    seleccionado ? "movimientos-calendario__dia--seleccionado" : "",
-                    esHoy ? "movimientos-calendario__dia--hoy" : "",
-                  ].filter(Boolean).join(" ")}
-                  aria-pressed={seleccionado}
-                  onClick={() => seleccionarDia(dia)}
-                >
-                  {dia}
-                </button>
-              );
-            })}
-          </div>
-          <div className="movimientos-calendario__pie">
-            <button type="button" onClick={limpiar} disabled={!valor && !textoFecha}>Borrar</button>
-            <button type="button" onClick={seleccionarHoy}>Hoy</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function obtenerDiaOrden(fecha: string) {
   const fechaConvertida = new Date(fecha);
-
   if (Number.isNaN(fechaConvertida.getTime())) return 0;
-
   return Date.UTC(
     fechaConvertida.getFullYear(),
     fechaConvertida.getMonth(),
@@ -365,7 +129,6 @@ function obtenerItemsSolicitud(solicitud: Solicitud): ItemSolicitud[] {
       cantidadEntregada: Number(item.cantidadEntregada) || 0,
     }));
   }
-
   return [
     {
       id: `${solicitud.id}-1`,
@@ -380,6 +143,8 @@ function obtenerItemsSolicitud(solicitud: Solicitud): ItemSolicitud[] {
 }
 
 function SolicitudesAdmin() {
+  const { usuarioActual } = useAuth();
+  const { permiteDecimales, abreviarUnidad } = useConfiguracion();
   const {
     solicitudes,
     productos,
@@ -387,7 +152,44 @@ function SolicitudesAdmin() {
     atenderSolicitud,
     reversarAtencionSolicitud,
     reversarRechazoSolicitud,
+    recargarDatosInventario,
+    recargarSolicitudes,
   } = useInventario();
+  const { bodegasDisponibles } = useUsuarios();
+  const [cargandoListado, setCargandoListado] = useState(true);
+  const [errorListado, setErrorListado] = useState("");
+
+  useEffect(() => {
+    const controlador = new AbortController();
+    let enCurso = false;
+
+    const actualizarListado = async () => {
+      if (enCurso || controlador.signal.aborted || document.hidden) return;
+      enCurso = true;
+      try {
+        await recargarSolicitudes(controlador.signal);
+        if (!controlador.signal.aborted) setErrorListado("");
+      } catch (error) {
+        if (!controlador.signal.aborted) {
+          setErrorListado(error instanceof Error ? error.message : "Intenta recargar la página.");
+        }
+      } finally {
+        enCurso = false;
+        if (!controlador.signal.aborted) setCargandoListado(false);
+      }
+    };
+
+    void actualizarListado();
+    const intervalo = window.setInterval(actualizarListado, 15000);
+    window.addEventListener("focus", actualizarListado);
+    document.addEventListener("visibilitychange", actualizarListado);
+    return () => {
+      controlador.abort();
+      window.clearInterval(intervalo);
+      window.removeEventListener("focus", actualizarListado);
+      document.removeEventListener("visibilitychange", actualizarListado);
+    };
+  }, [recargarSolicitudes]);
 
   const [busqueda, setBusqueda] = useState("");
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
@@ -400,6 +202,7 @@ function SolicitudesAdmin() {
     null
   );
   const [itemsRevision, setItemsRevision] = useState<ItemRevisionSolicitud[]>([]);
+  const [borradoresCantidades, setBorradoresCantidades] = useState<Record<string, string>>({});
   const [mensajeSistema, setMensajeSistema] =
     useState<MensajeSistema | null>(null);
   const [confirmacionSolicitud, setConfirmacionSolicitud] =
@@ -408,29 +211,21 @@ function SolicitudesAdmin() {
   const [mostrarObservacionAdmin, setMostrarObservacionAdmin] = useState(false);
   const [motivoReversion, setMotivoReversion] = useState("");
   const [solicitudReversion, setSolicitudReversion] = useState<Solicitud | null>(null);
-
   const bodegasFiltro = useMemo(() => {
-    const bodegasBase = bodegasAdmin
+    const bodegasBase = bodegasDisponibles
       .filter((bodega) => bodega.nombre !== "Inventario General")
       .map((bodega) => bodega.nombre);
-
     const bodegasSolicitudes = solicitudes.map((solicitud) => solicitud.bodega);
-
     return Array.from(new Set([...bodegasBase, ...bodegasSolicitudes])).sort(
       (a, b) => a.localeCompare(b, "es", { sensitivity: "base" })
     );
-  }, [solicitudes]);
-
-
+  }, [bodegasDisponibles, solicitudes]);
   const haySolicitudesPendientes = solicitudes.some(
     (solicitud) => solicitud.estado === "pendiente"
   );
-
   const haySolicitudesParciales = solicitudes.some(
     (solicitud) => solicitud.estado === "parcial"
   );
-
-
   const opcionesEstadoFiltro: { valor: FiltroEstadoSolicitud; texto: string; alerta: boolean }[] = [
     { valor: "pendiente", texto: "Pendientes", alerta: haySolicitudesPendientes },
     { valor: "parcial", texto: "Parciales", alerta: haySolicitudesParciales },
@@ -438,15 +233,13 @@ function SolicitudesAdmin() {
     { valor: "rechazada", texto: "Rechazadas", alerta: false },
     { valor: "todos", texto: "Todas", alerta: false },
   ];
-
-
   const solicitudesFiltradas = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
-
     const filtradas = solicitudes.filter((solicitud) => {
       const items = obtenerItemsSolicitud(solicitud);
       const coincideBusqueda =
         texto === "" ||
+        solicitud.codigo?.toLowerCase().includes(texto) ||
         solicitud.solicitante.toLowerCase().startsWith(texto) ||
         solicitud.bodega.toLowerCase().startsWith(texto) ||
         items.some((item) =>
@@ -454,32 +247,24 @@ function SolicitudesAdmin() {
             .toLowerCase()
             .startsWith(texto)
         );
-
       const coincideBodega =
         bodegaFiltro === "todas" ? true : solicitud.bodega === bodegaFiltro;
-
       const coincideEstado =
         estadoFiltro === "todos" ? true : solicitud.estado === estadoFiltro;
-
       const coincideFecha =
         fechaFiltro === ""
           ? true
-          : obtenerFechaIsoSolicitud(solicitud.fecha) === fechaFiltro;
-
+          : obtenerFechaIso(solicitud.fecha) === fechaFiltro;
       return coincideBusqueda && coincideBodega && coincideEstado && coincideFecha;
     });
-
     return [...filtradas].sort((a, b) => {
       const comparacionFecha = obtenerDiaOrden(b.fecha) - obtenerDiaOrden(a.fecha);
-
       if (comparacionFecha !== 0) return comparacionFecha;
-
       const comparacionAlfabetica = formatearTextoSolicitud(
         a.productoSolicitado
       ).localeCompare(formatearTextoSolicitud(b.productoSolicitado), "es", {
         sensitivity: "base",
       });
-
       return ordenSolicitudes === "asc"
         ? comparacionAlfabetica
         : comparacionAlfabetica * -1;
@@ -492,16 +277,14 @@ function SolicitudesAdmin() {
     fechaFiltro,
     ordenSolicitudes,
   ]);
-
   const mostrarMensaje = (tipo: MensajeSistema["tipo"], texto: string) => {
     setMensajeSistema({ tipo, texto });
-
     window.setTimeout(() => {
       setMensajeSistema(null);
     }, 3000);
   };
-
   const obtenerDisponibilidadItem = (item: ItemSolicitud) => {
+    if (item.noCatalogado) return { productoIdDisponible: undefined, disponible: 0 };
     const productoDisponible = productos.find((producto) => {
       const coincideId = item.productoId ? producto.id === item.productoId : false;
       const coincideNombre =
@@ -511,73 +294,69 @@ function SolicitudesAdmin() {
         normalizarTexto(item.productoSolicitado).includes(
           normalizarTexto(producto.descripcion)
         );
-
       const estaDisponible =
         producto.estado !== "inactivo" &&
         (!producto.ubicacion || producto.ubicacion === "Inventario General");
-
-      return estaDisponible && (coincideId || coincideNombre);
+      return estaDisponible && (item.productoId ? coincideId : coincideNombre);
     });
-
     return {
       productoIdDisponible: productoDisponible?.id,
       disponible: productoDisponible?.cantidad || 0,
     };
   };
-
   const prepararRevisionSolicitud = (solicitud: Solicitud) => {
-    const items = obtenerItemsSolicitud(solicitud).map((item) => {
+    const manualesPendientes = Boolean(solicitud.productosNoCatalogados?.some(item => item.estado === "pendiente"));
+    const items = obtenerItemsSolicitud(solicitud).filter(item => !item.noCatalogado).map((item) => {
       const pendiente = Math.max(
         0,
-        item.cantidad -
-          (item.cantidadEntregada || 0) -
-          (item.cantidadRechazada || 0)
+        redondearCantidad(item.cantidad - (item.cantidadEntregada || 0) - (item.cantidadRechazada || 0))
       );
       const disponibilidad = obtenerDisponibilidadItem(item);
-      const cantidadAEntregar = Math.min(pendiente, disponibilidad.disponible);
-
+      const cantidadAEntregar = manualesPendientes ? 0 : Math.min(pendiente, disponibilidad.disponible);
       return {
         ...item,
         pendiente,
         disponible: disponibilidad.disponible,
         productoIdDisponible: disponibilidad.productoIdDisponible,
         cantidadAEntregar,
+        cantidadARechazar: 0,
       };
     });
-
     setItemsRevision(items);
+    setBorradoresCantidades({});
     setSolicitudDetalle(solicitud);
     const observacionGuardada = (solicitud as Solicitud & { observacionAdmin?: string }).observacionAdmin || "";
     setObservacionAdmin(observacionGuardada);
     setMostrarObservacionAdmin(false);
     setMotivoReversion("");
   };
+  useSolicitudDesdeAviso(
+    (solicitud) => prepararRevisionSolicitud(convertirSolicitudBackend(solicitud)),
+    () => mostrarMensaje("error", "No se pudo abrir la solicitud de la notificación."),
+  );
 
   const cerrarDetalle = () => {
     setSolicitudDetalle(null);
     setItemsRevision([]);
+    setBorradoresCantidades({});
     setObservacionAdmin("");
     setMostrarObservacionAdmin(false);
   };
-
   const rechazarSolicitudDirecta = async (solicitud: Solicitud) => {
     if (
       solicitud.estado === "rechazada" ||
       solicitud.estado === "atendida" ||
       solicitud.pendientesRechazados
     ) return;
-
     const resultado = await cambiarEstadoSolicitud(
       solicitud.id,
       "rechazada",
       mostrarObservacionAdmin ? observacionAdmin.trim() : "",
     );
-
     if (!resultado.exito) {
       mostrarMensaje("error", resultado.mensaje);
       return;
     }
-
     cerrarDetalle();
     setConfirmacionSolicitud(null);
     mostrarMensaje(
@@ -587,14 +366,12 @@ function SolicitudesAdmin() {
         : resultado.mensaje,
     );
   };
-
   const pedirConfirmacionRechazo = (solicitud: Solicitud) => {
     if (
       solicitud.estado === "rechazada" ||
       solicitud.estado === "atendida" ||
       solicitud.pendientesRechazados
     ) return;
-
     setConfirmacionSolicitud({
       tipo: "rechazar",
       titulo:
@@ -607,65 +384,73 @@ function SolicitudesAdmin() {
           : "¿Seguro que deseas rechazar esta solicitud? Esta acción dejará constancia del rechazo.",
     });
   };
+  const cambiarCantidad = (id: string | undefined, campo: "cantidadAEntregar" | "cantidadARechazar", valor: string) => {
+    if (!id || (valor !== "" && !/^\d*(?:\.\d{0,3})?$/.test(valor))) return;
+    const numero = valor === "" ? 0 : Number(valor);
+    const item = itemsRevision.find((dato) => dato.id === id);
+    if (!item || !cantidadValida(numero, permiteDecimales(item.unidad))) return;
+    const maximo = campo === "cantidadAEntregar"
+      ? Math.min(item.disponible, Math.max(0, item.pendiente - item.cantidadARechazar))
+      : Math.max(0, item.pendiente - item.cantidadAEntregar);
+    const cantidad = redondearCantidad(Math.min(numero, maximo));
+    setBorradoresCantidades((anterior) => ({ ...anterior, [`${id}:${campo}`]: valor === "" ? "" : numero <= maximo ? valor : String(cantidad) }));
+    setItemsRevision((anterior) => anterior.map((dato) => dato.id === id ? { ...dato, [campo]: cantidad } : dato));
+  };
+
+  const finalizarEdicion = (id: string | undefined, campo: string) => {
+    if (!id) return;
+    setBorradoresCantidades((anterior) => {
+      const copia = { ...anterior };
+      delete copia[`${id}:${campo}`];
+      return copia;
+    });
+  };
 
   const atenderDisponible = async () => {
-    if (!solicitudDetalle) return;
-
+    if (!solicitudDetalle || tieneBienesSinRegistrar) return;
     const entregas = itemsRevision
-      .filter((item) => item.cantidadAEntregar > 0)
+      .filter((item) => item.cantidadAEntregar + item.cantidadARechazar > 0)
       .map((item) => ({
         itemId: item.id,
         productoId: item.productoId || item.productoIdDisponible,
         productoSolicitado: item.productoSolicitado,
         cantidad: item.cantidadAEntregar,
+        cantidadRechazada: item.cantidadARechazar,
       }));
-
     const resultado = await atenderSolicitud(
       solicitudDetalle.id,
       entregas,
       mostrarObservacionAdmin ? observacionAdmin.trim() : ""
     );
-
     if (!resultado.exito) {
       mostrarMensaje("error", resultado.mensaje);
       return;
     }
-
     cerrarDetalle();
     setConfirmacionSolicitud(null);
     mostrarMensaje("exito", resultado.mensaje);
   };
-
   const pedirConfirmacionAtencion = () => {
     if (!solicitudDetalle || !puedeAtenderDisponible) return;
-
     setConfirmacionSolicitud({
       tipo: "atender",
       titulo: solicitudCompletaDisponible
-        ? "Aceptar solicitud"
+        ? "Atender solicitud"
         : "Aceptar parcialmente",
       mensaje: solicitudCompletaDisponible
-        ? "¿Seguro que deseas aceptar esta solicitud y entregar todos los bienes disponibles?"
-        : "¿Seguro que deseas atender parcialmente esta solicitud? Solo se entregará lo disponible y quedará pendiente lo faltante.",
+        ? "¿Confirmas las cantidades a entregar y rechazar? Solo las unidades entregadas se transferirán a su destino."
+        : "¿Confirmas esta atención parcial? Las cantidades no entregadas ni rechazadas seguirán pendientes.",
     });
   };
-
-
-  const LIMITE_REVERSA_MS = 3 * 60 * 60 * 1000;
-
   const solicitudEstaDentroDeTiempo = (solicitud: Solicitud) => {
     if (!solicitud.atendidaAt || solicitud.reversada) return false;
-
     const fechaAtencion = new Date(solicitud.atendidaAt).getTime();
     if (Number.isNaN(fechaAtencion)) return false;
-
     return Date.now() - fechaAtencion <= LIMITE_REVERSA_MS;
   };
-
   const esSolicitudConReversa = (solicitud: Solicitud) => {
     if (solicitud.reversada) return false;
     if (solicitud.estado === "rechazada") return true;
-
     return (
       (solicitud.estado === "atendida" || solicitud.estado === "parcial") &&
       obtenerItemsSolicitud(solicitud).some(
@@ -673,10 +458,8 @@ function SolicitudesAdmin() {
       )
     );
   };
-
   const puedeReversarSolicitud = (solicitud: Solicitud) =>
     esSolicitudConReversa(solicitud) && solicitudEstaDentroDeTiempo(solicitud);
-
   const obtenerTituloReversionSolicitud = (solicitud: Solicitud) => {
     if (solicitud.reversada) return "Esta solicitud ya fue reversada";
     if (!esSolicitudConReversa(solicitud)) {
@@ -685,15 +468,12 @@ function SolicitudesAdmin() {
     if (!solicitudEstaDentroDeTiempo(solicitud)) {
       return "Tiempo vencido: solo se puede reversar durante 3 horas";
     }
-
     return solicitud.estado === "rechazada"
       ? "Reversar rechazo"
       : "Reversar atención";
   };
-
   const pedirConfirmacionReversion = (solicitud: Solicitud) => {
     if (!puedeReversarSolicitud(solicitud)) return;
-
     setSolicitudReversion(solicitud);
     setMotivoReversion("");
     setConfirmacionSolicitud({
@@ -705,36 +485,29 @@ function SolicitudesAdmin() {
           : "Esta acción reversará la atención de la solicitud, la devolverá a pendiente y registrará la corrección como modificación.",
     });
   };
-
   const cerrarConfirmacion = () => {
     setConfirmacionSolicitud(null);
     setSolicitudReversion(null);
     setMotivoReversion("");
   };
-
   const confirmarReversion = async () => {
     if (!solicitudReversion) return;
-
     const resultado =
       solicitudReversion.estado === "rechazada"
         ? await reversarRechazoSolicitud(solicitudReversion.id, motivoReversion)
         : await reversarAtencionSolicitud(solicitudReversion.id, motivoReversion);
-
     if (!resultado.exito) {
       mostrarMensaje("error", resultado.mensaje);
       return;
     }
-
     if (solicitudDetalle?.id === solicitudReversion.id) {
       cerrarDetalle();
     }
-
     setConfirmacionSolicitud(null);
     setSolicitudReversion(null);
     setMotivoReversion("");
     mostrarMensaje("exito", resultado.mensaje);
   };
-
   const limpiarFiltros = () => {
     setBusqueda("");
     setBodegaFiltro("todas");
@@ -742,46 +515,41 @@ function SolicitudesAdmin() {
     setFechaFiltro("");
     setOrdenSolicitudes("asc");
   };
-
   const filtrosActivos =
     busqueda.trim() !== "" ||
     bodegaFiltro !== "todas" ||
     estadoFiltro !== "pendiente" ||
     fechaFiltro !== "" ||
     ordenSolicitudes !== "asc";
-
   const itemsPendientes = itemsRevision.filter((item) => item.pendiente > 0);
-  const puedeAtenderDisponible = itemsPendientes.some(
-    (item) => item.cantidadAEntregar > 0
+  const mostrarHistorial = itemsRevision.some(item => (item.cantidadEntregada || 0) > 0 || (item.cantidadRechazada || 0) > 0);
+  const tieneBienesSinRegistrar = Boolean(solicitudDetalle?.productosNoCatalogados?.some(item => item.estado === "pendiente"));
+  const puedeAtenderDisponible = !tieneBienesSinRegistrar && itemsPendientes.some(
+    (item) => item.cantidadAEntregar + item.cantidadARechazar > 0
   );
   const solicitudCompletaDisponible =
     itemsPendientes.length > 0 &&
-    itemsPendientes.every((item) => item.cantidadAEntregar >= item.pendiente);
-
-  const textoBotonAtencion = solicitudCompletaDisponible
-    ? "Aceptar solicitud"
+    itemsPendientes.every((item) => item.cantidadAEntregar + item.cantidadARechazar >= item.pendiente);
+  const textoBotonAtencion = tieneBienesSinRegistrar || solicitudCompletaDisponible
+    ? "Atender solicitud"
     : puedeAtenderDisponible
       ? "Aceptar parcialmente"
-      : "Sin stock disponible";
-
+      : "Indica cantidades";
   const solicitudConfirmacion =
     confirmacionSolicitud?.tipo === "reversar"
       ? solicitudReversion
       : solicitudDetalle;
-
   return (
     <div className="pagina-admin">
       <EncabezadoPagina
         titulo="Solicitudes"
         descripcion="Revisa y gestiona las solicitudes enviadas por los supervisores de bodega."
       />
-
       {mensajeSistema && (
         <div className={`mensaje-flotante mensaje-flotante-${mensajeSistema.tipo}`}>
           {mensajeSistema.texto}
         </div>
       )}
-
       <section className="seccion-dashboard">
         <div className="seccion-dashboard-header solicitudes-header-simple">
           <div>
@@ -791,7 +559,6 @@ function SolicitudesAdmin() {
             </p>
           </div>
         </div>
-
         <div className="solicitudes-filtros">
           <div className="buscador-input-contenedor solicitudes-buscador">
             <Search size={18} />
@@ -802,7 +569,6 @@ function SolicitudesAdmin() {
               placeholder="Buscar solicitud..."
             />
           </div>
-
           <CampoDesplegable
             valor={bodegaFiltro}
             alCambiar={setBodegaFiltro}
@@ -816,7 +582,6 @@ function SolicitudesAdmin() {
             ariaLabel="Filtrar por bodega"
             ancho={240}
           />
-
           <CampoDesplegable
             valor={estadoFiltro}
             alCambiar={(valor) => setEstadoFiltro(valor as FiltroEstadoSolicitud)}
@@ -824,12 +589,12 @@ function SolicitudesAdmin() {
             ariaLabel="Filtrar por estado"
             ancho={230}
           />
-
-          <SelectorFechaSolicitud
+          <SelectorFechaFiltro
             valor={fechaFiltro}
             alCambiar={setFechaFiltro}
+            ariaLabel="Filtrar por fecha"
+            className="solicitudes-fecha-selector"
           />
-
           <button
             className="boton-filtro boton-filtro-icono"
             type="button"
@@ -846,7 +611,6 @@ function SolicitudesAdmin() {
               <ArrowUpAZ size={18} />
             )}
           </button>
-
           <button
             className="boton-filtro boton-filtro-icono"
             type="button"
@@ -857,33 +621,22 @@ function SolicitudesAdmin() {
             <Paintbrush size={18} />
           </button>
         </div>
-
+        {errorListado && <p role="alert">No se pudieron actualizar las solicitudes. {errorListado}</p>}
         <div className="solicitudes-tabla-scroll">
           <TablaBase
             columnas={[
             "Bien solicitado",
-            "Cantidad",
-            "Entregado",
             "Solicitante",
             "Bodega",
             "Fecha",
             "Estado",
             "Acciones",
           ]}
-          mensajeVacio="No existen solicitudes registradas"
+          mensajeVacio={cargandoListado ? "Cargando solicitudes…" : errorListado ? "No se pudo consultar el listado." : "No existen solicitudes con estos filtros."}
         >
           {solicitudesFiltradas.length > 0
             ? solicitudesFiltradas.map((solicitud) => {
                 const items = obtenerItemsSolicitud(solicitud);
-                const cantidadTotal = items.reduce(
-                  (total, item) => total + item.cantidad,
-                  0
-                );
-                const cantidadEntregada = items.reduce(
-                  (total, item) => total + (item.cantidadEntregada || 0),
-                  0
-                );
-
                 return (
                   <tr key={solicitud.id}>
                     <td>
@@ -895,13 +648,9 @@ function SolicitudesAdmin() {
                         </strong>
                       </div>
                     </td>
-
-                    <td>{cantidadTotal}</td>
-                    <td>{cantidadEntregada}</td>
                     <td>{solicitud.solicitante}</td>
                     <td>{solicitud.bodega.replace("Bodega ", "")}</td>
                     <td>{solicitud.fecha}</td>
-
                     <td>
                       <span
                         className={`badge-solicitud badge-solicitud-${obtenerClaseEstadoSolicitud(solicitud.estado)}`}
@@ -909,7 +658,6 @@ function SolicitudesAdmin() {
                         {obtenerTextoEstado(solicitud.estado)}
                       </span>
                     </td>
-
                     <td>
                       <div className="acciones-tabla acciones-solicitudes">
                         <button
@@ -925,7 +673,6 @@ function SolicitudesAdmin() {
                         >
                           !
                         </button>
-
                         {esSolicitudConReversa(solicitud) && (
                           <button
                             className="boton-icono-tabla boton-icono-reversar"
@@ -946,25 +693,19 @@ function SolicitudesAdmin() {
           </TablaBase>
         </div>
       </section>
-
       {solicitudDetalle && (
         <div className="modal-fondo">
-          <div className="modal-contenedor modal-solicitud-detalle modal-solicitud-atencion">
+          <div className="modal-contenedor modal-solicitud-detalle modal-solicitud-atencion modal-solicitud-atencion-admin ficha-atencion-info">
             <div className="modal-header">
               <div>
                 <h2>Solicitud</h2>
-                <p>
-                  Revisa el stock disponible y atiende automáticamente lo que sí puede cumplirse.
-                </p>
               </div>
-
               <div className="modal-solicitud-header-acciones">
                 <span
                   className={`badge-solicitud badge-solicitud-${obtenerClaseEstadoSolicitud(solicitudDetalle.estado)}`}
                 >
                   {obtenerTextoEstado(solicitudDetalle.estado)}
                 </span>
-
                 <button
                   className="modal-cerrar"
                   type="button"
@@ -974,29 +715,16 @@ function SolicitudesAdmin() {
                 </button>
               </div>
             </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Solicitante</span>
-                <strong>{solicitudDetalle.solicitante}</strong>
-              </div>
-
-              <div>
-                <span>Bodega destino</span>
-                <strong>{solicitudDetalle.bodega.replace("Bodega ", "")}</strong>
-              </div>
-
-              <div>
-                <span>Fecha</span>
-                <strong>{solicitudDetalle.fecha}</strong>
-              </div>
-
-              <div className="detalle-completo detalle-observacion-solicitud">
-                <span>Observación</span>
-                <strong>{formatearTextoSolicitud(solicitudDetalle.descripcion)}</strong>
-              </div>
-            </div>
-
+            <div className="solicitud-atencion-contenido">
+              <PanelesFicha secciones={[{ titulo: "Datos de la solicitud", campos: [
+                { etiqueta: "Solicitante", valor: solicitudDetalle.solicitante },
+                { etiqueta: "Bodega", valor: solicitudDetalle.bodega.replace("Bodega ", "") },
+                { etiqueta: "Fecha", valor: solicitudDetalle.fecha },
+                { etiqueta: "Código", valor: solicitudDetalle.codigo },
+                ...(separarObservacionSolicitud(solicitudDetalle.descripcion).referencia ? [{ etiqueta: "Basada en", valor: separarObservacionSolicitud(solicitudDetalle.descripcion).referencia }] : []),
+              ] }]} observacionLateral={{ titulo: "Observación del solicitante", contenido: separarObservacionSolicitud(solicitudDetalle.descripcion).texto }} />
+              {solicitudDetalle.observacionAdmin && <section className="ficha-informacion-panel ficha-observacion-lateral"><h3>{tituloObservacionRespuesta(usuarioActual?.id, solicitudDetalle.usuarioAtencionId)}</h3><p>{solicitudDetalle.observacionAdmin}</p></section>}
+            {itemsRevision.length > 0 && <GrupoBienesSolicitud titulo="Bienes del inventario">
             <div className="tabla-card tabla-solicitud-atencion">
               <div className="tabla-contenedor">
                 <table>
@@ -1004,14 +732,15 @@ function SolicitudesAdmin() {
                     <tr>
                       <th>Bien solicitado</th>
                       <th>Atributo</th>
-                      <th>Solicitado</th>
-                      <th>Entregado</th>
-                      <th>Rechazado</th>
+                      <th className="tabla-celda-medida">Medida</th>
+                      <th>Cantidad</th>
+                      {mostrarHistorial && <><th>Entregado</th><th>Rechazado</th><th>Pendiente</th></>}
                       <th>Disponible</th>
+                      <th>A entregar</th>
+                      <th>A rechazar</th>
                       <th>Revisión</th>
                     </tr>
                   </thead>
-
                   <tbody>
                     {itemsRevision.map((item) => {
                       const stockSuficiente =
@@ -1037,7 +766,6 @@ function SolicitudesAdmin() {
                                 ? "Stock insuficiente"
                                 : "Sin stock";
                       const revisionCumplida = itemEntregado || stockSuficiente;
-
                       return (
                         <tr key={item.id || item.productoSolicitado}>
                           <td>{formatearTextoSolicitud(item.productoSolicitado)}</td>
@@ -1052,13 +780,35 @@ function SolicitudesAdmin() {
                                 )?.empresa || "No registrado"
                               : "No aplica"}
                           </td>
-                          <td>{item.cantidad}</td>
-                          <td>{item.cantidadEntregada || 0}</td>
-                          <td>{item.cantidadRechazada || 0}</td>
-                          <td>{item.disponible}</td>
+                          <td className="tabla-celda-medida">{abreviarUnidad(item.unidad)}</td>
+                          <td>{formatearCantidadSolicitud(item.cantidad)}</td>
+                          {mostrarHistorial && <>
+                            <td>{formatearCantidadSolicitud(item.cantidadEntregada || 0)}</td>
+                            <td>{formatearCantidadSolicitud(item.cantidadRechazada || 0)}</td>
+                            <td>{formatearCantidadSolicitud(item.pendiente)}</td>
+                          </>}
+                          <td>{formatearCantidadSolicitud(item.disponible)}</td>
+                          <td>
+                            <CampoCantidad className="input-cantidad-tabla"  min="0" decimales={permiteDecimales(item.unidad)}
+                              max={Math.min(item.disponible, item.pendiente)} disabled={itemCerrado || tieneBienesSinRegistrar}
+                              value={borradoresCantidades[`${item.id}:cantidadAEntregar`] ?? item.cantidadAEntregar}
+                              aria-label={`Cantidad a entregar de ${item.productoSolicitado}`}
+                              onFocus={(e) => e.currentTarget.select()}
+                              alCambiar={(valor) => cambiarCantidad(item.id, "cantidadAEntregar", valor)}
+                              onBlur={() => finalizarEdicion(item.id, "cantidadAEntregar")} />
+                          </td>
+                          <td>
+                            <CampoCantidad className="input-cantidad-tabla"  min="0" decimales={permiteDecimales(item.unidad)}
+                              max={item.pendiente} disabled={itemCerrado || tieneBienesSinRegistrar}
+                              value={borradoresCantidades[`${item.id}:cantidadARechazar`] ?? item.cantidadARechazar}
+                              aria-label={`Cantidad a rechazar de ${item.productoSolicitado}`}
+                              onFocus={(e) => e.currentTarget.select()}
+                              alCambiar={(valor) => cambiarCantidad(item.id, "cantidadARechazar", valor)}
+                              onBlur={() => finalizarEdicion(item.id, "cantidadARechazar")} />
+                          </td>
                           <td>
                             <span
-                              className={`estado-entrega-item ${revisionCumplida ? "cumple" : "no-cumple"}`}
+                              className={`estado-entrega-item ${revisionCumplida ? "cumple" : "sin-stock"}`}
                             >
                               {revisionCumplida ? (
                                 <Check size={16} />
@@ -1075,7 +825,33 @@ function SolicitudesAdmin() {
                 </table>
               </div>
             </div>
-
+            {itemsPendientes.length > 0 && (
+              <p className={`solicitud-stock-aviso ${
+                itemsPendientes.some((item) => item.disponible === 0)
+                  ? "solicitud-stock-aviso-sin"
+                  : itemsPendientes.some((item) => item.disponible < item.pendiente)
+                    ? "solicitud-stock-aviso-insuficiente"
+                    : "solicitud-stock-aviso-suficiente"
+              }`} role="status">
+                {itemsPendientes.some((item) => item.disponible === 0)
+                  ? "No hay existencias de uno o más bienes del inventario solicitados."
+                  : itemsPendientes.some((item) => item.disponible < item.pendiente)
+                    ? "El stock del Inventario general es insuficiente para cubrir todos los bienes registrados."
+                    : "Hay existencias suficientes para los bienes del inventario solicitados."}
+              </p>
+            )}
+            </GrupoBienesSolicitud>}
+            <BienesNoRegistradosSolicitud key={solicitudDetalle.id}
+              items={solicitudDetalle.productosNoCatalogados ?? []} abreviarUnidad={abreviarUnidad}
+              avisoPendiente="Vincula los bienes pendientes a productos del inventario para poder registrar la entrega."
+              vinculacion={solicitudDetalle.estado === "pendiente" || solicitudDetalle.estado === "parcial" ? {
+                solicitudId: String(solicitudDetalle.id),
+                alVincular: (actualizada) => {
+                  prepararRevisionSolicitud(convertirSolicitudBackend(actualizada));
+                  void recargarDatosInventario().catch(() => undefined);
+                },
+              } : undefined}
+            />
             {solicitudDetalle.estado !== "rechazada" &&
               solicitudDetalle.estado !== "atendida" &&
               !solicitudDetalle.pendientesRechazados && (
@@ -1090,13 +866,14 @@ function SolicitudesAdmin() {
                     </button>
                   ) : (
                     <div className="campo-observacion-admin-solicitud">
-                      <label>Observación</label>
+                      <label htmlFor="observacion-respuesta-admin">Observación</label>
                       <textarea
+                        id="observacion-respuesta-admin"
+                        maxLength={500}
                         value={observacionAdmin}
                         onChange={(e) => setObservacionAdmin(e.target.value)}
                         placeholder="Escribe una observación"
                       />
-
                       <button
                         className="boton-cancelar-observacion-solicitud"
                         type="button"
@@ -1111,7 +888,7 @@ function SolicitudesAdmin() {
                   )}
                 </div>
               )}
-
+            </div>
             {(solicitudDetalle.estado !== "rechazada" &&
               solicitudDetalle.estado !== "atendida" &&
               !solicitudDetalle.pendientesRechazados) && (
@@ -1123,7 +900,6 @@ function SolicitudesAdmin() {
                 >
                   Rechazar
                 </button>
-
                 <button
                   className="boton-principal"
                   type="button"
@@ -1134,11 +910,9 @@ function SolicitudesAdmin() {
                 </button>
               </div>
             )}
-
           </div>
         </div>
       )}
-
       {confirmacionSolicitud && solicitudConfirmacion && (
         <div className="modal-fondo modal-fondo-confirmacion">
           <div className="modal-contenedor modal-confirmacion-solicitud">
@@ -1147,7 +921,6 @@ function SolicitudesAdmin() {
                 <h2>{confirmacionSolicitud.titulo}</h2>
                 <p>{confirmacionSolicitud.mensaje}</p>
               </div>
-
               <button
                 className="modal-cerrar"
                 type="button"
@@ -1156,7 +929,6 @@ function SolicitudesAdmin() {
                 <X size={20} />
               </button>
             </div>
-
             {confirmacionSolicitud.tipo === "reversar" && (
               <div className="formulario-modal formulario-reversion-solicitud">
                 <div className="campo-formulario campo-completo">
@@ -1169,7 +941,6 @@ function SolicitudesAdmin() {
                 </div>
               </div>
             )}
-
             <div className="modal-acciones">
               <button
                 className="boton-secundario"
@@ -1178,7 +949,6 @@ function SolicitudesAdmin() {
               >
                 Cancelar
               </button>
-
               <button
                 className={
                   confirmacionSolicitud.tipo === "rechazar"
@@ -1195,12 +965,10 @@ function SolicitudesAdmin() {
                     rechazarSolicitudDirecta(solicitudConfirmacion);
                     return;
                   }
-
                   if (confirmacionSolicitud.tipo === "reversar") {
                     confirmarReversion();
                     return;
                   }
-
                   atenderDisponible();
                 }}
               >

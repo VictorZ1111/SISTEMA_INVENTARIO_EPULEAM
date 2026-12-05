@@ -1,3 +1,5 @@
+import AccionesNotificaciones from "../../componentes/AccionesNotificaciones";
+import CampoCantidad from "../../componentes/CampoCantidad";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
@@ -9,15 +11,22 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import TablaBase from "../../componentes/TablaBase";
+import TablaInventarioGeneral from "../../componentes/TablaInventarioGeneral";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
+import "../../estilos/inventario-formularios.css";
 
+import { cantidadValida, opcionesUnidad } from "../../utilidades/cantidades";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import { clienteApi } from "../../api/clienteApi";
+import { registrarEntradaInventarioGeneralApi } from "../../api/movimientosApi";
+import axios from "axios";
 import { useUsuarios } from "../../contexto/UsuariosContext";
-import { obtenerCustodioAsignado } from "../../utilidades/asignacionesUsuarios";
+import {
+  obtenerCustodioAsignado,
+  obtenerSupervisoresBodega,
+} from "../../utilidades/asignacionesUsuarios";
 import { useInventario } from "../../contexto/InventarioContext";
 import type { Bodega } from "../../tipos/bodega";
 import type {
@@ -62,6 +71,7 @@ interface FormularioDistribucion {
 }
 
 interface FormularioProducto {
+  unidad: string;
   codigo: string;
   descripcion: string;
   cantidad: string;
@@ -78,7 +88,6 @@ interface FormularioProducto {
   procedencia: string;
   codigoUleam: string;
   categoria: string;
-  categoriaId: string;
   observacion: string;
 }
 
@@ -92,6 +101,7 @@ type FiltroTipo = "todos" | TipoProducto;
 type FiltroEstadoBien = "todos" | EstadoBien;
 
 interface ItemInventarioGeneral {
+  unidad: string;
   id: string;
   productoId: string | number;
   codigo: string;
@@ -125,6 +135,7 @@ const formularioDistribucionInicial: FormularioDistribucion = {
 };
 
 const formularioProductoInicial: FormularioProducto = {
+  unidad: "Unidad",
   codigo: "",
   descripcion: "",
   cantidad: "1",
@@ -141,7 +152,6 @@ const formularioProductoInicial: FormularioProducto = {
   procedencia: "",
   codigoUleam: "",
   categoria: "",
-  categoriaId: "",
   observacion: "",
 };
 
@@ -162,6 +172,7 @@ function obtenerItemDesdeProducto(producto: Producto): ItemInventarioGeneral {
     codigo: producto.codigo,
     descripcion: producto.descripcion,
     categoria: producto.categoria,
+    unidad: producto.unidad,
     cantidad: producto.cantidad,
     ubicacion: producto.ubicacion,
     custodioActual: producto.custodioActual,
@@ -188,12 +199,13 @@ function InventarioAdmin() {
     productos,
     agregarProducto,
     editarProducto,
+    recargarDatosInventario,
     eliminarProducto,
     distribuirProducto,
     distribuirAutomaticamenteConsumible,
   } = useInventario();
 
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, unidades, permiteDecimales, abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
 
   const [modalCrearProducto, setModalCrearProducto] = useState(false);
@@ -204,6 +216,13 @@ function InventarioAdmin() {
     useState<Producto | null>(null);
   const [productoBaja, setProductoBaja] = useState<Producto | null>(null);
   const [observacionBaja, setObservacionBaja] = useState("");
+  const [productoEntrada, setProductoEntrada] = useState<Producto | null>(null);
+  const [cantidadEntrada, setCantidadEntrada] = useState("1");
+  const [guardandoEntrada, setGuardandoEntrada] = useState(false);
+  const [pendienteConfirmarEntrada, setPendienteConfirmarEntrada] = useState(false);
+  const guardandoEntradaRef = useRef(false);
+  const [confirmandoEdicion, setConfirmandoEdicion] = useState(false);
+  const guardandoEdicionRef = useRef(false);
 
   const [busqueda, setBusqueda] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState("todas");
@@ -271,13 +290,7 @@ function InventarioAdmin() {
   }
 
   const itemsInventarioGeneral = useMemo(() => {
-    // El contexto ya entrega `productos` con la regla completa de Inventario
-    // General: consumibles con stock físico en General + no consumibles
-    // activos en su ubicación actual. No se agregan aquí existencias de otras
-    // bodegas para evitar volver a mostrar consumibles ya transferidos.
-    const itemsProductos = productos.map(obtenerItemDesdeProducto);
-
-    return itemsProductos.map((item) => ({
+    return productos.map(obtenerItemDesdeProducto).map((item) => ({
       ...item,
       custodioActual:
         item.productoOriginal?.custodioActual ||
@@ -387,12 +400,9 @@ function InventarioAdmin() {
   ]);
 
   const abrirModalCrearProducto = () => {
-    const categoriaInicial = categoriasActivas[0];
-
     setFormularioProducto({
       ...formularioProductoInicial,
-      categoria: categoriaInicial?.nombre || "",
-      categoriaId: categoriaInicial?.id || "",
+      categoria: categoriasActivas[0]?.nombre || "",
     });
 
     setModalCrearProducto(true);
@@ -428,7 +438,7 @@ function InventarioAdmin() {
       return;
     }
 
-    if (!formularioProducto.categoriaId) {
+    if (!formularioProducto.categoria) {
       mostrarMensaje("error", "Selecciona una categoría.");
       return;
     }
@@ -442,7 +452,7 @@ function InventarioAdmin() {
     }
 
 
-    if (Number.isNaN(cantidad) || cantidad < 0) {
+    if (!cantidadValida(cantidad, permiteDecimales(formularioProducto.unidad))) {
       mostrarMensaje("error", "La cantidad debe ser válida.");
       return;
     }
@@ -458,7 +468,7 @@ function InventarioAdmin() {
       return;
     }
 
-    const resultadoAgregar = await agregarProducto({
+    const agregado = await agregarProducto({
       codigo: formularioProducto.codigo.trim(),
       descripcion: formularioProducto.descripcion.trim(),
       cantidad,
@@ -481,16 +491,15 @@ function InventarioAdmin() {
         formularioProducto.codigoUleam.trim() ||
         formularioProducto.codigo.trim(),
       categoria: formularioProducto.categoria,
-      categoriaId: formularioProducto.categoriaId,
-      unidad: "Unidad",
+      unidad: formularioProducto.unidad,
       observacion: formularioProducto.observacion.trim(),
       estado: "activo",
     });
 
-    if (!resultadoAgregar.ok) {
+    if (!agregado.ok) {
       mostrarMensaje(
         "error",
-        resultadoAgregar.mensaje || "No se pudo agregar el bien.",
+        agregado.mensaje || "No se pudo agregar el bien. Revisa los datos ingresados."
       );
       return;
     }
@@ -506,6 +515,7 @@ function InventarioAdmin() {
       codigo: producto.codigo,
       descripcion: producto.descripcion,
       cantidad: String(producto.cantidad),
+      unidad: producto.unidad,
       tipoProducto: producto.tipoProducto,
       empresa:
         producto.tipoProducto === "no_consumible"
@@ -522,15 +532,12 @@ function InventarioAdmin() {
       procedencia: producto.procedencia,
       codigoUleam: producto.codigoUleam,
       categoria: producto.categoria,
-      categoriaId:
-        producto.categoriaId ||
-        categoriasActivas.find((categoria) => categoria.nombre === producto.categoria)?.id ||
-        "",
       observacion: producto.observacion || "",
     });
   };
 
   const cerrarModalEditar = () => {
+    setConfirmandoEdicion(false);
     setProductoEditar(null);
     setFormularioProducto(formularioProductoInicial);
   };
@@ -539,8 +546,6 @@ function InventarioAdmin() {
     event.preventDefault();
 
     if (!productoEditar) return;
-
-    const cantidad = Number(formularioProducto.cantidad);
 
     if (!formularioProducto.codigo.trim()) {
       mostrarMensaje("error", "El código del bien es obligatorio.");
@@ -552,7 +557,7 @@ function InventarioAdmin() {
       return;
     }
 
-    if (!formularioProducto.categoriaId) {
+    if (!formularioProducto.categoria) {
       mostrarMensaje("error", "Selecciona una categoría.");
       return;
     }
@@ -566,15 +571,18 @@ function InventarioAdmin() {
     }
 
 
-    if (Number.isNaN(cantidad) || cantidad < 0) {
-      mostrarMensaje("error", "La cantidad debe ser válida.");
-      return;
-    }
+    setConfirmandoEdicion(true);
+  };
 
-    const resultadoEdicion = await editarProducto(productoEditar.id, {
+  const confirmarGuardarEdicion = async () => {
+    if (!productoEditar || guardandoEdicionRef.current) return;
+    guardandoEdicionRef.current = true;
+    setConfirmandoEdicion(false);
+    try {
+      const editado = await editarProducto(productoEditar.id, {
       codigo: formularioProducto.codigo.trim(),
       descripcion: formularioProducto.descripcion.trim(),
-      cantidad,
+      cantidad: productoEditar.cantidad,
       tipoProducto: formularioProducto.tipoProducto,
       empresa:
         formularioProducto.tipoProducto === "no_consumible"
@@ -595,22 +603,26 @@ function InventarioAdmin() {
         formularioProducto.codigoUleam.trim() ||
         formularioProducto.codigo.trim(),
       categoria: formularioProducto.categoria,
-      categoriaId: formularioProducto.categoriaId,
-      unidad: "Unidad",
+      unidad: formularioProducto.unidad,
       observacion: formularioProducto.observacion.trim(),
       estado: productoEditar.estado,
-    });
+    }, { sinAjusteCantidad: true });
 
-    if (!resultadoEdicion.ok) {
+    if (!editado.ok) {
       mostrarMensaje(
         "error",
-        resultadoEdicion.mensaje || "No se pudo actualizar el bien.",
+        editado.mensaje || "No se pudo actualizar el bien. Revisa los datos ingresados."
       );
       return;
     }
 
-    cerrarModalEditar();
-    mostrarMensaje("exito", "Bien actualizado correctamente.");
+      cerrarModalEditar();
+      mostrarMensaje("exito", "Bien actualizado correctamente.");
+    } catch {
+      mostrarMensaje("error", "No se pudo actualizar el bien. Inténtalo nuevamente.");
+    } finally {
+      guardandoEdicionRef.current = false;
+    }
   };
 
   const abrirModalDistribuir = (producto: Producto) => {
@@ -650,11 +662,7 @@ function InventarioAdmin() {
   };
 
   const obtenerDestinosReales = (destinos: string[]) => {
-    const destinosExpandidos = destinos.flatMap((destino) =>
-      esBodegaGastronomia(destino) ? sucursalesTasty : [destino]
-    );
-
-    return Array.from(new Set(destinosExpandidos));
+    return Array.from(new Set(destinos.filter(Boolean)));
   };
 
   const obtenerBodegasDisponiblesParaAgregar = (
@@ -697,7 +705,7 @@ function InventarioAdmin() {
       if (campo === "cantidad") {
         const cantidad = Number(valor);
 
-        if (Number.isNaN(cantidad) || cantidad <= 1) {
+        if (Number.isNaN(cantidad) || cantidad < (permiteDecimales(productoDistribuir?.unidad) ? 0.002 : 2)) {
           formularioActualizado.destinosMultiples = [];
         }
       }
@@ -733,27 +741,28 @@ function InventarioAdmin() {
 
     const cantidad = Number(formularioDistribucion.cantidad);
 
-    if (Number.isNaN(cantidad) || cantidad <= 1) {
+    if (Number.isNaN(cantidad) || cantidad < (permiteDecimales(productoDistribuir?.unidad) ? 0.002 : 2)) {
       mostrarMensaje(
         "error",
-        "Para seleccionar más de una bodega, la cantidad debe ser mayor a 1."
+        "La cantidad debe permitir repartir una parte válida a cada bodega."
       );
       return;
     }
 
-    const siguienteDestinoDisponible = obtenerBodegasDisponiblesParaAgregar()[0];
+    if (formularioDistribucion.destinosMultiples.includes("")) {
+      mostrarMensaje("error", "Selecciona primero la bodega adicional que acabas de agregar.");
+      return;
+    }
 
-    if (!siguienteDestinoDisponible) {
+    if (obtenerBodegasDisponiblesParaAgregar().length === 0) {
       mostrarMensaje("error", "No hay más bodegas disponibles para agregar.");
       return;
     }
 
-    setFormularioDistribucion((formularioActual) => ({
-      ...formularioActual,
-      destinosMultiples: [
-        ...formularioActual.destinosMultiples,
-        siguienteDestinoDisponible.nombre,
-      ],
+    // No seleccionar automáticamente otra bodega: debe escogerla el Administrador.
+    setFormularioDistribucion((actual) => ({
+      ...actual,
+      destinosMultiples: [...actual.destinosMultiples, ""],
     }));
   };
 
@@ -776,6 +785,21 @@ function InventarioAdmin() {
     }));
   };
 
+  const validarSupervisorDestino = (nombreBodega: string) => {
+    const supervisores = obtenerSupervisoresBodega(usuarios, nombreBodega);
+
+    if (supervisores.length > 0) {
+      return true;
+    }
+
+    mostrarMensaje(
+      "error",
+      `No hay un Supervisor activo asignado a ${limpiarNombreBodega(nombreBodega)}. Asigna o activa un Supervisor antes de enviar productos a esta bodega.`
+    );
+
+    return false;
+  };
+
   const guardarDistribucion = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -783,20 +807,26 @@ function InventarioAdmin() {
 
     const cantidad = Number(formularioDistribucion.cantidad);
 
-    if (Number.isNaN(cantidad) || cantidad <= 0) {
+    if (!cantidadValida(cantidad, permiteDecimales(productoDistribuir.unidad)) || cantidad <= 0) {
       mostrarMensaje("error", "Ingresa una cantidad válida.");
       return;
     }
 
     if (cantidad > productoDistribuir.cantidad) {
+      const textoDisponible = `${productoDistribuir.cantidad} ${abreviarUnidad(productoDistribuir.unidad)} disponibles`;
+
       mostrarMensaje(
         "error",
-        `Solo hay ${productoDistribuir.cantidad} disponibles para asignar.`
+        `La cantidad ingresada supera el stock disponible. Solo hay ${textoDisponible}.`
       );
       return;
     }
 
     if (productoDistribuir.tipoProducto === "consumible") {
+      if (formularioDistribucion.destinosMultiples.some((destino) => !destino)) {
+        mostrarMensaje("error", "Selecciona una bodega para cada destino adicional o quita el que no usarás.");
+        return;
+      }
       const destinosSeleccionados = obtenerDestinosSeleccionados();
       const destinosAutomaticos = obtenerDestinosReales(destinosSeleccionados);
 
@@ -805,8 +835,17 @@ function InventarioAdmin() {
         return;
       }
 
+      const destinoSinSupervisor = destinosAutomaticos.find(
+        (destino) => obtenerSupervisoresBodega(usuarios, destino).length === 0
+      );
+
+      if (destinoSinSupervisor) {
+        validarSupervisorDestino(destinoSinSupervisor);
+        return;
+      }
+
       if (destinosAutomaticos.length > 1) {
-        if (cantidad < destinosAutomaticos.length) {
+        if (cantidad < destinosAutomaticos.length * (permiteDecimales(productoDistribuir.unidad) ? 0.001 : 1)) {
           mostrarMensaje(
             "error",
             `La cantidad debe alcanzar para los ${destinosAutomaticos.length} destinos seleccionados.`
@@ -814,7 +853,7 @@ function InventarioAdmin() {
           return;
         }
 
-        if (cantidad % destinosAutomaticos.length !== 0) {
+        if (!cantidadValida(cantidad / destinosAutomaticos.length, permiteDecimales(productoDistribuir.unidad))) {
           mostrarMensaje(
             "error",
             `La cantidad debe dividirse exactamente entre ${destinosAutomaticos.length} destinos.`
@@ -822,13 +861,17 @@ function InventarioAdmin() {
           return;
         }
 
-        const resultado = await distribuirAutomaticamenteConsumible({
+        const datosDistribucionAutomatica = {
           productoId: productoDistribuir.id,
           cantidadTotal: cantidad,
           destinos: destinosAutomaticos,
           usuario: "Administrador General",
           observacion: formularioDistribucion.observacion,
-        });
+        };
+
+        const resultado = await distribuirAutomaticamenteConsumible(
+          datosDistribucionAutomatica
+        );
 
         if (!resultado) {
           mostrarMensaje(
@@ -841,19 +884,25 @@ function InventarioAdmin() {
         cerrarModalDistribuir();
         mostrarMensaje(
           "exito",
-          "Producto distribuido automáticamente entre los destinos seleccionados."
+          "Producto asignado al stock de los Supervisores seleccionados."
         );
         return;
       }
     }
 
-    const resultado = await distribuirProducto({
+    if (!validarSupervisorDestino(formularioDistribucion.destino)) {
+      return;
+    }
+
+    const datosDistribucion = {
       productoId: productoDistribuir.id,
       cantidad,
       destino: formularioDistribucion.destino,
       usuario: "Administrador General",
       observacion: formularioDistribucion.observacion,
-    });
+    };
+
+    const resultado = await distribuirProducto(datosDistribucion);
 
     if (!resultado) {
       mostrarMensaje(
@@ -868,7 +917,7 @@ function InventarioAdmin() {
     mostrarMensaje(
       "exito",
       productoDistribuir.tipoProducto === "consumible"
-        ? "Producto consumible asignado correctamente."
+        ? "Producto enviado al stock del Supervisor correctamente."
         : "Bien asignado o reasignado correctamente."
     );
   };
@@ -883,16 +932,79 @@ function InventarioAdmin() {
     return true;
   };
 
+  const abrirModalEntrada = (producto: Producto) => {
+    setProductoEntrada(producto);
+    setCantidadEntrada("1");
+  };
+
+  const cerrarModalEntrada = () => {
+    if (guardandoEntradaRef.current) return;
+    setProductoEntrada(null);
+    setCantidadEntrada("1");
+    setPendienteConfirmarEntrada(false);
+  };
+
+  const solicitarConfirmacionEntrada = (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    const cantidad = Number(cantidadEntrada);
+    if (!cantidadValida(cantidad, permiteDecimales(productoEntrada?.unidad)) || cantidad <= 0) {
+      mostrarMensaje("error", "Ingresa una cantidad válida mayor que cero para esta unidad.");
+      return;
+    }
+    setPendienteConfirmarEntrada(true);
+  };
+
+  const confirmarEntrada = async () => {
+    if (!productoEntrada || guardandoEntradaRef.current) return;
+    const cantidad = Number(cantidadEntrada);
+    if (!cantidadValida(cantidad, permiteDecimales(productoEntrada?.unidad)) || cantidad <= 0) {
+      mostrarMensaje("error", "Ingresa una cantidad válida mayor que cero para esta unidad.");
+      return;
+    }
+    const inventarioGeneral = bodegasSistema.find(
+      (bodega) => bodega.tipo === "inventario_general" && bodega.estado === "activa",
+    );
+    if (!inventarioGeneral) {
+      mostrarMensaje("error", "No se encontró el Inventario General. Actualiza la página e inténtalo nuevamente.");
+      return;
+    }
+    guardandoEntradaRef.current = true;
+    setGuardandoEntrada(true);
+    try {
+      await registrarEntradaInventarioGeneralApi({
+        productoId: String(productoEntrada.id),
+        bodegaDestinoId: String(inventarioGeneral.id),
+        cantidad,
+        observacion: `Ingreso adicional de ${cantidad} ${abreviarUnidad(productoEntrada.unidad)} del bien ${productoEntrada.codigo}.`,
+      });
+      setProductoEntrada(null);
+      setCantidadEntrada("1");
+      setPendienteConfirmarEntrada(false);
+      await recargarDatosInventario().catch(() => undefined);
+      mostrarMensaje("exito", "Entrada registrada correctamente. El movimiento quedó guardado.");
+    } catch (error) {
+      const respuesta = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      const mensaje = Array.isArray(respuesta) ? respuesta.join(" ") : respuesta;
+      mostrarMensaje("error", typeof mensaje === "string" && mensaje.trim()
+        ? mensaje : "No se pudo registrar la entrada. Comprueba la conexión y vuelve a intentarlo.");
+    } finally {
+      guardandoEntradaRef.current = false;
+      setGuardandoEntrada(false);
+    }
+  };
+
   const confirmarBajaProducto = async () => {
     if (!productoBaja) return;
 
-    const productoEliminado = await eliminarProducto({
+    const datosBaja = {
       id: productoBaja.id,
       usuario: "Administrador General",
       observacion:
         observacionBaja.trim() ||
         "Producto dado de baja desde Inventario General.",
-    });
+    };
+
+    const productoEliminado = await eliminarProducto(datosBaja);
 
     if (!productoEliminado) {
       mostrarMensaje("error", "No se pudo dar de baja el bien.");
@@ -985,8 +1097,8 @@ function InventarioAdmin() {
           }
 
           .tabla-inventario-scroll {
-            height: calc(100vh - 272px);
-            max-height: calc(100vh - 272px);
+            height: calc(100vh - 255px);
+            max-height: calc(100vh - 255px);
             min-height: 280px;
             overflow-y: auto !important;
             overflow-x: hidden;
@@ -1346,14 +1458,17 @@ function InventarioAdmin() {
           <p>Registro general de todos los bienes institucionales.</p>
         </div>
 
-        <button
+        <div className="encabezado-acciones">
+          <button
           className="boton-principal inventario-boton-agregar"
           type="button"
           onClick={abrirModalCrearProducto}
         >
           <Plus size={18} />
           Agregar bien
-        </button>
+          </button>
+          <AccionesNotificaciones />
+        </div>
       </div>
 
       {mensajeSistema && (
@@ -1514,54 +1629,8 @@ function InventarioAdmin() {
         </div>
 
         <div className="tabla-inventario-scroll">
-          <TablaBase
-            columnas={[
-              "Código",
-              "Bien",
-              "Atributo",
-              "Cantidad",
-              "Bodega",
-              "Estado",
-              "Acciones",
-            ]}
-            mensajeVacio="No existen bienes registrados en el inventario"
-          >
-            {itemsFiltrados.length > 0
-              ? itemsFiltrados.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <strong>{item.codigo}</strong>
-                    </td>
-
-                    <td>
-                      <div className="celda-producto">
-                        <strong>{item.descripcion}</strong>
-
-                        <span>{item.categoria}</span>
-                      </div>
-                    </td>
-
-                    <td>
-                      {item.tipoProducto === "no_consumible"
-                        ? item.empresa || "No registrado"
-                        : "No aplica"}
-                    </td>
-
-                    <td>
-                      <strong>{item.cantidad}</strong>
-                    </td>
-
-                    <td>{obtenerBodegaAsignada(item)}</td>
-
-                    <td>
-                      <span
-                        className={`badge-bien badge-bien-${item.estadoBien}`}
-                      >
-                        {obtenerNombreEstado(item.estadoBien)}
-                      </span>
-                    </td>
-
-                    <td>
+          <TablaInventarioGeneral bienes={itemsFiltrados} mostrarCantidad={true} obtenerBodega={obtenerBodegaAsignada}
+            acciones={(item) => (
                       <div className="acciones-tabla">
                         <button
                           className="boton-icono-tabla"
@@ -1603,6 +1672,17 @@ function InventarioAdmin() {
                         </button>
 
                         <button
+                          className="boton-icono-tabla"
+                          type="button"
+                          title="Registrar entrada de unidades"
+                          aria-label={`Agregar unidades al bien ${item.descripcion}`}
+                          disabled={!item.productoOriginal || item.productoOriginal.estado === "inactivo"}
+                          onClick={() => item.productoOriginal && abrirModalEntrada(item.productoOriginal)}
+                        >
+                          <Plus size={18} aria-hidden="true" />
+                        </button>
+
+                        <button
                           className="boton-icono-tabla boton-icono-peligro"
                           type="button"
                           title="Dar de baja"
@@ -1615,137 +1695,74 @@ function InventarioAdmin() {
                           <Trash2 size={17} />
                         </button>
                       </div>
-                    </td>
-                  </tr>
-                ))
-              : null}
-          </TablaBase>
+            )} />
         </div>
       </section>
 
       {productoDetalle && (
         <div className="modal-fondo">
-          <div className="modal-contenedor modal-detalle-producto">
+          <div className="modal-contenedor modal-detalle-producto inventario-detalle-modal">
             <div className="modal-header">
-              <div>
-                <h2>Información del bien</h2>
-              </div>
-
-              <button
-                className="modal-cerrar"
-                type="button"
-                onClick={() => setProductoDetalle(null)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="detalle-producto-cabecera">
-              <div className="detalle-producto-resumen">
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h3>
-                    {productoDetalle.descripcion}
-                  </h3>
-
-                  <p>
-                    Código: {productoDetalle.codigo}
-                  </p>
-                </div>
-
-                <span
-                  className={`badge-bien badge-bien-${productoDetalle.estadoBien}`}
-                >
+              <div><h2>Información del bien</h2></div>
+              <div className="inventario-detalle-cabecera-acciones">
+                <span className={`badge-bien badge-bien-${productoDetalle.estadoBien}`}>
                   {obtenerNombreEstado(productoDetalle.estadoBien)}
                 </span>
+                <button className="modal-cerrar" type="button" aria-label="Cerrar información del bien"
+                  onClick={() => setProductoDetalle(null)}><X size={20} /></button>
               </div>
             </div>
-
-            <div className="detalle-producto-grid">
-              {[
-                {
-                  campo: "Tipo",
-                  valor: obtenerNombreTipo(productoDetalle.tipoProducto),
-                },
-                {
-                  campo: "Atributo",
-                  valor:
-                    productoDetalle.tipoProducto === "no_consumible"
-                      ? productoDetalle.empresa || "No registrado"
-                      : "No aplica",
-                },
-                {
-                  campo: "Código ULEAM",
-                  valor: productoDetalle.codigoUleam,
-                },
-                {
-                  campo: "Cantidad",
-                  valor: String(productoDetalle.cantidad),
-                },
-                {
-                  campo: "Categoría",
-                  valor: productoDetalle.categoria,
-                },
-                {
-                  campo: "Bodega asignada",
-                  valor: obtenerBodegaAsignada(productoDetalle),
-                },
-                {
-                  campo: "Custodio actual",
-                  valor: productoDetalle.custodioActual,
-                },
-                {
-                  campo: "Serie",
-                  valor: productoDetalle.serie,
-                },
-                {
-                  campo: "Modelo",
-                  valor: productoDetalle.modelo,
-                },
-                {
-                  campo: "Marca",
-                  valor: productoDetalle.marca,
-                },
-                {
-                  campo: "Material",
-                  valor: productoDetalle.material,
-                },
-                {
-                  campo: "Color",
-                  valor: productoDetalle.color,
-                },
-                {
-                  campo: "Dimensiones",
-                  valor: productoDetalle.dimensiones,
-                },
-                {
-                  campo: "Procedencia",
-                  valor: productoDetalle.procedencia,
-                },
-                {
-                  campo: "Fecha de registro",
-                  valor: productoDetalle.fechaRegistro,
-                },
-              ].map((item) => (
-                <div key={item.campo} className="detalle-producto-item">
-                  <span>
-                    {item.campo}
-                  </span>
-
-                  <p>
-                    {item.valor || "No especificado"}
-                  </p>
+            <div className="inventario-detalle-contenido">
+              <div className="detalle-producto-resumen inventario-detalle-resumen">
+                <div>
+                  <p>Código: <strong>{productoDetalle.codigo}</strong></p>
+                  <h3>{productoDetalle.descripcion}</h3>
                 </div>
-              ))}
-
-              <div className="detalle-producto-item detalle-producto-observacion">
-                <span>
-                  Observación
-                </span>
-
-                <p>
-                  {productoDetalle.observacion || "Sin observación"}
-                </p>
               </div>
+              <div className="inventario-detalle-paneles">
+                <section className="inventario-detalle-panel">
+                  <h3>Datos del bien</h3>
+                  <div className="inventario-detalle-campos">
+                    {[
+                      { campo: "Código ULEAM", valor: productoDetalle.codigoUleam },
+                      { campo: "Categoría", valor: productoDetalle.categoria },
+                      { campo: "Tipo", valor: obtenerNombreTipo(productoDetalle.tipoProducto) },
+                      { campo: "Atributo", valor: productoDetalle.tipoProducto === "no_consumible" ? productoDetalle.empresa || "No registrado" : "No aplica" },
+                      { campo: "Ubicación", valor: obtenerBodegaAsignada(productoDetalle) },
+                      { campo: "Custodio actual", valor: productoDetalle.custodioActual },
+                      { campo: "Procedencia", valor: productoDetalle.procedencia },
+                    ].map(({ campo, valor }) => (
+                      <div key={campo} className="detalle-producto-item">
+                        <span>{campo}</span><p>{valor || "No especificado"}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                <section className="inventario-detalle-panel">
+                  <h3>Características y procedencia</h3>
+                  <div className="inventario-detalle-campos">
+                    {[
+                      { campo: "Cantidad", valor: String(productoDetalle.cantidad) },
+                      { campo: "Unidad de medida", valor: abreviarUnidad(productoDetalle.unidad) },
+                      { campo: "Serie", valor: productoDetalle.serie },
+                      { campo: "Marca", valor: productoDetalle.marca },
+                      { campo: "Modelo", valor: productoDetalle.modelo },
+                      { campo: "Color", valor: productoDetalle.color },
+                      { campo: "Material", valor: productoDetalle.material },
+                      { campo: "Dimensiones", valor: productoDetalle.dimensiones },
+                      { campo: "Fecha de registro", valor: productoDetalle.fechaRegistro },
+                    ].map(({ campo, valor }) => (
+                      <div key={campo} className="detalle-producto-item">
+                        <span>{campo}</span><p>{valor || "No especificado"}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+              <section className="inventario-detalle-panel inventario-detalle-observacion">
+                <h3>Observación</h3>
+                <p>{productoDetalle.observacion || "Sin observación"}</p>
+              </section>
             </div>
           </div>
         </div>
@@ -1767,14 +1784,12 @@ function InventarioAdmin() {
             </div>
 
             <form className="formulario-modal" onSubmit={guardarNuevoProducto}>
-              <div className="formulario-producto-secciones formulario-producto-unificado">
-                <section className="grupo-formulario-producto grupo-formulario-producto-completo">
+              <div className="formulario-producto-secciones inventario-formulario-columnas">
+                <section className="grupo-formulario-producto inventario-formulario-panel">
                   <div className="grupo-formulario-titulo">
                     <h3>Datos del bien</h3>
-                    <p>Información principal, características físicas y procedencia del registro.</p>
                   </div>
-
-                  <div className="grid-formulario grid-formulario-producto-unificado">
+                  <div className="inventario-formulario-grid">
                     <div className="campo-formulario">
                       <label>Código *</label>
                       <input
@@ -1798,16 +1813,31 @@ function InventarioAdmin() {
                       />
                     </div>
 
-                    <div className="campo-formulario">
-                      <label>Cantidad *</label>
+                    <div className="campo-formulario campo-producto-descripcion">
+                      <label>Bien / descripción *</label>
                       <input
                         required
-                        min="0"
-                        type="number"
-                        value={formularioProducto.cantidad}
+                        value={formularioProducto.descripcion}
                         onChange={(e) =>
-                          actualizarCampoProducto("cantidad", e.target.value)
+                          actualizarCampoProducto("descripcion", e.target.value)
                         }
+                        placeholder="Ej: Silla ergonómica color negro"
+                      />
+                    </div>
+
+                    <div className="campo-formulario">
+                      <label>Categoría *</label>
+                      <CampoDesplegable mostrarIconoFiltro={false}
+                        valor={formularioProducto.categoria}
+                        ariaLabel="Seleccionar categoría"
+                        onChange={(valor) => actualizarCampoProducto("categoria", valor)}
+                        opciones={[
+                          { valor: "", texto: "Selecciona una categoría" },
+                          ...categoriasActivas.map((categoria) => ({
+                            valor: categoria.nombre,
+                            texto: categoria.nombre,
+                          })),
+                        ]}
                       />
                     </div>
 
@@ -1855,44 +1885,6 @@ function InventarioAdmin() {
                       />
                     </div>
 
-                    <div className="campo-formulario campo-producto-descripcion">
-                      <label>Descripción / Bien *</label>
-                      <input
-                        required
-                        value={formularioProducto.descripcion}
-                        onChange={(e) =>
-                          actualizarCampoProducto("descripcion", e.target.value)
-                        }
-                        placeholder="Ej: Silla ergonómica color negro"
-                      />
-                    </div>
-
-                    <div className="campo-formulario">
-                      <label>Categoría *</label>
-                      <CampoDesplegable mostrarIconoFiltro={false}
-                        valor={formularioProducto.categoriaId}
-                        ariaLabel="Seleccionar categoría"
-                        onChange={(valor) => {
-                          const categoria = categoriasActivas.find(
-                            (item) => item.id === valor,
-                          );
-
-                          setFormularioProducto((formularioActual) => ({
-                            ...formularioActual,
-                            categoriaId: valor,
-                            categoria: categoria?.nombre || "",
-                          }));
-                        }}
-                        opciones={[
-                          { valor: "", texto: "Selecciona una categoría" },
-                          ...categoriasActivas.map((categoria) => ({
-                            valor: categoria.id,
-                            texto: categoria.nombre,
-                          })),
-                        ]}
-                      />
-                    </div>
-
                     <div className="campo-formulario">
                       <label>Estado *</label>
                       <CampoDesplegable mostrarIconoFiltro={false}
@@ -1913,7 +1905,32 @@ function InventarioAdmin() {
                       <label>Ubicación</label>
                       <input value="General" disabled />
                     </div>
+                  </div>
+                </section>
 
+                <section className="grupo-formulario-producto inventario-formulario-panel">
+                  <div className="grupo-formulario-titulo">
+                    <h3>Características y procedencia</h3>
+                  </div>
+                  <div className="inventario-formulario-grid">
+                    <div className="campo-formulario">
+                      <label>Cantidad *</label>
+                      <CampoCantidad
+                        required
+                        min="0"
+                        decimales={permiteDecimales(formularioProducto.unidad)}
+
+                        aria-label="Cantidad del bien"
+                        value={formularioProducto.cantidad}
+                        alCambiar={(valor) => actualizarCampoProducto("cantidad", valor)
+                        }
+                      />
+                    </div>
+
+                    <div className="campo-formulario">
+                      <label>Unidad de medida *</label>
+                      <CampoDesplegable valor={formularioProducto.unidad} alCambiar={(valor) => actualizarCampoProducto("unidad", valor)} opciones={opcionesUnidad(unidades, formularioProducto.unidad)} mostrarIconoFiltro={false} anchoMinimo={0} ariaLabel="Unidad de medida" />
+                    </div>
                     <div className="campo-formulario">
                       <label>Serie</label>
                       <input
@@ -1993,7 +2010,7 @@ function InventarioAdmin() {
                   </div>
                 </section>
 
-                <section className="grupo-formulario-producto grupo-formulario-producto-completo grupo-formulario-observacion">
+                <section className="grupo-formulario-producto inventario-formulario-observacion">
                   <div className="campo-formulario campo-producto-observacion">
                     <label>Observación</label>
                     <textarea
@@ -2034,6 +2051,7 @@ function InventarioAdmin() {
             <div className="modal-header">
               <div>
                 <h2>Editar información</h2>
+                <p>Actualiza los datos del bien. Para aumentar las existencias, utiliza la acción + del inventario.</p>
               </div>
 
               <button
@@ -2046,236 +2064,233 @@ function InventarioAdmin() {
             </div>
 
             <form className="formulario-modal" onSubmit={guardarEdicionProducto}>
-              <div className="grid-formulario grid-formulario-editar-producto">
-                <div className="campo-formulario">
-                  <label>Código *</label>
-                  <input
-                    required
-                    value={formularioProducto.codigo}
-                    onChange={(e) =>
-                      actualizarCampoProducto("codigo", e.target.value)
-                    }
-                  />
-                </div>
+              <div className="formulario-producto-secciones inventario-formulario-columnas">
+                <section className="grupo-formulario-producto inventario-formulario-panel">
+                  <div className="grupo-formulario-titulo">
+                    <h3>Datos del bien</h3>
+                  </div>
+                  <div className="inventario-formulario-grid">
+                    <div className="campo-formulario">
+                      <label>Código *</label>
+                      <input
+                        required
+                        value={formularioProducto.codigo}
+                        onChange={(e) =>
+                          actualizarCampoProducto("codigo", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Código ULEAM</label>
-                  <input
-                    value={formularioProducto.codigoUleam}
-                    onChange={(e) =>
-                      actualizarCampoProducto("codigoUleam", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Código ULEAM</label>
+                      <input
+                        value={formularioProducto.codigoUleam}
+                        onChange={(e) =>
+                          actualizarCampoProducto("codigoUleam", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Cantidad *</label>
-                  <input
-                    required
-                    min="0"
-                    type="number"
-                    value={formularioProducto.cantidad}
-                    onChange={(e) =>
-                      actualizarCampoProducto("cantidad", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario campo-editar-descripcion inventario-campo-nombre-ancho">
+                      <label>Bien / descripción *</label>
+                      <input
+                        required
+                        value={formularioProducto.descripcion}
+                        onChange={(e) =>
+                          actualizarCampoProducto("descripcion", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Tipo *</label>
-                  <CampoDesplegable mostrarIconoFiltro={false}
-                    valor={formularioProducto.tipoProducto}
-                    ariaLabel="Seleccionar tipo de bien"
-                    onChange={(valor) => {
-                      const tipoProducto = valor as TipoProducto;
-                      setFormularioProducto((formularioActual) => ({
-                        ...formularioActual,
-                        tipoProducto,
-                        empresa:
-                          tipoProducto === "consumible"
-                            ? ""
-                            : formularioActual.empresa || "BLD",
-                      }));
-                    }}
-                    opciones={[
-                      { valor: "consumible", texto: "Consumible" },
-                      { valor: "no_consumible", texto: "No consumible" },
-                    ]}
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Categoría *</label>
+                      <CampoDesplegable mostrarIconoFiltro={false}
+                        valor={formularioProducto.categoria}
+                        ariaLabel="Seleccionar categoría"
+                        onChange={(valor) => actualizarCampoProducto("categoria", valor)}
+                        opciones={[
+                          { valor: "", texto: "Selecciona una categoría" },
+                          ...categoriasActivas.map((categoria) => ({
+                            valor: categoria.nombre,
+                            texto: categoria.nombre,
+                          })),
+                        ]}
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Atributo *</label>
-                  <CampoDesplegable
-                    mostrarIconoFiltro={false}
-                    valor={formularioProducto.empresa}
-                    ariaLabel="Seleccionar atributo del bien"
-                    deshabilitado={formularioProducto.tipoProducto === "consumible"}
-                    onChange={(valor) =>
-                      actualizarCampoProducto("empresa", valor as EmpresaBien | "")
-                    }
-                    opciones={
-                      formularioProducto.tipoProducto === "consumible"
-                        ? [{ valor: "", texto: "No aplica" }]
-                        : [
-                            { valor: "BLD", texto: "BLD" },
-                            { valor: "BCA", texto: "BCA" },
-                          ]
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Tipo *</label>
+                      <CampoDesplegable mostrarIconoFiltro={false}
+                        valor={formularioProducto.tipoProducto}
+                        ariaLabel="Seleccionar tipo de bien"
+                        onChange={(valor) => {
+                          const tipoProducto = valor as TipoProducto;
+                          setFormularioProducto((formularioActual) => ({
+                            ...formularioActual,
+                            tipoProducto,
+                            empresa:
+                              tipoProducto === "consumible"
+                                ? ""
+                                : formularioActual.empresa || "BLD",
+                          }));
+                        }}
+                        opciones={[
+                          { valor: "consumible", texto: "Consumible" },
+                          { valor: "no_consumible", texto: "No consumible" },
+                        ]}
+                      />
+                    </div>
 
-                <div className="campo-formulario campo-editar-descripcion">
-                  <label>Descripción / Bien *</label>
-                  <input
-                    required
-                    value={formularioProducto.descripcion}
-                    onChange={(e) =>
-                      actualizarCampoProducto("descripcion", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Atributo *</label>
+                      <CampoDesplegable
+                        mostrarIconoFiltro={false}
+                        valor={formularioProducto.empresa}
+                        ariaLabel="Seleccionar atributo del bien"
+                        deshabilitado={formularioProducto.tipoProducto === "consumible"}
+                        onChange={(valor) =>
+                          actualizarCampoProducto("empresa", valor as EmpresaBien | "")
+                        }
+                        opciones={
+                          formularioProducto.tipoProducto === "consumible"
+                            ? [{ valor: "", texto: "No aplica" }]
+                            : [
+                                { valor: "BLD", texto: "BLD" },
+                                { valor: "BCA", texto: "BCA" },
+                              ]
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Categoría *</label>
-                  <CampoDesplegable mostrarIconoFiltro={false}
-                    valor={formularioProducto.categoriaId}
-                    ariaLabel="Seleccionar categoría"
-                    onChange={(valor) => {
-                      const categoria = categoriasActivas.find(
-                        (item) => item.id === valor,
-                      );
+                    <div className="campo-formulario">
+                      <label>Estado de calidad *</label>
+                      <CampoDesplegable mostrarIconoFiltro={false}
+                        valor={formularioProducto.estadoBien}
+                        ariaLabel="Seleccionar estado"
+                        onChange={(valor) =>
+                          actualizarCampoProducto("estadoBien", valor as EstadoBien)
+                        }
+                        opciones={[
+                          { valor: "bueno", texto: "Bueno" },
+                          { valor: "regular", texto: "Medio" },
+                          { valor: "malo", texto: "Malo" },
+                        ]}
+                      />
+                    </div>
 
-                      setFormularioProducto((formularioActual) => ({
-                        ...formularioActual,
-                        categoriaId: valor,
-                        categoria: categoria?.nombre || "",
-                      }));
-                    }}
-                    opciones={[
-                      { valor: "", texto: "Selecciona una categoría" },
-                      ...categoriasActivas.map((categoria) => ({
-                        valor: categoria.id,
-                        texto: categoria.nombre,
-                      })),
-                    ]}
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Ubicación</label>
+                      <input
+                        value={
+                          productoEditar
+                            ? obtenerBodegaAsignada(
+                                obtenerItemDesdeProducto(productoEditar)
+                              )
+                            : "Ninguna"
+                        }
+                        disabled
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Estado de calidad *</label>
-                  <CampoDesplegable mostrarIconoFiltro={false}
-                    valor={formularioProducto.estadoBien}
-                    ariaLabel="Seleccionar estado"
-                    onChange={(valor) =>
-                      actualizarCampoProducto("estadoBien", valor as EstadoBien)
-                    }
-                    opciones={[
-                      { valor: "bueno", texto: "Bueno" },
-                      { valor: "regular", texto: "Medio" },
-                      { valor: "malo", texto: "Malo" },
-                    ]}
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Custodio actual</label>
+                      <input value={formularioProducto.custodioActual} disabled />
+                    </div>
+                  </div>
+                </section>
 
-                <div className="campo-formulario">
-                  <label>Bodega asignada</label>
-                  <input
-                    value={
-                      productoEditar
-                        ? obtenerBodegaAsignada(
-                            obtenerItemDesdeProducto(productoEditar)
-                          )
-                        : "Ninguna"
-                    }
-                    disabled
-                  />
-                </div>
+                <section className="grupo-formulario-producto inventario-formulario-panel">
+                  <div className="grupo-formulario-titulo">
+                    <h3>Características y procedencia</h3>
+                  </div>
+                  <div className="inventario-formulario-grid">
+                    <div className="campo-formulario">
+                      <label>Unidad de medida *</label>
+                      <CampoDesplegable valor={formularioProducto.unidad} alCambiar={(valor) => actualizarCampoProducto("unidad", valor)} opciones={opcionesUnidad(unidades, formularioProducto.unidad)} mostrarIconoFiltro={false} anchoMinimo={0} ariaLabel="Unidad de medida" />
+                    </div>
+                    <div className="campo-formulario">
+                      <label>Serie</label>
+                      <input
+                        value={formularioProducto.serie}
+                        onChange={(e) =>
+                          actualizarCampoProducto("serie", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Custodio actual</label>
-                  <input value={formularioProducto.custodioActual} disabled />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Marca</label>
+                      <input
+                        value={formularioProducto.marca}
+                        onChange={(e) =>
+                          actualizarCampoProducto("marca", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Serie</label>
-                  <input
-                    value={formularioProducto.serie}
-                    onChange={(e) =>
-                      actualizarCampoProducto("serie", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Modelo</label>
+                      <input
+                        value={formularioProducto.modelo}
+                        onChange={(e) =>
+                          actualizarCampoProducto("modelo", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Modelo</label>
-                  <input
-                    value={formularioProducto.modelo}
-                    onChange={(e) =>
-                      actualizarCampoProducto("modelo", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Color</label>
+                      <input
+                        value={formularioProducto.color}
+                        onChange={(e) =>
+                          actualizarCampoProducto("color", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Marca</label>
-                  <input
-                    value={formularioProducto.marca}
-                    onChange={(e) =>
-                      actualizarCampoProducto("marca", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Material</label>
+                      <input
+                        value={formularioProducto.material}
+                        onChange={(e) =>
+                          actualizarCampoProducto("material", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Material</label>
-                  <input
-                    value={formularioProducto.material}
-                    onChange={(e) =>
-                      actualizarCampoProducto("material", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Dimensiones</label>
+                      <input
+                        value={formularioProducto.dimensiones}
+                        onChange={(e) =>
+                          actualizarCampoProducto("dimensiones", e.target.value)
+                        }
+                      />
+                    </div>
 
-                <div className="campo-formulario">
-                  <label>Color</label>
-                  <input
-                    value={formularioProducto.color}
-                    onChange={(e) =>
-                      actualizarCampoProducto("color", e.target.value)
-                    }
-                  />
-                </div>
+                    <div className="campo-formulario">
+                      <label>Procedencia</label>
+                      <input
+                        value={formularioProducto.procedencia}
+                        onChange={(e) =>
+                          actualizarCampoProducto("procedencia", e.target.value)
+                        }
+                      />
+                    </div>
+                  </div>
+                </section>
 
-                <div className="campo-formulario">
-                  <label>Dimensiones</label>
-                  <input
-                    value={formularioProducto.dimensiones}
-                    onChange={(e) =>
-                      actualizarCampoProducto("dimensiones", e.target.value)
-                    }
-                  />
-                </div>
-
-                <div className="campo-formulario">
-                  <label>Procedencia</label>
-                  <input
-                    value={formularioProducto.procedencia}
-                    onChange={(e) =>
-                      actualizarCampoProducto("procedencia", e.target.value)
-                    }
-                  />
-                </div>
-
-                <div className="campo-formulario campo-editar-observacion">
-                  <label>Observación</label>
-                  <textarea
-                    value={formularioProducto.observacion}
-                    onChange={(e) =>
-                      actualizarCampoProducto("observacion", e.target.value)
-                    }
-                  />
-                </div>
+                <section className="grupo-formulario-producto inventario-formulario-observacion">
+                  <div className="campo-formulario campo-editar-observacion">
+                    <label>Observación</label>
+                    <textarea
+                      value={formularioProducto.observacion}
+                      onChange={(e) =>
+                        actualizarCampoProducto("observacion", e.target.value)
+                      }
+                    />
+                  </div>
+                </section>
               </div>
               <div className="modal-acciones">
                 <button
@@ -2295,12 +2310,90 @@ function InventarioAdmin() {
         </div>
       )}
 
+      {confirmandoEdicion && productoEditar && (
+        <div className="modal-fondo inventario-confirmacion-superpuesta">
+          <div className="modal-contenedor" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <div><h2>Guardar cambios</h2><p>¿Seguro que deseas actualizar la información de este bien?</p>{formularioProducto.unidad !== productoEditar.unidad && <p>El cambio de unidad corrige la clasificación; no convierte ni modifica las cantidades existentes.</p>}</div>
+              <button type="button" className="modal-cerrar" aria-label="Cancelar confirmación"
+                onClick={() => setConfirmandoEdicion(false)}><X size={20} /></button>
+            </div>
+            <div className="inventario-confirmacion-contenido">
+              <strong>{productoEditar.descripcion}</strong>
+              <span>Código: {productoEditar.codigo}</span>
+            </div>
+            <div className="modal-acciones inventario-confirmacion-acciones">
+              <button type="button" className="boton-secundario" onClick={() => setConfirmandoEdicion(false)}>Cancelar</button>
+              <button type="button" className="boton-principal" onClick={() => void confirmarGuardarEdicion()}>Sí, guardar cambios</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {productoEntrada && (
+        <div className="modal-fondo inventario-modal-entrada">
+          <div className="modal-contenedor" style={{ maxWidth: 540 }}>
+            <div className="modal-header">
+              <div>
+                <h2>Registrar entrada</h2>
+                <p>Agrega unidades de un bien existente al Inventario General.</p>
+              </div>
+              <button type="button" className="modal-cerrar" aria-label="Cerrar entrada" disabled={guardandoEntrada}
+                onClick={cerrarModalEntrada}><X size={20} /></button>
+            </div>
+            <form onSubmit={solicitarConfirmacionEntrada} className="inventario-entrada-formulario">
+              <div className="inventario-entrada-resumen">
+                <span>Bien</span><strong>{productoEntrada.descripcion}</strong>
+                <span>Código</span><strong>{productoEntrada.codigo}</strong>
+                <span>Destino</span><strong>Inventario General</strong>
+              </div>
+              <div className="campo-formulario">
+                <label htmlFor="inventario-cantidad-entrada">Cantidad a ingresar *</label>
+                <CampoCantidad id="inventario-cantidad-entrada"  required min={permiteDecimales(productoEntrada.unidad) ? "0.001" : "1"} decimales={permiteDecimales(productoEntrada.unidad)}
+                  value={cantidadEntrada} aria-label="Cantidad a ingresar" disabled={guardandoEntrada}
+                  alCambiar={(valor) => setCantidadEntrada(valor)} />
+              </div>
+              <div className="modal-acciones inventario-confirmacion-acciones">
+                <button type="button" className="boton-secundario" disabled={guardandoEntrada} onClick={cerrarModalEntrada}>Cancelar</button>
+                <button type="submit" className="boton-principal" disabled={guardandoEntrada}>
+                  {guardandoEntrada ? "Agregando..." : "Agregar"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {productoEntrada && pendienteConfirmarEntrada && (
+        <div className="modal-fondo inventario-confirmacion-superpuesta">
+          <div className="modal-contenedor" role="alertdialog" aria-modal="true" aria-labelledby="titulo-confirmacion-entrada" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <div>
+                <h2 id="titulo-confirmacion-entrada">Agregar existencias</h2>
+                <p>¿Seguro que deseas agregar {Number(cantidadEntrada)} {abreviarUnidad(productoEntrada.unidad)} de «{productoEntrada.descripcion}»?</p>
+              </div>
+            </div>
+            <div className="inventario-confirmacion-contenido">
+              <strong>{productoEntrada.codigo}</strong>
+              <span>Se sumarán las unidades al Inventario General y se registrará un movimiento de Entrada.</span>
+            </div>
+            <div className="modal-acciones inventario-confirmacion-acciones">
+              <button type="button" className="boton-secundario" disabled={guardandoEntrada}
+                onClick={() => setPendienteConfirmarEntrada(false)}>Cancelar</button>
+              <button type="button" className="boton-principal" disabled={guardandoEntrada}
+                onClick={() => void confirmarEntrada()}>{guardandoEntrada ? "Agregando..." : "Sí, confirmar"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {productoDistribuir && (
         <div className="modal-fondo">
           <div className="modal-contenedor modal-distribucion-compacto">
             <div className="modal-header">
               <div>
                 <h2>Asignar producto</h2>
+                <p>Elige un destino. Si deseas distribuir entre varias bodegas, agrega las demás al final.</p>
               </div>
 
               <button
@@ -2312,30 +2405,39 @@ function InventarioAdmin() {
               </button>
             </div>
 
-            <form className="formulario-modal" onSubmit={guardarDistribucion}>
+            <form
+              className="formulario-modal"
+              onSubmit={guardarDistribucion}
+              noValidate
+            >
+              <div className="resumen-bien-distribucion-admin">
+                <div><span>Bien</span><strong>{productoDistribuir.descripcion}</strong></div>
+                <div><span>Código</span><strong>{productoDistribuir.codigo}</strong></div>
+              </div>
               <div className="grid-formulario grid-formulario-asignacion">
                 <div className="campo-formulario">
                   <label>Cantidad *</label>
-                  <input
+                  <CampoCantidad
                     required
-                    type="number"
-                    min="1"
+
+                    min={permiteDecimales(productoDistribuir.unidad) ? "0.001" : "1"}
+                    decimales={permiteDecimales(productoDistribuir.unidad)}
                     max={productoDistribuir.cantidad}
+                    aria-label="Cantidad a asignar"
                     value={formularioDistribucion.cantidad}
-                    onChange={(e) =>
-                      actualizarCampoDistribucion("cantidad", e.target.value)
+                    alCambiar={(valor) => actualizarCampoDistribucion("cantidad", valor)
                     }
                   />
                 </div>
 
                 <div className="stock-disponible-asignacion">
                   <span>Disponible</span>
-                  <strong>{productoDistribuir.cantidad}</strong>
+                  <strong>{productoDistribuir.cantidad} {abreviarUnidad(productoDistribuir.unidad)}</strong>
                 </div>
 
-                <div className="campo-formulario campo-completo">
-                  <label>Bodega destino *</label>
-
+                <div className="campo-formulario campo-completo campo-destino-principal-admin">
+                  <label>Bodega destino principal *</label>
+                  <p className="destino-ayuda">El primer destino se incluye automáticamente.</p>
                   <div className="selector-destino-multiple">
                     <CampoDesplegable mostrarIconoFiltro={false}
                       valor={formularioDistribucion.destino}
@@ -2350,20 +2452,7 @@ function InventarioAdmin() {
                       }))}
                     />
 
-                    <button
-                      className="boton-agregar-destino"
-                      type="button"
-                      onClick={agregarDestinoMultiple}
-                      disabled={
-                        Number(formularioDistribucion.cantidad) <= 1 ||
-                        obtenerBodegasDisponiblesParaAgregar().length === 0
-                      }
-                      title="Agregar otra bodega"
-                    >
-                      <Plus size={18} />
-                    </button>
                   </div>
-
                   {formularioDistribucion.destinosMultiples.length > 0 && (
                     <div className="selectores-destino-adicionales">
                       {formularioDistribucion.destinosMultiples.map(
@@ -2375,6 +2464,7 @@ function InventarioAdmin() {
                             <CampoDesplegable mostrarIconoFiltro={false}
                               valor={destino}
                               ariaLabel="Seleccionar bodega destino adicional"
+                              placeholder="Selecciona otra bodega"
                               onChange={(valor) => actualizarDestinoMultiple(indice, valor)}
                               opciones={obtenerBodegasDisponiblesParaAgregar(
                                 formularioDistribucion,
@@ -2398,6 +2488,20 @@ function InventarioAdmin() {
                       )}
                     </div>
                   )}
+                  <button
+                    className="boton-agregar-destino-bien boton-secundario"
+                    type="button"
+                    onClick={agregarDestinoMultiple}
+                    disabled={
+                      Number(formularioDistribucion.cantidad) < (permiteDecimales(productoDistribuir.unidad) ? 0.002 : 2) ||
+                      obtenerBodegasDisponiblesParaAgregar().length === 0 ||
+                      formularioDistribucion.destinosMultiples.includes("")
+                    }
+                    title="Añadir una segunda bodega a esta asignación"
+                  >
+                    <Plus size={17} /> Agregar otra bodega
+                  </button>
+
                 </div>
               </div>
 

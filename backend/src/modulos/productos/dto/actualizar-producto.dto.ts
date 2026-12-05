@@ -1,7 +1,7 @@
 import {
   IsDateString,
   IsEnum,
-  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -146,13 +146,15 @@ export class ActualizarProductoDto {
   fechaRegistro?: string;
 
   @IsOptional()
-  @IsInt({
-    message: "La cantidad debe ser un número entero.",
-  })
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
   @Min(0, {
     message: "La cantidad no puede ser negativa.",
   })
   cantidad?: number;
+
+  @IsOptional()
+  @IsUUID("4", { message: "La bodega del ajuste no es válida." })
+  bodegaAjusteId?: string;
 
   @IsOptional()
   @IsEnum(EstadoProducto, {

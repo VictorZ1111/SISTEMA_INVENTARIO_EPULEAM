@@ -12,12 +12,17 @@ export interface ItemSolicitud {
   productoId?: string | number;
   productoSolicitado: string;
   cantidad: number;
+  /** Ítem informativo pendiente de revisión; no representa stock. */
+  noCatalogado?: boolean;
+  unidad?: string;
+  observacion?: string | null;
   cantidadEntregada?: number;
   cantidadRechazada?: number;
   cantidadPendiente?: number;
 }
 
 export interface EntregaSolicitud {
+  cantidadRechazada?: number;
   itemId?: string;
   productoId?: string | number;
   productoSolicitado: string;
@@ -31,9 +36,23 @@ export interface ResultadoAtencionSolicitud {
   entregasRealizadas?: number;
 }
 
+export interface ProductoNoCatalogadoSolicitud {
+  id: string;
+  nombreSolicitado: string;
+  unidad: string;
+  cantidadSolicitada: number;
+  observacion: string | null;
+  estado: "pendiente" | "rechazado" | "vinculado";
+  nombreProductoVinculado?: string | null;
+}
+
 export interface Solicitud {
   id: string | number;
   codigo?: string;
+  /** Si existe, esta solicitud de Supervisor abastece un pedido de Responsable. */
+  solicitudOrigenId?: string | null;
+  /** Referencia de envío; no representa un abastecimiento vinculado. */
+  solicitudBaseId?: string;
 
   tipo: TipoSolicitud;
   solicitante: string;
@@ -54,7 +73,9 @@ export interface Solicitud {
   reversada?: boolean;
 
   items?: ItemSolicitud[];
+  productosNoCatalogados?: ProductoNoCatalogadoSolicitud[];
   cantidadRechazada?: number;
   pendientesRechazados?: boolean;
   observacionAdmin?: string;
+  usuarioAtencionId?: string;
 }

@@ -1,5 +1,5 @@
 import {
-  IsInt,
+  IsNumber,
   IsUUID,
   Min,
 } from "class-validator";
@@ -10,17 +10,13 @@ export class AtenderSolicitudDetalleDto {
   })
   detalleId!: string;
 
-  @IsInt({
-    message: "La cantidad entregada debe ser un número entero.",
-  })
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
   @Min(0, {
     message: "La cantidad entregada no puede ser negativa.",
   })
   cantidadEntregada!: number;
 
-  @IsInt({
-    message: "La cantidad rechazada debe ser un número entero.",
-  })
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
   @Min(0, {
     message: "La cantidad rechazada no puede ser negativa.",
   })

@@ -1,9 +1,13 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowLeft,
   ArrowUpAZ,
   Building2,
   Edit,
+  Trash2,
+  Eye,
+  EyeOff,
   Plus,
   Paintbrush,
   Search,
@@ -22,7 +26,6 @@ import TablaBase from "../../componentes/TablaBase";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import { useUsuarios } from "../../contexto/UsuariosContext";
 import {
-  esSucursalTasty,
   formatearNombresUsuarios,
   obtenerResponsablesSucursal,
   obtenerSupervisoresBodega,
@@ -125,7 +128,7 @@ function BodegasAdmin() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
   const { usuarios, recargarUsuarios } = useUsuarios();
   const { obtenerInventarioPorBodega, obtenerProductoPorId } = useInventario();
 
@@ -152,6 +155,10 @@ function BodegasAdmin() {
   const [modalBodegaAbierto, setModalBodegaAbierto] = useState(false);
   const [bienDetalle, setBienDetalle] = useState<InventarioBodega | null>(null);
   const [bodegaEditando, setBodegaEditando] = useState<Bodega | null>(null);
+  const [bodegaEliminando, setBodegaEliminando] = useState<Bodega | null>(null);
+  const [codigoAutorizacion, setCodigoAutorizacion] = useState("");
+  const [codigoVisible, setCodigoVisible] = useState(false);
+  const [procesandoBodega, setProcesandoBodega] = useState(false);
   const [mensajeSistema, setMensajeSistema] =
     useState<MensajeSistema | null>(null);
   const [formulario, setFormulario] =
@@ -177,10 +184,10 @@ function BodegasAdmin() {
     [bodegasSistema],
   );
 
-  const gastronomiaTasty = useMemo(
+  const gastronomia = useMemo(
     () =>
       bodegasListado.find(
-        (bodega) => bodega.nombre.toLowerCase() === "gastronomía tasty",
+        (bodega) => bodega.nombre.toLowerCase() === "gastronomía",
       ),
     [bodegasListado],
   );
@@ -190,31 +197,45 @@ function BodegasAdmin() {
       bodegasSistema.filter(
         (bodega) =>
           bodega.tipo === "sucursal" &&
-          Boolean(gastronomiaTasty) &&
-          (bodega.bodegaPadreId === String(gastronomiaTasty?.id) ||
-            bodega.bodegaPadre?.nombre.toLowerCase() === "gastronomía tasty"),
+          Boolean(gastronomia) &&
+          (bodega.bodegaPadreId === String(gastronomia?.id) ||
+            bodega.bodegaPadre?.nombre.toLowerCase() === "gastronomía"),
       ),
-    [bodegasSistema, gastronomiaTasty],
+    [bodegasSistema, gastronomia],
+  );
+
+  const sucursalesOtrasAreas = useMemo(
+    () => bodegasSistema.filter((bodega) =>
+      bodega.tipo === "sucursal" &&
+      bodega.nombre !== "Sucursal Limpieza" && bodega.nombre !== "Sucursal Oficina" &&
+      !sucursalesTastyEditadas.some((sucursal) => sucursal.id === bodega.id),
+    ),
+    [bodegasSistema, sucursalesTastyEditadas],
   );
 
   const bodegasDisponibles: Bodega[] = useMemo(
-    () => [...bodegasListado, ...sucursalesTastyEditadas],
-    [bodegasListado, sucursalesTastyEditadas],
+    () => [...bodegasListado, ...sucursalesTastyEditadas, ...sucursalesOtrasAreas],
+    [bodegasListado, sucursalesTastyEditadas, sucursalesOtrasAreas],
   );
 
   const bodegaSeleccionada = id
     ? bodegasDisponibles.find((bodega) => String(bodega.id) === id)
     : null;
 
-  const esGastronomiaTasty =
-    bodegaSeleccionada?.nombre.toLowerCase() === "gastronomía tasty";
+  const esGastronomia =
+    bodegaSeleccionada?.nombre.toLowerCase() === "gastronomía";
 
-  const esBodegaSeleccionadaSucursalTasty = Boolean(
-    bodegaSeleccionada &&
-      sucursalesTastyEditadas.some(
-        (sucursal) => sucursal.id === bodegaSeleccionada.id
+  const sucursalesDelArea = bodegaSeleccionada?.tipo === "principal"
+    ? bodegasDisponibles.filter((bodega) =>
+        bodega.tipo === "sucursal" &&
+        bodega.nombre !== "Sucursal Limpieza" && bodega.nombre !== "Sucursal Oficina" &&
+        String(bodega.bodegaPadreId) === String(bodegaSeleccionada.id),
       )
-  );
+    : [];
+
+  const bodegaPadreSeleccionada = bodegaSeleccionada?.bodegaPadreId
+    ? bodegasListado.find((bodega) => String(bodega.id) === String(bodegaSeleccionada.bodegaPadreId))
+    : undefined;
 
   const filtrosInventarioActivos =
     busquedaInventario.trim() !== "" ||
@@ -272,8 +293,8 @@ function BodegasAdmin() {
   };
 
   const volverDesdeDetalle = () => {
-    if (esBodegaSeleccionadaSucursalTasty && gastronomiaTasty) {
-      navigate(`/admin/bodegas/${gastronomiaTasty.id}`);
+    if (bodegaPadreSeleccionada) {
+      navigate(`/admin/bodegas/${bodegaPadreSeleccionada.id}`);
       return;
     }
 
@@ -293,32 +314,57 @@ function BodegasAdmin() {
   const abrirModalCrear = () => {
     setBodegaEditando(null);
     setFormulario(formularioInicial);
+    setCodigoAutorizacion("");
+    setCodigoVisible(false);
     setModalBodegaAbierto(true);
   };
 
   const abrirModalEditar = (bodega: Bodega) => {
-    if (bodega.esSistema) {
-      mostrarMensaje(
-        "error",
-        "Las bodegas oficiales del sistema están protegidas y no pueden editarse.",
-      );
-      return;
-    }
-
     setBodegaEditando(bodega);
-
-    setFormulario({
-      nombre: bodega.nombre,
-      descripcion: bodega.descripcion,
-    });
-
+    setFormulario({ nombre: bodega.nombre, descripcion: bodega.descripcion });
+    setCodigoAutorizacion("");
+    setCodigoVisible(false);
     setModalBodegaAbierto(true);
   };
 
   const cerrarModalBodega = () => {
+    if (procesandoBodega) return;
     setBodegaEditando(null);
     setFormulario(formularioInicial);
+    setCodigoAutorizacion("");
     setModalBodegaAbierto(false);
+  };
+
+  const abrirModalEliminar = (bodega: Bodega) => {
+    setCodigoAutorizacion("");
+    setCodigoVisible(false);
+    setBodegaEliminando(bodega);
+  };
+
+  const eliminarBodega = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!bodegaEliminando || procesandoBodega) return;
+    if (!codigoAutorizacion.trim()) {
+      mostrarMensaje("error", "Ingresa el código del Administrador General.");
+      return;
+    }
+    try {
+      setProcesandoBodega(true);
+      await clienteApi.delete(`/bodegas/${bodegaEliminando.id}`, {
+        data: { codigoAdministradorGeneral: codigoAutorizacion.trim() },
+      });
+      const eliminadaId = String(bodegaEliminando.id);
+      setBodegaEliminando(null);
+      setCodigoAutorizacion("");
+      await cargarBodegas();
+      await recargarUsuarios();
+      if (id === eliminadaId) navigate("/admin/bodegas");
+      mostrarMensaje("exito", "Bodega eliminada correctamente.");
+    } catch (error) {
+      mostrarMensaje("error", obtenerMensajeError(error));
+    } finally {
+      setProcesandoBodega(false);
+    }
   };
 
   const limpiarFiltrosInventario = () => {
@@ -363,17 +409,15 @@ function BodegasAdmin() {
 
     try {
       if (bodegaEditando) {
-        if (bodegaEditando.esSistema) {
-          mostrarMensaje(
-            "error",
-            "Las bodegas oficiales del sistema están protegidas y no pueden editarse.",
-          );
+        if (!codigoAutorizacion.trim()) {
+          mostrarMensaje("error", "Ingresa el código del Administrador General para guardar los cambios.");
           return;
         }
 
         await clienteApi.patch(`/bodegas/${bodegaEditando.id}`, {
-          nombre,
+          ...(bodegaEditando.esSistema ? {} : { nombre }),
           descripcion,
+          codigoAdministradorGeneral: codigoAutorizacion.trim(),
         });
       } else {
         await clienteApi.post("/bodegas", {
@@ -414,7 +458,7 @@ function BodegasAdmin() {
   const inventarioSeleccionado = useMemo(() => {
     if (!bodegaSeleccionada) return [];
 
-    if (esGastronomiaTasty) {
+    if (esGastronomia) {
       const nombresBodegasTasty = [
         bodegaSeleccionada.nombre,
         ...sucursalesTastyEditadas.map((sucursal) => sucursal.nombre),
@@ -428,7 +472,7 @@ function BodegasAdmin() {
     return obtenerInventarioPorBodega(bodegaSeleccionada.nombre);
   }, [
     bodegaSeleccionada,
-    esGastronomiaTasty,
+    esGastronomia,
     obtenerInventarioPorBodega,
     sucursalesTastyEditadas,
   ]);
@@ -518,8 +562,8 @@ function BodegasAdmin() {
         <EncabezadoPagina
           titulo={bodegaSeleccionada.nombre}
           descripcion={
-            esGastronomiaTasty
-              ? "Bodega general de Gastronomía Tasty."
+            esGastronomia
+              ? "Bodega general de Gastronomía."
               : bodegaSeleccionada.descripcion
           }
         />
@@ -598,7 +642,7 @@ function BodegasAdmin() {
                   </strong>
                 </div>
 
-                {esSucursalTasty(bodegaSeleccionada.nombre) && (
+                {bodegaSeleccionada.tipo === "sucursal" && (
                   <div>
                     <span
                       style={{
@@ -624,12 +668,15 @@ function BodegasAdmin() {
             </div>
 
             <button
-              className="boton-secundario"
+              className="boton-secundario boton-gestion-bodega boton-gestion-bodega--editar"
               type="button"
               onClick={() => abrirModalEditar(bodegaSeleccionada)}
             >
               <Edit size={17} />
               Editar
+            </button>
+            <button type="button" className="boton-secundario boton-gestion-bodega boton-gestion-bodega--eliminar" onClick={() => abrirModalEliminar(bodegaSeleccionada)}>
+              <Trash2 size={17} /> Eliminar
             </button>
           </div>
         </section>
@@ -638,13 +685,13 @@ function BodegasAdmin() {
           <div className="seccion-dashboard-header">
             <div>
               <h2>
-                {esGastronomiaTasty
-                  ? "Inventario general de Gastronomía Tasty"
+                {esGastronomia
+                  ? "Inventario general de Gastronomía"
                   : "Inventario de bodega"}
               </h2>
               <p>
-                {esGastronomiaTasty
-                  ? "Bienes físicos asignados a Gastronomía Tasty y sus sucursales."
+                {esGastronomia
+                  ? "Bienes físicos asignados a Gastronomía y sus sucursales."
                   : "Bienes asignados a esta bodega."}
               </p>
             </div>
@@ -764,6 +811,7 @@ function BodegasAdmin() {
                 "Bien",
                 "Categoría",
                 "Atributo",
+                "Medida",
                 "Cantidad",
                 "Estado",
                 "Fecha asignación",
@@ -790,6 +838,7 @@ function BodegasAdmin() {
                         : "No aplica"}
                     </td>
 
+                    <td>{abreviarUnidad(item.unidad)}</td>
                     <td>
                       <strong>{item.cantidad}</strong>
                     </td>
@@ -828,11 +877,11 @@ function BodegasAdmin() {
           </div>
         </section>
 
-        {esGastronomiaTasty && (
+        {sucursalesDelArea.length > 0 && (
           <section className="seccion-dashboard">
             <div className="seccion-dashboard-header">
               <div>
-                <h2>Sucursales Tasty</h2>
+                <h2>{esGastronomia ? "Sucursales Tasty" : `Sucursales de ${bodegaSeleccionada?.nombre}`}</h2>
                 <p>
                   Selecciona una sucursal para revisar su inventario individual.
                 </p>
@@ -847,7 +896,7 @@ function BodegasAdmin() {
                 alignItems: "stretch",
               }}
             >
-              {sucursalesTastyEditadas.map((sucursal) => (
+              {sucursalesDelArea.map((sucursal) => (
                 <button
                   key={sucursal.id}
                   type="button"
@@ -871,8 +920,8 @@ function BodegasAdmin() {
                       width: "40px",
                       height: "40px",
                       borderRadius: "12px",
-                      background: "#f97316",
-                      color: "#ffffff",
+                      background: obtenerColorIconoBodega(sucursal.nombre).background,
+                      color: obtenerColorIconoBodega(sucursal.nombre).color,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -880,7 +929,7 @@ function BodegasAdmin() {
                       flexShrink: 0,
                     }}
                   >
-                    <Utensils size={19} />
+                    {obtenerIconoBodega(sucursal)}
                   </div>
 
                   <h3
@@ -906,49 +955,6 @@ function BodegasAdmin() {
                     {sucursal.descripcion}
                   </p>
 
-                  <div style={{ display: "grid", gap: "3px" }}>
-                    <div>
-                      <span
-                        style={{
-                          color: "#64748b",
-                          fontSize: "13px",
-                        }}
-                      >
-                        Supervisor:
-                      </span>
-
-                      <strong
-                        style={{
-                          marginLeft: "5px",
-                          color: "#111827",
-                          fontSize: "13px",
-                        }}
-                      >
-                        {obtenerTextoSupervisores(sucursal.nombre)}
-                      </strong>
-                    </div>
-
-                    <div>
-                      <span
-                        style={{
-                          color: "#64748b",
-                          fontSize: "13px",
-                        }}
-                      >
-                        Responsable:
-                      </span>
-
-                      <strong
-                        style={{
-                          marginLeft: "5px",
-                          color: "#111827",
-                          fontSize: "13px",
-                        }}
-                      >
-                        {obtenerTextoResponsables(sucursal.nombre)}
-                      </strong>
-                    </div>
-                  </div>
                 </button>
               ))}
             </div>
@@ -956,65 +962,74 @@ function BodegasAdmin() {
         )}
 
         {bienDetalle && (
+        (() => {
+          const productoRelacionado = obtenerProductoPorId(bienDetalle.productoId);
+          return (
+      <FichaInformacion
+        titulo="Información del bien"
+        descripcion="Información del inventario de la bodega."
+        codigo={bienDetalle.codigo}
+        nombre={bienDetalle.descripcion}
+        estado={productoRelacionado?.estadoBien ? <span className={`badge-bien badge-bien-${productoRelacionado.estadoBien}`}>{productoRelacionado.estadoBien === "regular" ? "Medio" : productoRelacionado.estadoBien === "malo" ? "Malo" : "Bueno"}</span> : <span className="badge-bien">No registrado</span>}
+        secciones={[
+          { titulo: "Datos del bien", campos: [
+            { etiqueta: "Código ULEAM", valor: productoRelacionado?.codigoUleam || "No registrado" },
+            { etiqueta: "Categoría", valor: bienDetalle.categoria },
+            { etiqueta: "Tipo", valor: productoRelacionado?.tipoProducto === "consumible" ? "Consumible" : productoRelacionado?.tipoProducto === "no_consumible" ? "No consumible" : "No registrado" },
+            { etiqueta: "Atributo", valor: productoRelacionado?.tipoProducto === "no_consumible" ? productoRelacionado?.empresa || "No registrado" : "No aplica" },
+            { etiqueta: "Ubicación", valor: bienDetalle.bodega.replace("Bodega ", "") },
+            { etiqueta: "Fecha de asignación", valor: bienDetalle.fechaAsignacion }
+          ] },
+          { titulo: "Características y existencias", campos: [
+            { etiqueta: "Cantidad", valor: bienDetalle.cantidad },
+            { etiqueta: "Medida", valor: abreviarUnidad(bienDetalle.unidad) },
+            { etiqueta: "Serie", valor: productoRelacionado?.serie },
+            { etiqueta: "Modelo", valor: productoRelacionado?.modelo },
+            { etiqueta: "Marca", valor: productoRelacionado?.marca },
+            { etiqueta: "Material", valor: productoRelacionado?.material },
+            { etiqueta: "Color", valor: productoRelacionado?.color },
+            { etiqueta: "Dimensiones", valor: productoRelacionado?.dimensiones },
+            { etiqueta: "Procedencia", valor: productoRelacionado?.procedencia }
+          ] }
+        ]}
+        observaciones={[
+          { titulo: "Observación", contenido: productoRelacionado?.observacion || "Sin observación" }
+        ]}
+        ancho="amplio"
+        onCerrar={() => setBienDetalle(null)}
+      />
+          );
+        })()
+        )}
+
+        {bodegaEliminando && (
           <div className="modal-fondo">
-            <div className="modal-contenedor modal-detalle-producto modal-detalle-bodega-compacto" style={{ maxWidth: 1100 }}>
+            <div className="modal-contenedor" style={{ maxWidth: 530 }}>
               <div className="modal-header">
                 <div>
-                  <h2>Información del bien</h2>
+                  <h2>Eliminar bodega</h2>
+                  <p>Esta operación exige autorización y solo se permite si no existen inventarios, asignaciones, solicitudes ni movimientos relacionados.</p>
                 </div>
-
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setBienDetalle(null)}
-                >
-                  <X size={20} />
-                </button>
+                <button type="button" className="modal-cerrar" aria-label="Cerrar" disabled={procesandoBodega} onClick={() => setBodegaEliminando(null)}><X size={20} /></button>
               </div>
-
-              {(() => {
-                const productoRelacionado = obtenerProductoPorId(
-                  bienDetalle.productoId
-                );
-
-                const detalles = [
-                  { campo: "Código", valor: bienDetalle.codigo },
-                  { campo: "Bien", valor: bienDetalle.descripcion },
-                  { campo: "Categoría", valor: bienDetalle.categoria },
-                  { campo: "Cantidad", valor: String(bienDetalle.cantidad) },
-                  { campo: "Bodega", valor: bienDetalle.bodega.replace("Bodega ", "") },
-                  { campo: "Fecha de asignación", valor: bienDetalle.fechaAsignacion },
-                  { campo: "Código ULEAM", valor: productoRelacionado?.codigoUleam },
-                  { campo: "Tipo", valor: productoRelacionado?.tipoProducto === "consumible" ? "Consumible" : "No consumible" },
-                  { campo: "Atributo", valor: productoRelacionado?.tipoProducto === "no_consumible" ? productoRelacionado?.empresa || "No registrado" : "No aplica" },
-                  { campo: "Estado", valor: productoRelacionado?.estadoBien === "bueno" ? "Bueno" : productoRelacionado?.estadoBien === "regular" ? "Medio" : productoRelacionado?.estadoBien === "malo" ? "Malo" : undefined },
-                  { campo: "Serie", valor: productoRelacionado?.serie },
-                  { campo: "Modelo", valor: productoRelacionado?.modelo },
-                  { campo: "Marca", valor: productoRelacionado?.marca },
-                  { campo: "Material", valor: productoRelacionado?.material },
-                  { campo: "Color", valor: productoRelacionado?.color },
-                  { campo: "Dimensiones", valor: productoRelacionado?.dimensiones },
-                  { campo: "Procedencia", valor: productoRelacionado?.procedencia },
-                ];
-
-                return (
-                  <>
-                    <div className="detalle-producto-grid detalle-producto-grid-compacto">
-                      {detalles.map((item) => (
-                        <div key={item.campo} className="detalle-producto-item">
-                          <span>{item.campo}</span>
-                          <p>{item.valor || "No especificado"}</p>
-                        </div>
-                      ))}
-
-                      <div className="detalle-producto-item detalle-producto-observacion">
-                        <span>Observación</span>
-                        <p>{productoRelacionado?.observacion || "Sin observación"}</p>
-                      </div>
-                    </div>
-                  </>
-                );
-              })()}
+              <form className="formulario-modal" onSubmit={eliminarBodega}>
+                <p>¿Eliminar <strong>{bodegaEliminando.nombre}</strong>? Si tiene inventario, asignaciones o movimientos, el sistema impedirá la eliminación.</p>
+                <div className="campo-formulario campo-completo">
+                  <label>Código del Administrador General *</label>
+                  <div className="codigo-bodega-contenedor">
+                    <input required type={codigoVisible ? "text" : "password"} autoComplete="off"
+                      placeholder="Código de autorización" value={codigoAutorizacion}
+                      onChange={(e) => setCodigoAutorizacion(e.target.value)} />
+                    <button type="button" onClick={() => setCodigoVisible(!codigoVisible)} aria-label={codigoVisible ? "Ocultar código" : "Mostrar código"}>
+                      {codigoVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="modal-acciones">
+                  <button type="button" className="boton-secundario" disabled={procesandoBodega} onClick={() => setBodegaEliminando(null)}>Cancelar</button>
+                  <button type="submit" className="boton-principal" disabled={procesandoBodega}>Confirmar eliminación</button>
+                </div>
+              </form>
             </div>
           </div>
         )}
@@ -1047,6 +1062,7 @@ function BodegasAdmin() {
                     <label>Nombre de la bodega *</label>
                     <input
                       required
+                      disabled={Boolean(bodegaEditando?.esSistema)}
                       value={formulario.nombre}
                       onChange={(e) =>
                         actualizarCampo("nombre", e.target.value)
@@ -1066,6 +1082,22 @@ function BodegasAdmin() {
                       placeholder="Ej: Almacén de equipos y recursos tecnológicos."
                     />
                   </div>
+                  {bodegaEditando && (
+                    <div className="campo-formulario campo-completo">
+                      <label>Código del Administrador General *</label>
+                      <div className="codigo-bodega-contenedor">
+                        <input required type={codigoVisible ? "text" : "password"}
+                          autoComplete="off" value={codigoAutorizacion}
+                          onChange={(e) => setCodigoAutorizacion(e.target.value)}
+                          placeholder="Ingresa el código de autorización" />
+                        <button type="button" aria-label={codigoVisible ? "Ocultar código" : "Mostrar código"}
+                          onClick={() => setCodigoVisible(!codigoVisible)}>
+                          {codigoVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                        </button>
+                      </div>
+                      {bodegaEditando.esSistema && <p className="codigo-bodega-aclaracion">La bodega oficial conserva su nombre; puedes modificar su descripción.</p>}
+                    </div>
+                  )}
                 </div>
 
                 <div className="modal-acciones">
@@ -1080,6 +1112,7 @@ function BodegasAdmin() {
                   <button
                     className="boton-principal"
                     type="submit"
+                    disabled={procesandoBodega}
                   >
                     {bodegaEditando ? "Guardar cambios" : "Guardar bodega"}
                   </button>
@@ -1162,9 +1195,12 @@ function BodegasAdmin() {
         >
           {bodegasFiltradas.map((bodega) => {
             return (
-              <button
+              <div
                 key={bodega.id}
-                type="button"
+                role="button"
+                tabIndex={0}
+                aria-label={`Abrir inventario de ${bodega.nombre}`}
+                onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); navegarABodega(bodega); } }}
                 onClick={() => navegarABodega(bodega)}
                 style={{
                   width: "100%",
@@ -1221,63 +1257,44 @@ function BodegasAdmin() {
                   {bodega.descripcion}
                 </p>
 
-                <div
-                  style={{
-                    borderTop: "1px solid #f1f5f9",
-                    paddingTop: "9px",
-                    display: "grid",
-                    gap: "3px",
-                  }}
-                >
-                  <div>
-                    <span
-                      style={{
-                        color: "#64748b",
-                        fontSize: "13px",
-                      }}
-                    >
-                      Supervisor:
-                    </span>
-
-                    <strong
-                      style={{
-                        marginLeft: "5px",
-                        color: "#111827",
-                        fontSize: "13.5px",
-                      }}
-                    >
-                      {obtenerTextoSupervisores(bodega.nombre)}
-                    </strong>
-                  </div>
-
-                  {esSucursalTasty(bodega.nombre) && (
-                    <div>
-                      <span
-                        style={{
-                          color: "#64748b",
-                          fontSize: "13px",
-                        }}
-                      >
-                        Responsable:
-                      </span>
-
-                      <strong
-                        style={{
-                          marginLeft: "5px",
-                          color: "#111827",
-                          fontSize: "13.5px",
-                        }}
-                      >
-                        {obtenerTextoResponsables(bodega.nombre)}
-                      </strong>
-                    </div>
-                  )}
-                </div>
-              </button>
+              </div>
             );
           })}
         </div>
       </section>
+
+        {bodegaEliminando && (
+          <div className="modal-fondo">
+            <div className="modal-contenedor" style={{ maxWidth: 530 }}>
+              <div className="modal-header">
+                <div>
+                  <h2>Eliminar bodega</h2>
+                  <p>Esta operación exige autorización y solo se permite si no existen inventarios, asignaciones, solicitudes ni movimientos relacionados.</p>
+                </div>
+                <button type="button" className="modal-cerrar" aria-label="Cerrar" disabled={procesandoBodega} onClick={() => setBodegaEliminando(null)}><X size={20} /></button>
+              </div>
+              <form className="formulario-modal" onSubmit={eliminarBodega}>
+                <p>¿Eliminar <strong>{bodegaEliminando.nombre}</strong>? Si tiene inventario, asignaciones o movimientos, el sistema impedirá la eliminación.</p>
+                <div className="campo-formulario campo-completo">
+                  <label>Código del Administrador General *</label>
+                  <div className="codigo-bodega-contenedor">
+                    <input required type={codigoVisible ? "text" : "password"} autoComplete="off"
+                      placeholder="Código de autorización" value={codigoAutorizacion}
+                      onChange={(e) => setCodigoAutorizacion(e.target.value)} />
+                    <button type="button" onClick={() => setCodigoVisible(!codigoVisible)} aria-label={codigoVisible ? "Ocultar código" : "Mostrar código"}>
+                      {codigoVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="modal-acciones">
+                  <button type="button" className="boton-secundario" disabled={procesandoBodega} onClick={() => setBodegaEliminando(null)}>Cancelar</button>
+                  <button type="submit" className="boton-principal" disabled={procesandoBodega}>Confirmar eliminación</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
 
       {modalBodegaAbierto && (
         <div className="modal-fondo">
@@ -1307,6 +1324,7 @@ function BodegasAdmin() {
                   <label>Nombre de la bodega *</label>
                   <input
                     required
+                    disabled={Boolean(bodegaEditando?.esSistema)}
                     value={formulario.nombre}
                     onChange={(e) => actualizarCampo("nombre", e.target.value)}
                     placeholder="Ej: Bodega Tecnológica"
@@ -1324,6 +1342,22 @@ function BodegasAdmin() {
                     placeholder="Ej: Almacén de equipos y recursos tecnológicos."
                   />
                 </div>
+                {bodegaEditando && (
+                    <div className="campo-formulario campo-completo">
+                      <label>Código del Administrador General *</label>
+                      <div className="codigo-bodega-contenedor">
+                        <input required type={codigoVisible ? "text" : "password"}
+                          autoComplete="off" value={codigoAutorizacion}
+                          onChange={(e) => setCodigoAutorizacion(e.target.value)}
+                          placeholder="Ingresa el código de autorización" />
+                        <button type="button" aria-label={codigoVisible ? "Ocultar código" : "Mostrar código"}
+                          onClick={() => setCodigoVisible(!codigoVisible)}>
+                          {codigoVisible ? <EyeOff size={17} /> : <Eye size={17} />}
+                        </button>
+                      </div>
+                      {bodegaEditando.esSistema && <p className="codigo-bodega-aclaracion">La bodega oficial conserva su nombre; puedes modificar su descripción.</p>}
+                    </div>
+                  )}
               </div>
 
               <div className="modal-acciones">

@@ -10,8 +10,10 @@ import {
   SelectQueryBuilder,
 } from "typeorm";
 
+import type { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
 import { UsuarioBodega } from "../asignaciones/entities/usuario-bodega.entity";
 import { Bodega } from "../bodegas/entities/bodega.entity";
+import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
 import { Movimiento } from "../movimientos/entities/movimiento.entity";
 import { TipoMovimiento } from "../movimientos/enums/tipo-movimiento.enum";
@@ -80,6 +82,7 @@ export interface ReporteMovimientoItem {
   productoId: string | null;
   codigo: string | null;
   producto: string;
+  unidad: string | null;
   origen: string;
   destino: string;
   cantidad: number;
@@ -88,6 +91,21 @@ export interface ReporteMovimientoItem {
   empresa: string | null;
   usuario: string;
   usuarioId: string;
+  acta: {
+    rolOperador: RolUsuario;
+    tipoOrigen: TipoBodega | null;
+    tipoDestino: TipoBodega | null;
+    custodioDestino: { id: string; nombre: string } | null;
+    solicitudCodigo: string | null;
+    atributos: {
+      serie: string | null;
+      modelo: string | null;
+      marca: string | null;
+      material: string | null;
+      color: string | null;
+      procedencia: string | null;
+    };
+  };
   fecha: string;
   createdAt: Date;
   observacion: string;
@@ -116,6 +134,7 @@ export interface ReporteMovimientosPublico {
     totalMovimientos: number;
     totalEntradas: number;
     totalTransferencias: number;
+    totalDevoluciones: number;
     totalBajas: number;
     totalModificaciones: number;
   };
@@ -221,6 +240,9 @@ export class ReportesService {
         totalTransferencias: items.filter(
           (item) => item.tipo === TipoMovimiento.TRANSFERENCIA,
         ).length,
+        totalDevoluciones: items.filter(
+          (item) => item.tipo === TipoMovimiento.DEVOLUCION,
+        ).length,
         totalBajas: items.filter(
           (item) => item.tipo === TipoMovimiento.BAJA,
         ).length,
@@ -273,7 +295,11 @@ export class ReportesService {
       .leftJoinAndSelect("movimiento.producto", "producto")
       .leftJoinAndSelect("producto.categoria", "categoria")
       .leftJoinAndSelect("movimiento.bodegaOrigen", "bodegaOrigen")
+      .leftJoinAndSelect("bodegaOrigen.bodegaPadre", "bodegaOrigenPadre")
       .leftJoinAndSelect("movimiento.bodegaDestino", "bodegaDestino")
+      .leftJoinAndSelect("bodegaDestino.bodegaPadre", "bodegaDestinoPadre")
+      .leftJoinAndSelect("bodegaDestino.supervisor", "supervisorDestinoActa")
+      .leftJoinAndSelect("movimiento.solicitud", "solicitudActa")
       .leftJoinAndSelect("movimiento.usuario", "usuario");
   }
 
@@ -674,6 +700,19 @@ export class ReportesService {
     };
   }
 
+  private obtenerNombreBodegaMovimientoReporte(
+    bodega: Bodega | null,
+    respaldo: string,
+  ): string {
+    if (!bodega) return respaldo;
+
+    if (bodega.tipo === TipoBodega.STOCK_SUPERVISOR) {
+      return bodega.bodegaPadre?.nombre ?? "Bodega asignada";
+    }
+
+    return bodega.nombre;
+  }
+
   private convertirMovimientoItem(
     movimiento: Movimiento,
   ): ReporteMovimientoItem {
@@ -685,14 +724,38 @@ export class ReportesService {
       productoId: producto?.id ?? null,
       codigo: producto?.codigo ?? null,
       producto: producto?.nombre ?? "Sin producto",
-      origen: movimiento.bodegaOrigen?.nombre ?? "Entrada externa",
-      destino: movimiento.bodegaDestino?.nombre ?? "Sin destino",
+      unidad: producto?.unidad ?? null,
+      origen: this.obtenerNombreBodegaMovimientoReporte(
+        movimiento.bodegaOrigen,
+        "Entrada externa",
+      ),
+      destino: this.obtenerNombreBodegaMovimientoReporte(
+        movimiento.bodegaDestino,
+        "Sin destino",
+      ),
       cantidad: movimiento.cantidad,
       cantidadAnterior: movimiento.cantidadAnterior,
       cantidadNueva: movimiento.cantidadNueva,
       empresa: producto?.atributo ?? null,
       usuario: movimiento.usuario.nombre,
       usuarioId: movimiento.usuarioId,
+      acta: {
+        rolOperador: movimiento.usuario.rol,
+        tipoOrigen: movimiento.bodegaOrigen?.tipo ?? null,
+        tipoDestino: movimiento.bodegaDestino?.tipo ?? null,
+        custodioDestino: movimiento.bodegaDestino?.supervisor
+          ? { id: movimiento.bodegaDestino.supervisor.id, nombre: movimiento.bodegaDestino.supervisor.nombre }
+          : null,
+        solicitudCodigo: movimiento.solicitud?.codigo ?? null,
+        atributos: {
+          serie: producto?.serie ?? null,
+          modelo: producto?.modelo ?? null,
+          marca: producto?.marca ?? null,
+          material: producto?.material ?? null,
+          color: producto?.color ?? null,
+          procedencia: producto?.procedencia ?? null,
+        },
+      },
       fecha: movimiento.createdAt.toISOString().slice(0, 10),
       createdAt: movimiento.createdAt,
       observacion: movimiento.observacion ?? "Sin observación",

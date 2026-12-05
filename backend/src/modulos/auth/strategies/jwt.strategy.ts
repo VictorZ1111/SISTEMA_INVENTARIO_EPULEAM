@@ -37,6 +37,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       rol: usuario.rol,
       estado: usuario.estado,
       esAdministradorGeneral: usuario.esAdministradorGeneral,
+      horarioAcceso: usuario.horarioAcceso ?? null,
+      accesoTemporalPermitido: usuario.accesoTemporalPermitido ?? null,
+      accesoTemporalHasta: usuario.accesoTemporalHasta ?? null,
     };
   }
 }

@@ -8,6 +8,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import {
   DataSource,
   In,
+  MoreThan,
   Repository,
 } from "typeorm";
 
@@ -15,6 +16,7 @@ import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.
 import { AuditoriaService } from "../auditoria/auditoria.service";
 import { Bodega } from "../bodegas/entities/bodega.entity";
 import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
+import { Existencia } from "../inventario/entities/existencia.entity";
 import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Usuario } from "../usuarios/entities/usuario.entity";
 import { EstadoUsuario } from "../usuarios/enums/estado-usuario.enum";
@@ -53,12 +55,25 @@ export interface AsignacionesUsuarioPublicas {
   asignaciones: AsignacionPublica[];
 }
 
+export interface AsignacionDirectorioPublica {
+  usuario: {
+    id: string;
+    nombre: string;
+    rol: RolUsuario;
+    estado: EstadoUsuario;
+  };
+  bodega: {
+    id: string;
+    nombre: string;
+  };
+}
+
 @Injectable()
 export class AsignacionesService {
   private readonly bodegasSupervisorPermitidas = new Set([
     "Bodega Limpieza",
     "Bodega Oficina",
-    "Gastronomía Tasty",
+    "Gastronomía",
   ]);
 
   private readonly sucursalesResponsablePermitidas = new Set([
@@ -67,6 +82,9 @@ export class AsignacionesService {
     "Tasty 3",
     "Tasty 4",
     "Tasty 5",
+    // Limpieza y Oficina se asignan como bodegas reales al Responsable,
+    // sin crear otra ubicación física.
+
   ]);
 
   constructor(
@@ -76,6 +94,8 @@ export class AsignacionesService {
     private readonly usuariosRepository: Repository<Usuario>,
     @InjectRepository(Bodega)
     private readonly bodegasRepository: Repository<Bodega>,
+    @InjectRepository(Existencia)
+    private readonly existenciasRepository: Repository<Existencia>,
     private readonly dataSource: DataSource,
     private readonly auditoriaService: AuditoriaService,
   ) {}
@@ -122,6 +142,93 @@ export class AsignacionesService {
     };
   }
 
+  async listarDirectorio(
+    actor: UsuarioAutenticado,
+  ): Promise<AsignacionDirectorioPublica[]> {
+    const asignaciones = await this.asignacionesRepository.find({
+      relations: {
+        usuario: true,
+        bodega: true,
+      },
+      order: {
+        createdAt: "ASC",
+      },
+    });
+
+    const convertir = (
+      asignacion: UsuarioBodega,
+    ): AsignacionDirectorioPublica => ({
+      usuario: {
+        id: asignacion.usuario.id,
+        nombre: asignacion.usuario.nombre,
+        rol: asignacion.usuario.rol,
+        estado: asignacion.usuario.estado,
+      },
+      bodega: {
+        id: asignacion.bodega.id,
+        nombre: asignacion.bodega.nombre,
+      },
+    });
+
+    if (actor.rol === RolUsuario.ADMINISTRADOR) {
+      return asignaciones.map(convertir);
+    }
+
+    const asignacionesActor = asignaciones.filter(
+      (asignacion) => asignacion.usuarioId === actor.id,
+    );
+
+    if (asignacionesActor.length === 0) {
+      return [];
+    }
+
+    const bodegas = await this.bodegasRepository.find();
+    const alcance = new Set<string>();
+
+    for (const asignacion of asignacionesActor) {
+      const bodega = asignacion.bodega;
+      alcance.add(bodega.id);
+
+      if (actor.rol === RolUsuario.SUPERVISOR) {
+        for (const posibleSucursal of bodegas) {
+          if (
+            posibleSucursal.bodegaPadreId === bodega.id &&
+            posibleSucursal.tipo === TipoBodega.SUCURSAL
+          ) {
+            alcance.add(posibleSucursal.id);
+          }
+        }
+      }
+
+      if (
+        actor.rol === RolUsuario.RESPONSABLE &&
+        bodega.bodegaPadreId
+      ) {
+        alcance.add(bodega.bodegaPadreId);
+      }
+    }
+
+    const rolRelacionado =
+      actor.rol === RolUsuario.SUPERVISOR
+        ? RolUsuario.RESPONSABLE
+        : actor.rol === RolUsuario.RESPONSABLE
+          ? RolUsuario.SUPERVISOR
+          : null;
+
+    if (!rolRelacionado) {
+      return [];
+    }
+
+    return asignaciones
+      .filter(
+        (asignacion) =>
+          asignacion.usuario.estado === EstadoUsuario.ACTIVO &&
+          asignacion.usuario.rol === rolRelacionado &&
+          alcance.has(asignacion.bodegaId),
+      )
+      .map(convertir);
+  }
+
   async reemplazarAsignaciones(
     usuarioId: string,
     bodegaIds: string[],
@@ -132,6 +239,13 @@ export class AsignacionesService {
 
     const bodegas = await this.obtenerBodegas(bodegaIds);
     this.validarBodegasSegunRol(usuario, bodegas);
+
+    if (usuario.rol === RolUsuario.SUPERVISOR) {
+      await this.validarStocksAntesDeReasignar(
+        usuario.id,
+        bodegas.map((bodega) => bodega.id),
+      );
+    }
 
     const tipoAsignacion = this.obtenerTipoAsignacion(usuario.rol);
 
@@ -156,6 +270,10 @@ export class AsignacionesService {
       await repositorio.save(nuevasAsignaciones);
     });
 
+    if (usuario.rol === RolUsuario.SUPERVISOR) {
+      await this.sincronizarStocksSupervisor(usuario, bodegas);
+    }
+
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "asignaciones",
@@ -177,7 +295,15 @@ export class AsignacionesService {
     const usuario = await this.obtenerUsuario(usuarioId);
     this.validarUsuarioAsignable(usuario);
 
+    if (usuario.rol === RolUsuario.SUPERVISOR) {
+      await this.validarStocksAntesDeReasignar(usuario.id, []);
+    }
+
     await this.asignacionesRepository.delete({ usuarioId });
+
+    if (usuario.rol === RolUsuario.SUPERVISOR) {
+      await this.sincronizarStocksSupervisor(usuario, []);
+    }
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "asignaciones",
@@ -275,23 +401,112 @@ export class AsignacionesService {
 
         if (!permitida) {
           throw new ConflictException(
-            "Un Supervisor solo puede recibir Bodega Limpieza, Bodega Oficina o Gastronomía Tasty.",
+            "Un Supervisor solo puede recibir Bodega Limpieza, Bodega Oficina o Gastronomía.",
           );
         }
       }
 
       if (usuario.rol === RolUsuario.RESPONSABLE) {
-        const permitida =
-          bodega.tipo === TipoBodega.SUCURSAL &&
-          this.sucursalesResponsablePermitidas.has(
-            bodega.nombre,
-          );
+        const esTasty = bodega.tipo === TipoBodega.SUCURSAL &&
+          this.sucursalesResponsablePermitidas.has(bodega.nombre);
+        const esAreaCompartida = bodega.tipo === TipoBodega.PRINCIPAL &&
+          (bodega.nombre === "Bodega Limpieza" || bodega.nombre === "Bodega Oficina");
+        const permitida = esTasty || esAreaCompartida;
 
         if (!permitida) {
           throw new ConflictException(
-            "Un Responsable solo puede recibir sucursales Tasty 1 a Tasty 5.",
+            "Un Responsable solo puede recibir Tasty 1–5, Bodega Limpieza o Bodega Oficina.",
           );
         }
+      }
+    }
+  }
+
+  private async validarStocksAntesDeReasignar(
+    supervisorId: string,
+    bodegaIdsNuevas: string[],
+  ): Promise<void> {
+    const stocks = await this.bodegasRepository.find({
+      where: {
+        tipo: TipoBodega.STOCK_SUPERVISOR,
+        supervisorId,
+      },
+    });
+
+    const nuevas = new Set(bodegaIdsNuevas);
+
+    for (const stock of stocks) {
+      if (stock.bodegaPadreId && nuevas.has(stock.bodegaPadreId)) {
+        continue;
+      }
+
+      const existenciasPendientes = await this.existenciasRepository.count({
+        where: {
+          bodegaId: stock.id,
+          cantidad: MoreThan(0),
+        },
+      });
+
+      if (existenciasPendientes > 0) {
+        throw new ConflictException(
+          "No se puede retirar esta asignación porque el Supervisor todavía tiene productos en stock. Debe distribuirlos o devolverlos al Inventario General.",
+        );
+      }
+    }
+  }
+
+  private async sincronizarStocksSupervisor(
+    supervisor: Usuario,
+    bodegas: Bodega[],
+  ): Promise<void> {
+    const stocksActuales = await this.bodegasRepository.find({
+      where: {
+        tipo: TipoBodega.STOCK_SUPERVISOR,
+        supervisorId: supervisor.id,
+      },
+    });
+
+    const stocksPorPadre = new Map(
+      stocksActuales
+        .filter((stock) => stock.bodegaPadreId)
+        .map((stock) => [stock.bodegaPadreId!, stock]),
+    );
+
+    const padresActivos = new Set<string>();
+
+    for (const bodega of bodegas) {
+      padresActivos.add(bodega.id);
+      const existente = stocksPorPadre.get(bodega.id);
+
+      if (existente) {
+        if (existente.estado !== EstadoBodega.ACTIVA) {
+          existente.estado = EstadoBodega.ACTIVA;
+          await this.bodegasRepository.save(existente);
+        }
+        continue;
+      }
+
+      const stock = this.bodegasRepository.create({
+        nombre: `Stock Supervisor ${supervisor.id} ${bodega.id}`,
+        descripcion: `Stock interno de ${supervisor.nombre} para ${bodega.nombre}.`,
+        tipo: TipoBodega.STOCK_SUPERVISOR,
+        estado: EstadoBodega.ACTIVA,
+        esSistema: true,
+        bodegaPadreId: bodega.id,
+        supervisorId: supervisor.id,
+      });
+
+      await this.bodegasRepository.save(stock);
+    }
+
+    for (const stock of stocksActuales) {
+      if (
+        stock.bodegaPadreId &&
+        !padresActivos.has(stock.bodegaPadreId) &&
+        stock.estado !== EstadoBodega.INACTIVA
+      ) {
+        stock.estado = EstadoBodega.INACTIVA;
+        await this.bodegasRepository.save(stock);
       }
     }
   }

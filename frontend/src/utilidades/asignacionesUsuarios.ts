@@ -1,12 +1,12 @@
+import { nombreVisualUsuario } from "./nombresVisuales";
 import type { Usuario } from "../tipos/usuario";
+import {
+  BODEGA_GASTRONOMIA,
+  BODEGA_INVENTARIO_GENERAL,
+  SUCURSALES_TASTY,
+} from "../dominio/bodegas";
 
-const SUCURSALES_TASTY = new Set([
-  "Tasty 1",
-  "Tasty 2",
-  "Tasty 3",
-  "Tasty 4",
-  "Tasty 5",
-]);
+const SUCURSALES_TASTY_SET = new Set<string>(SUCURSALES_TASTY);
 
 const ALIAS_SUCURSALES_TASTY: Record<string, string> = {
   "Tasty Centro": "Tasty 1",
@@ -26,7 +26,9 @@ function normalizar(texto: string) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/^bodega\s+/i, "")
+    .replace(/^gastronomia tasty$/i, "gastronomia");
 }
 
 export function obtenerAsignacionesUsuario(usuario: Usuario) {
@@ -40,7 +42,7 @@ export function obtenerAsignacionesUsuario(usuario: Usuario) {
 }
 
 export function esSucursalTasty(nombreBodega: string) {
-  return SUCURSALES_TASTY.has(normalizarNombreBodega(nombreBodega));
+  return SUCURSALES_TASTY_SET.has(normalizarNombreBodega(nombreBodega));
 }
 
 export function obtenerSupervisoresBodega(
@@ -48,8 +50,10 @@ export function obtenerSupervisoresBodega(
   nombreBodega: string
 ) {
   const asignacionBuscada = esSucursalTasty(nombreBodega)
-    ? "Gastronomía Tasty"
-    : nombreBodega;
+    ? BODEGA_GASTRONOMIA
+    : nombreBodega === "Sucursal Limpieza" ? "Bodega Limpieza"
+      : nombreBodega === "Sucursal Oficina" ? "Bodega Oficina"
+      : nombreBodega;
 
   return usuarios.filter(
     (usuario) =>
@@ -65,7 +69,8 @@ export function obtenerResponsablesSucursal(
   usuarios: Usuario[],
   nombreSucursal: string
 ) {
-  if (!esSucursalTasty(nombreSucursal)) return [];
+  if (!esSucursalTasty(nombreSucursal) &&
+    !["Bodega Limpieza", "Bodega Oficina"].includes(nombreSucursal)) return [];
 
   return usuarios.filter(
     (usuario) =>
@@ -84,7 +89,7 @@ export function formatearNombresUsuarios(
   const nombres = Array.from(
     new Set(
       usuarios
-        .map((usuario) => usuario.nombre.trim())
+        .map((usuario) => nombreVisualUsuario(usuario.nombre))
         .filter(Boolean)
     )
   );
@@ -110,7 +115,7 @@ export function obtenerCustodioAsignado(
   usuarios: Usuario[],
   nombreBodega: string
 ) {
-  if (nombreBodega === "Inventario General" || nombreBodega === "General") {
+  if (nombreBodega === BODEGA_INVENTARIO_GENERAL || nombreBodega === "General") {
     return "Administrador General";
   }
 

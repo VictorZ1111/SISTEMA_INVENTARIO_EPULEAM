@@ -1,5 +1,5 @@
 import {
-  IsInt,
+  IsNumber,
   IsString,
   IsUUID,
   MaxLength,
@@ -17,9 +17,7 @@ export class RegistrarAjusteDto {
   })
   bodegaId!: string;
 
-  @IsInt({
-    message: "La nueva cantidad debe ser un número entero.",
-  })
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
   @Min(0, {
     message: "La nueva cantidad no puede ser negativa.",
   })

@@ -1,78 +1,27 @@
 import { useEffect, useRef, useState } from "react";
+import { CalendarDays } from "lucide-react";
 
-const MESES_CALENDARIO = [
-  "enero",
-  "febrero",
-  "marzo",
-  "abril",
-  "mayo",
-  "junio",
-  "julio",
-  "agosto",
-  "septiembre",
-  "octubre",
-  "noviembre",
-  "diciembre",
-];
-
-const DIAS_CALENDARIO = ["L", "M", "X", "J", "V", "S", "D"];
-
-function crearFechaIsoLocal(fecha: Date) {
-  const anio = fecha.getFullYear();
-  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
-  const dia = String(fecha.getDate()).padStart(2, "0");
-  return `${anio}-${mes}-${dia}`;
-}
-
-function formatearFechaFiltro(fechaIso: string) {
-  if (!fechaIso) return "";
-
-  const [anio, mes, dia] = fechaIso.split("-");
-  if (!anio || !mes || !dia) return "";
-  return `${dia}/${mes}/${anio}`;
-}
-
-function convertirTextoFechaAIso(texto: string) {
-  const coincidencia = texto.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!coincidencia) return null;
-
-  const dia = Number(coincidencia[1]);
-  const mes = Number(coincidencia[2]);
-  const anio = Number(coincidencia[3]);
-  const fecha = new Date(anio, mes - 1, dia);
-
-  if (
-    fecha.getFullYear() !== anio ||
-    fecha.getMonth() !== mes - 1 ||
-    fecha.getDate() !== dia
-  ) {
-    return null;
-  }
-
-  return crearFechaIsoLocal(fecha);
-}
-
-function normalizarEntradaFecha(texto: string) {
-  const soloNumeros = texto.replace(/\D/g, "").slice(0, 8);
-  const partes: string[] = [];
-
-  if (soloNumeros.length > 0) partes.push(soloNumeros.slice(0, 2));
-  if (soloNumeros.length > 2) partes.push(soloNumeros.slice(2, 4));
-  if (soloNumeros.length > 4) partes.push(soloNumeros.slice(4, 8));
-
-  return partes.join("/");
-}
+import {
+  convertirTextoFechaAIso,
+  crearFechaIsoLocal,
+  DIAS_CALENDARIO,
+  formatearFechaFiltro,
+  MESES_CALENDARIO,
+  normalizarEntradaFecha,
+} from "../utilidades/fechas";
 
 interface SelectorFechaFiltroProps {
   valor: string;
   alCambiar: (valor: string) => void;
   ariaLabel?: string;
+  className?: string;
 }
 
 export default function SelectorFechaFiltro({
   valor,
   alCambiar,
   ariaLabel = "Filtrar por fecha",
+  className = "",
 }: SelectorFechaFiltroProps) {
   const contenedorRef = useRef<HTMLDivElement | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -170,8 +119,12 @@ export default function SelectorFechaFiltro({
     setAbierto(false);
   };
 
+  const claseContenedor = ["movimientos-fecha-selector", className]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <div className="movimientos-fecha-selector" ref={contenedorRef}>
+    <div className={claseContenedor} ref={contenedorRef}>
       <div
         className={`movimientos-fecha-filtro${abierto ? " movimientos-fecha-filtro--abierto" : ""}${fechaInvalida ? " movimientos-fecha-filtro--invalido" : ""}`}
       >
@@ -185,7 +138,7 @@ export default function SelectorFechaFiltro({
           onMouseDown={(evento) => evento.preventDefault()}
           onClick={() => setAbierto((estado) => !estado)}
         >
-          <span className="movimientos-fecha-filtro__marca" aria-hidden="true" />
+          <CalendarDays size={21} strokeWidth={1.8} aria-hidden="true" />
         </button>
 
         <input

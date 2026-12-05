@@ -1,0 +1,147 @@
+/* 5F.01G — Contornos continuos, scroll discreto y controles de formulario uniformes. */
+.tabla-celda-medida { text-align: center !important; }
+
+/* El recorte explícito incluye el canal nativo del scrollbar (Chromium/Windows).
+   No se modifica el overflow de las tablas ni la posición sticky del encabezado. */
+.tabla-inventario-scroll { clip-path: inset(0 round 16px); }
+:is(.actas-tabla-scroll, .solicitud-catalogo-tabla-contenedor) {
+  clip-path: inset(0 round 14px);
+}
+.tabla-card > .tabla-contenedor:only-child {
+  border-radius: inherit;
+  clip-path: border-box;
+}
+/* En Inventario General el desplazamiento pertenece al contenedor exterior. */
+.tabla-inventario-scroll .tabla-card > .tabla-contenedor:only-child {
+  clip-path: none;
+}
+
+/* El portal conserva su sombra y su contorno; solo la lista interior desplaza. */
+.campo-desplegable__menu {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.campo-desplegable__lista {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+  border-radius: inherit;
+  clip-path: border-box;
+  overscroll-behavior: contain;
+}
+
+/* Misma altura que los inputs de Agregar/Editar bien. Todos los selects del
+   formulario comparten estas medidas; los filtros exteriores quedan intactos. */
+.modal-producto-compacto .inventario-formulario-grid .campo-formulario .campo-desplegable {
+  width: 100%;
+  min-width: 0 !important;
+}
+.modal-producto-compacto .inventario-formulario-grid .campo-formulario :is(input, select, .campo-desplegable__boton) {
+  box-sizing: border-box;
+  height: 42px;
+  min-height: 42px;
+  border-radius: 10px;
+  border-color: #dbe1ea;
+  font-size: 14px;
+  font-family: inherit;
+}
+.modal-producto-compacto .inventario-formulario-grid .campo-desplegable__boton {
+  padding: 0 11px;
+  font-weight: 400;
+}
+.modal-producto-compacto .inventario-formulario-grid .campo-desplegable__boton--abierto {
+  border-color: #b8c7dc;
+}
+/* Solicitud manual: medida y cantidad alineadas con el nombre del bien. */
+.solicitud-manual-campos label :is(input, .campo-desplegable__boton) {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 9px;
+  border-color: #dbe3ed;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+.solicitud-manual-campos .campo-desplegable__boton { padding: 0 10px; }
+/* Selector de medida dentro de la tabla, igual al campo de cantidad. */
+.solicitud-grupo-unidades .solicitud-manual-fila :is(.campo-desplegable__boton, .input-cantidad-tabla) {
+  box-sizing: border-box;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.solicitud-grupo-unidades .solicitud-manual-fila .campo-desplegable__boton { padding: 0 9px; }
+
+@media (forced-colors: none) {
+  :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+      .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido) {
+    scrollbar-width: thin;
+    scrollbar-color: #475569 transparent;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido) {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+      background: transparent;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-track {
+      background: transparent;
+      border-radius: 999px;
+      margin: 10px 0;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-track:horizontal {
+      margin: 0 10px;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-thumb {
+      background: #475569;
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+      min-height: 32px;
+      min-width: 32px;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-thumb:hover {
+      background-color: #334155;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-thumb:active {
+      background-color: #111827;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    :is(.tabla-contenedor, .tabla-inventario-scroll, .actas-tabla-scroll,
+        .solicitud-catalogo-tabla-contenedor, .tabla-scroll-adaptable, .campo-desplegable__lista,
+        .solicitud-catalogo-panel, .solicitud-formulario-panel, .solicitud-atencion-contenido, .ficha-informacion-contenido)::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
   BadRequestException,
   ConflictException,
@@ -11,16 +12,23 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
 import { createHmac } from "node:crypto";
-import { Repository } from "typeorm";
+import { cifrarCodigoAcceso, descifrarCodigoAcceso } from "./seguridad-codigos";
+import { EntityManager, MoreThan, Repository } from "typeorm";
 
 import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.interface";
 import { AuditoriaService } from "../auditoria/auditoria.service";
+import type { EventoNotificacionCuenta } from "../solicitudes/notificaciones/notificacion-solicitud.entity";
+import { registrarAvisosDeCuenta } from "../solicitudes/notificaciones/notificaciones-solicitudes.service";
+import { Bodega } from "../bodegas/entities/bodega.entity";
+import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
+import { Existencia } from "../inventario/entities/existencia.entity";
 
 import { ActualizarUsuarioDto } from "./dto/actualizar-usuario.dto";
 import { CrearUsuarioDto } from "./dto/crear-usuario.dto";
 import { EstadoUsuario } from "./enums/estado-usuario.enum";
 import { RolUsuario } from "./enums/rol-usuario.enum";
 import { Usuario } from "./entities/usuario.entity";
+import { estaDentroDeHorarioSemanal, validarHorarioSemanal, type HorarioSemanal } from "./horarios-acceso";
 
 export interface UsuarioPublico {
   id: string;
@@ -32,16 +40,31 @@ export interface UsuarioPublico {
   esAdministradorGeneral: boolean;
   createdAt: Date;
   updatedAt: Date;
+  horarioAcceso: HorarioSemanal;
+  accesoTemporalPermitido: boolean | null;
+  accesoTemporalHasta: Date | null;
 }
 
 @Injectable()
 export class UsuariosService implements OnApplicationBootstrap {
   private readonly logger = new Logger(UsuariosService.name);
   private readonly rondasBcrypt = 12;
+  /** Cuentas heredadas: pueden seguir accediendo durante la migración, no se asignan a nuevos usuarios. */
+  private readonly correosCompartidosHeredados = new Set([
+    "administrador@epuleam.com",
+    "supervisor@epuleam.com",
+    "responsable@epuleam.com",
+  ]);
+  /** Límite básico por sesión administrativa; se reinicia con el proceso. */
+  private readonly consultasFallidas = new Map<string, { intentos: number; hasta: number }>();
 
   constructor(
     @InjectRepository(Usuario)
     private readonly usuariosRepository: Repository<Usuario>,
+    @InjectRepository(Bodega)
+    private readonly bodegasRepository: Repository<Bodega>,
+    @InjectRepository(Existencia)
+    private readonly existenciasRepository: Repository<Existencia>,
     private readonly configService: ConfigService,
     private readonly auditoriaService: AuditoriaService,
   ) {}
@@ -122,20 +145,23 @@ export class UsuariosService implements OnApplicationBootstrap {
   }
 
   async crear(dto: CrearUsuarioDto, actor: UsuarioAutenticado): Promise<UsuarioPublico> {
+    const correo = await this.validarCorreoIndividualDisponible(dto.correo);
     await this.validarCodigoDisponible(dto.codigoAcceso);
 
     const usuario = this.usuariosRepository.create({
-      nombre: dto.nombre.trim(),
-      correo: this.obtenerCorreoPorRol(dto.rol),
+      nombre: normalizarNombre(dto.nombre),
+      correo,
       telefono: this.normalizarTelefono(dto.telefono),
       codigoAccesoHash: await this.crearHashCodigo(dto.codigoAcceso),
       codigoAccesoBusqueda: this.crearHuellaCodigo(dto.codigoAcceso),
+      codigoAccesoCifrado: this.cifrarParaRecuperacion(dto.codigoAcceso),
       rol: dto.rol,
       estado: EstadoUsuario.ACTIVO,
       esAdministradorGeneral: false,
+      horarioAcceso: validarHorarioSemanal(dto.horarioAcceso ?? null),
     });
 
-    const guardado = await this.usuariosRepository.save(usuario);
+    const guardado = await this.guardarConCorreoIndividual(usuario);
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -151,23 +177,56 @@ export class UsuariosService implements OnApplicationBootstrap {
     dto: ActualizarUsuarioDto,
     actor: UsuarioAutenticado,
   ): Promise<UsuarioPublico> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
+    const guardado = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
 
-    if (dto.nombre !== undefined) {
-      usuario.nombre = dto.nombre.trim();
-    }
+      const rolAnterior = usuario.rol;
+      const correoAnterior = usuario.correo;
+      const horarioAnterior = usuario.horarioAcceso ?? null;
 
-    if (dto.telefono !== undefined) {
-      usuario.telefono = this.normalizarTelefono(dto.telefono);
-    }
+      if (dto.nombre !== undefined) {
+        usuario.nombre = normalizarNombre(dto.nombre);
+      }
 
-    if (dto.rol !== undefined) {
-      usuario.rol = dto.rol;
-      usuario.correo = this.obtenerCorreoPorRol(dto.rol);
-    }
+      if (dto.telefono !== undefined) {
+        usuario.telefono = this.normalizarTelefono(dto.telefono);
+      }
 
-    const guardado = await this.usuariosRepository.save(usuario);
+      if (
+        dto.rol !== undefined &&
+        usuario.rol === RolUsuario.SUPERVISOR &&
+        dto.rol !== RolUsuario.SUPERVISOR
+      ) {
+        await this.validarSupervisorSinStock(usuario.id);
+      }
+
+      if (dto.rol !== undefined) {
+        usuario.rol = dto.rol;
+      }
+
+      if (dto.correo !== undefined) {
+        usuario.correo = await this.validarCorreoIndividualDisponible(dto.correo, usuario.id);
+      }
+
+      if (dto.horarioAcceso !== undefined) {
+        usuario.horarioAcceso = validarHorarioSemanal(dto.horarioAcceso);
+        usuario.accesoTemporalPermitido = null;
+        usuario.accesoTemporalHasta = null;
+      }
+
+      const eventos: EventoNotificacionCuenta[] = [];
+      if (usuario.rol !== rolAnterior) eventos.push("rol_actualizado");
+      if (usuario.correo !== correoAnterior) eventos.push("correo_actualizado");
+      if (dto.horarioAcceso !== undefined &&
+          JSON.stringify(horarioAnterior?.map(({ dia, activo, desde, hasta }) => [dia, activo, desde, hasta]) ?? null) !==
+        JSON.stringify(usuario.horarioAcceso?.map(({ dia, activo, desde, hasta }) => [dia, activo, desde, hasta]) ?? null)) {
+        eventos.push("horario_actualizado");
+      }
+      const guardado = await this.guardarConCorreoIndividual(usuario, transaccion.getRepository(Usuario));
+      await registrarAvisosDeCuenta(transaccion, guardado.id, eventos);
+      return guardado;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -183,12 +242,17 @@ export class UsuariosService implements OnApplicationBootstrap {
     estado: EstadoUsuario,
     actor: UsuarioAutenticado,
   ): Promise<UsuarioPublico> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
-
-    usuario.estado = estado;
-
-    const guardado = await this.usuariosRepository.save(usuario);
+    const guardado = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
+      const reactivada = usuario.estado !== EstadoUsuario.ACTIVO && estado === EstadoUsuario.ACTIVO;
+      usuario.estado = estado;
+      usuario.accesoTemporalPermitido = null;
+      usuario.accesoTemporalHasta = null;
+      const guardado = await transaccion.getRepository(Usuario).save(usuario);
+      if (reactivada) await registrarAvisosDeCuenta(transaccion, guardado.id, ["cuenta_reactivada"]);
+      return guardado;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -199,9 +263,68 @@ export class UsuariosService implements OnApplicationBootstrap {
     return this.convertirAPublico(guardado);
   }
 
+  /** Permite o restringe nuevas solicitudes durante dos horas, sin suspender la cuenta. */
+  async configurarAccesoTemporal(
+    id: string,
+    permitido: boolean,
+    actor: UsuarioAutenticado,
+  ): Promise<UsuarioPublico> {
+    const guardado = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
+      if (usuario.estado !== EstadoUsuario.ACTIVO) {
+        throw new BadRequestException("Primero debes activar la cuenta del usuario.");
+      }
+      if (!usuario.horarioAcceso) {
+        throw new BadRequestException("Configura un horario de solicitudes para utilizar excepciones de dos horas.");
+      }
+      const dentro = estaDentroDeHorarioSemanal(usuario.horarioAcceso);
+      if (permitido === dentro) {
+        throw new BadRequestException(permitido
+          ? "El usuario ya está dentro del horario de solicitudes."
+          : "El usuario ya está fuera del horario de solicitudes.");
+      }
+      const excepcionYaVigente = usuario.accesoTemporalPermitido === permitido &&
+        usuario.accesoTemporalHasta !== null && usuario.accesoTemporalHasta.getTime() > Date.now();
+      usuario.accesoTemporalPermitido = permitido;
+      usuario.accesoTemporalHasta = new Date(Date.now() + 2 * 60 * 60 * 1000);
+      const guardado = await transaccion.getRepository(Usuario).save(usuario);
+      if (!excepcionYaVigente) {
+        await registrarAvisosDeCuenta(transaccion, guardado.id, [
+          permitido ? "solicitudes_habilitadas" : "solicitudes_restringidas",
+        ]);
+      }
+      return guardado;
+    });
+    await this.auditoriaService.registrar({
+      usuarioId: actor.id, modulo: "usuarios",
+      accion: permitido ? "solicitudes_temporalmente_permitidas" : "solicitudes_temporalmente_restringidas",
+      registroId: guardado.id,
+      descripcion: `${permitido ? "Permiso extraordinario de solicitudes" : "Restricción temporal de solicitudes"} de ${guardado.nombre} durante dos horas.`,
+    });
+    return this.convertirAPublico(guardado);
+  }
+
+  async cancelarAccesoTemporal(id: string, actor: UsuarioAutenticado): Promise<UsuarioPublico> {
+    const usuario = await this.obtenerPorId(id);
+    this.validarNoAdministradorGeneral(usuario);
+    usuario.accesoTemporalPermitido = null;
+    usuario.accesoTemporalHasta = null;
+    const guardado = await this.usuariosRepository.save(usuario);
+    await this.auditoriaService.registrar({
+      usuarioId: actor.id, modulo: "usuarios", accion: "cancelar_excepcion_solicitudes",
+      registroId: usuario.id, descripcion: `Restablecimiento del horario habitual de ${usuario.nombre}.`,
+    });
+    return this.convertirAPublico(guardado);
+  }
+
   async eliminar(id: string): Promise<{ message: string }> {
     const usuario = await this.obtenerPorId(id);
     this.validarNoAdministradorGeneral(usuario);
+
+    if (usuario.rol === RolUsuario.SUPERVISOR) {
+      await this.validarSupervisorSinStock(usuario.id);
+    }
 
     await this.usuariosRepository.remove(usuario);
 
@@ -216,18 +339,22 @@ export class UsuariosService implements OnApplicationBootstrap {
     codigoAdministradorGeneral: string,
     actor: UsuarioAutenticado,
   ): Promise<{ message: string }> {
-    const usuario = await this.obtenerPorId(id);
-    this.validarNoAdministradorGeneral(usuario);
+    const usuario = await this.usuariosRepository.manager.transaction(async (transaccion) => {
+      const usuario = await this.obtenerPorId(id, transaccion);
+      this.validarNoAdministradorGeneral(usuario);
+      await this.validarAutorizacionAdministradorGeneral(codigoAdministradorGeneral);
+      await this.validarCodigoDisponible(nuevoCodigo, usuario.id);
 
-    await this.validarAutorizacionAdministradorGeneral(
-      codigoAdministradorGeneral,
-    );
-    await this.validarCodigoDisponible(nuevoCodigo, usuario.id);
-
-    usuario.codigoAccesoHash = await this.crearHashCodigo(nuevoCodigo);
-    usuario.codigoAccesoBusqueda = this.crearHuellaCodigo(nuevoCodigo);
-
-    await this.usuariosRepository.save(usuario);
+      const repositorio = transaccion.getRepository(Usuario);
+      const huella = this.crearHuellaCodigo(nuevoCodigo);
+      const mismoCodigo = await repositorio.existsBy({ id: usuario.id, codigoAccesoBusqueda: huella });
+      usuario.codigoAccesoHash = await this.crearHashCodigo(nuevoCodigo);
+      usuario.codigoAccesoBusqueda = huella;
+      usuario.codigoAccesoCifrado = this.cifrarParaRecuperacion(nuevoCodigo);
+      await repositorio.save(usuario);
+      if (!mismoCodigo) await registrarAvisosDeCuenta(transaccion, usuario.id, ["codigo_actualizado"]);
+      return usuario;
+    });
     await this.auditoriaService.registrar({
       usuarioId: actor.id,
       modulo: "usuarios",
@@ -241,6 +368,78 @@ export class UsuariosService implements OnApplicationBootstrap {
     };
   }
 
+  private cifrarParaRecuperacion(codigo: string): string {
+    return cifrarCodigoAcceso(
+      this.normalizarCodigo(codigo),
+      this.configService.get<string>("ACCESS_CODE_ENCRYPTION_KEY"),
+    );
+  }
+
+  /**
+   * Recuperación protegida por autorización real del Administrador General.
+   * Códigos antiguos no son reversibles: únicamente se recuperan los nuevos o restablecidos.
+   * No almacenar el valor descifrado en auditoría ni en respuestas comunes de usuario.
+   */
+  async consultarCodigo(
+    id: string,
+    codigoAdministradorGeneral: string,
+    actor: UsuarioAutenticado,
+  ): Promise<{ codigo: string }> {
+    if (actor.rol !== RolUsuario.ADMINISTRADOR) {
+      throw new ForbiddenException("Solo los administradores pueden consultar códigos.");
+    }
+    const ahora = Date.now();
+    const llave = actor.id;
+    const bloqueo = this.consultasFallidas.get(llave);
+    if (bloqueo && bloqueo.intentos >= 5 && bloqueo.hasta > ahora) {
+      throw new ForbiddenException("Demasiados intentos. Vuelve a intentarlo en 15 minutos.");
+    }
+    if (bloqueo && bloqueo.hasta <= ahora) this.consultasFallidas.delete(llave);
+
+    const usuario = await this.obtenerPorId(id);
+    this.validarNoAdministradorGeneral(usuario);
+    try {
+      await this.validarAutorizacionAdministradorGeneral(codigoAdministradorGeneral);
+    } catch (error) {
+      const actual = this.consultasFallidas.get(llave);
+      this.consultasFallidas.set(llave, {
+        intentos: (actual?.intentos ?? 0) + 1,
+        hasta: ahora + 15 * 60 * 1000,
+      });
+      throw error;
+    }
+    this.consultasFallidas.delete(llave);
+
+    const cifrado = await this.usuariosRepository
+      .createQueryBuilder("usuario")
+      .addSelect("usuario.codigoAccesoCifrado")
+      .addSelect("usuario.codigoAccesoHash")
+      .where("usuario.id = :id", { id })
+      .getOne();
+    if (!cifrado?.codigoAccesoCifrado) {
+      throw new BadRequestException(
+        "Este código es anterior a la función Ver. Restablécelo una vez para habilitar su consulta.",
+      );
+    }
+    const codigo = descifrarCodigoAcceso(
+      cifrado.codigoAccesoCifrado,
+      this.configService.get<string>("ACCESS_CODE_ENCRYPTION_KEY"),
+    );
+    if (!cifrado.codigoAccesoHash || !(await this.compararCodigo(codigo, cifrado.codigoAccesoHash))) {
+      throw new BadRequestException(
+        "El código cifrado no coincide con el código vigente. Restablécelo para habilitar su consulta.",
+      );
+    }
+    await this.auditoriaService.registrar({
+      usuarioId: actor.id,
+      modulo: "usuarios",
+      accion: "consultar_codigo",
+      registroId: id,
+      descripcion: `Consulta autorizada del código del usuario ${usuario.nombre}.`,
+    });
+    return { codigo };
+  }
+
   convertirAPublico(usuario: Usuario): UsuarioPublico {
     return {
       id: usuario.id,
@@ -252,12 +451,17 @@ export class UsuariosService implements OnApplicationBootstrap {
       esAdministradorGeneral: usuario.esAdministradorGeneral,
       createdAt: usuario.createdAt,
       updatedAt: usuario.updatedAt,
+      horarioAcceso: usuario.horarioAcceso ?? null,
+      accesoTemporalPermitido: usuario.accesoTemporalPermitido ?? null,
+      accesoTemporalHasta: usuario.accesoTemporalHasta ?? null,
     };
   }
 
-  private async obtenerPorId(id: string): Promise<Usuario> {
-    const usuario = await this.usuariosRepository.findOne({
+  private async obtenerPorId(id: string, transaccion?: EntityManager): Promise<Usuario> {
+    const repositorio = transaccion?.getRepository(Usuario) ?? this.usuariosRepository;
+    const usuario = await repositorio.findOne({
       where: { id },
+      lock: transaccion ? { mode: "pessimistic_write" } : undefined,
     });
 
     if (!usuario) {
@@ -267,14 +471,76 @@ export class UsuariosService implements OnApplicationBootstrap {
     return usuario;
   }
 
-  private obtenerCorreoPorRol(rol: RolUsuario): string {
-    const correos: Record<RolUsuario, string> = {
-      [RolUsuario.ADMINISTRADOR]: "administrador@epuleam.com",
-      [RolUsuario.SUPERVISOR]: "supervisor@epuleam.com",
-      [RolUsuario.RESPONSABLE]: "responsable@epuleam.com",
-    };
+  private async validarSupervisorSinStock(
+    supervisorId: string,
+  ): Promise<void> {
+    const stocks = await this.bodegasRepository.find({
+      where: {
+        tipo: TipoBodega.STOCK_SUPERVISOR,
+        supervisorId,
+      },
+      select: {
+        id: true,
+      },
+    });
 
-    return correos[rol];
+    if (stocks.length === 0) {
+      return;
+    }
+
+    const existenciasPendientes = await this.existenciasRepository.count({
+      where: stocks.map((stock) => ({
+        bodegaId: stock.id,
+        cantidad: MoreThan(0),
+      })),
+    });
+
+    if (existenciasPendientes > 0) {
+      throw new ConflictException(
+        "No se puede eliminar ni cambiar el rol de este Supervisor mientras tenga productos en stock. Debe distribuirlos o devolverlos al Inventario General.",
+      );
+    }
+  }
+
+  /** Traduce el conflicto de unicidad de PostgreSQL a un mensaje que la interfaz puede mostrar. */
+  private async guardarConCorreoIndividual(
+    usuario: Usuario, repositorio = this.usuariosRepository,
+  ): Promise<Usuario> {
+    try {
+      return await repositorio.save(usuario);
+    } catch (error: unknown) {
+      const driverError = (error as { driverError?: { code?: string; constraint?: string } })?.driverError;
+      if (driverError?.code === "23505" && driverError.constraint === "UQ_USUARIOS_CORREO_INDIVIDUAL") {
+        throw new ConflictException("Este correo ya pertenece a otro usuario.");
+      }
+      throw error;
+    }
+  }
+
+  /** Asegura que un correo identifique a una sola persona, sin reescribir cuentas antiguas. */
+  private async validarCorreoIndividualDisponible(
+    correoRecibido: string,
+    usuarioExcluidoId?: string,
+  ): Promise<string> {
+    const correo = this.normalizarCorreo(correoRecibido);
+    if (this.correosCompartidosHeredados.has(correo)) {
+      throw new ConflictException(
+        "Ese correo se utilizaba para varias cuentas. Ingresa el correo individual del trabajador.",
+      );
+    }
+
+    const consulta = this.usuariosRepository
+      .createQueryBuilder("usuario")
+      .where("LOWER(TRIM(usuario.correo)) = :correo", { correo });
+    if (usuarioExcluidoId) {
+      consulta.andWhere("usuario.id <> :usuarioExcluidoId", { usuarioExcluidoId });
+    }
+
+    if ((await consulta.getCount()) > 0) {
+      throw new ConflictException("Este correo ya pertenece a otro usuario.");
+    }
+
+    return correo;
   }
 
   private normalizarTelefono(telefono?: string): string | null {
@@ -313,6 +579,11 @@ export class UsuariosService implements OnApplicationBootstrap {
         "Ya existe un usuario con ese código de acceso.",
       );
     }
+  }
+
+  // Autorización reutilizable por operaciones administrativas sensibles.
+  async autorizarCodigoAdministradorGeneral(codigo: string): Promise<void> {
+    await this.validarAutorizacionAdministradorGeneral(codigo);
   }
 
   private async validarAutorizacionAdministradorGeneral(
@@ -366,7 +637,7 @@ export class UsuariosService implements OnApplicationBootstrap {
     }
 
     const nombre =
-      this.configService.getOrThrow<string>("ADMIN_GENERAL_NAME").trim();
+      normalizarNombre(this.configService.getOrThrow<string>("ADMIN_GENERAL_NAME"));
     const correo = this.normalizarCorreo(
       this.configService.getOrThrow<string>("ADMIN_GENERAL_EMAIL"),
     );

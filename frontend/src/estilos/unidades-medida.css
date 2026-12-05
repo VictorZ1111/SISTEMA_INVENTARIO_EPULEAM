@@ -1,0 +1,31 @@
+.unidades-configuracion { margin-top: 20px; }
+.unidad-check { display:flex; align-items:center; gap:8px; font-size:13px; }
+.unidad-check input[type="checkbox"] { width:17px; height:17px; min-height:0; padding:0; flex-shrink:0; accent-color:#111827; cursor:pointer; }
+.unidad-error { color:#b91c1c; font-size:13px; }
+.solicitud-grupo-unidades { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.solicitud-grupo-unidades h4 { margin:0; font-size:13px; font-weight:600; color:#334155; }
+.solicitud-grupo-unidades .solicitud-formulario-tabla-contenedor { min-height:0; }
+.solicitud-grupo-unidades .tabla-contenedor { max-height:220px; }
+.solicitud-grupo-unidades .input-cantidad-tabla { width:72px; min-width:60px; }
+.solicitud-grupo-unidades th { white-space:nowrap; }
+
+.solicitud-grupo-unidades { flex-shrink:0; }
+.solicitud-grupo-unidades .campo-desplegable { min-width:0; width:100%; }
+.solicitud-grupo-unidades .solicitud-manual-fila td:nth-child(2) { min-width:100px; }
+.solicitud-manual-campos .campo-desplegable { min-width:0; width:100%; }
+
+.modal-unidad-medida .unidad-precision { grid-column:1/-1; padding:4px 0 0; }
+.modal-unidad-medida .unidad-precision p { margin:6px 0 0 25px; font-size:12px; line-height:1.45; color:#64748b; }
+.unidades-configuracion .unidad-exito { margin:0 0 12px; font-size:13px; color:#334155; }
+.unidades-configuracion .configuracion-categorias-tabla-scroll :is(th,td):nth-child(3) { width:auto; }
+.unidades-configuracion .configuracion-categorias-tabla-scroll :is(th,td):last-child { width:120px; }
+
+/* Las filas manuales comparten el fondo y la tipografía de los bienes del inventario. */
+.solicitud-grupo-unidades .solicitud-manual-fila { background:#fff; }
+.solicitud-grupo-unidades .solicitud-manual-fila > td { background:transparent; }
+.solicitud-grupo-unidades .solicitud-manual-fila strong { font-weight:400; }
+.solicitud-grupo-unidades .campo-cantidad--tabla { width:92px; }
+.solicitud-grupo-unidades .campo-cantidad--tabla > input { min-width:0; }
+
+.solicitud-manual-cantidad { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.solicitud-manual-cantidad .campo-cantidad input { box-sizing:border-box; height:40px; min-height:40px; border-radius:9px; border:1px solid #dbe3ed; padding:8px 10px; font-family:inherit; font-size:14px; font-weight:400; color:#0f172a; background:#fff; }

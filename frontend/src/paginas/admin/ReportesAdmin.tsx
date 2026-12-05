@@ -1,6 +1,9 @@
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import axios from "axios";
+import { imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
 import {
   Box,
+  CalendarDays,
   Building2,
   Download,
   Paintbrush,
@@ -11,6 +14,8 @@ import { useEffect, useMemo, useState } from "react";
 import { clienteApi } from "../../api/clienteApi";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
+import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
+import SelectorPeriodoFiltro from "../../componentes/SelectorPeriodoFiltro";
 import { useUsuarios } from "../../contexto/UsuariosContext";
 
 
@@ -22,7 +27,8 @@ type TipoMovimientoBackend =
   | "entrada"
   | "transferencia"
   | "baja"
-  | "modificacion";
+  | "modificacion"
+  | "devolucion";
 
 interface BodegaBackend {
   id: string;
@@ -98,6 +104,7 @@ interface ReporteMovimientoItem {
   origen: string;
   destino: string;
   cantidad: number;
+  unidad: string | null;
   cantidadAnterior: number | null;
   cantidadNueva: number | null;
   empresa: string | null;
@@ -131,6 +138,7 @@ interface ReporteMovimientosPublico {
     totalMovimientos: number;
     totalEntradas: number;
     totalTransferencias: number;
+    totalDevoluciones: number;
     totalBajas: number;
     totalModificaciones: number;
   };
@@ -185,11 +193,12 @@ function obtenerNombreMovimiento(tipo: TipoMovimientoBackend) {
   if (tipo === "entrada") return "Entrada";
   if (tipo === "transferencia") return "Transferencia";
   if (tipo === "baja") return "Baja";
+  if (tipo === "devolucion") return "Devolución";
   return "Modificación";
 }
 
 function obtenerNombreReporteBodega(nombreBodega: string) {
-  if (nombreBodega === "Gastronomía Tasty") return nombreBodega;
+  if (nombreBodega === "Gastronomía Tasty" || nombreBodega === "Gastronomía") return "Gastronomía";
   if (nombreBodega.toLowerCase().startsWith("bodega ")) return nombreBodega;
   return `Bodega ${nombreBodega}`;
 }
@@ -223,6 +232,7 @@ function obtenerClaseIconoReporte(nombre: string, tipo: TipoReporte) {
 function construirTablaHtml(
   columnas: string[],
   filas: Array<Array<string | number>>,
+  clase = "",
 ) {
   const encabezados = columnas
     .map((columna) => `<th>${escaparHtml(columna)}</th>`)
@@ -239,8 +249,10 @@ function construirTablaHtml(
         .join("")
     : `<tr><td colspan="${columnas.length}">No existen registros para este periodo.</td></tr>`;
 
+  const atributoClase = clase ? ` class="${clase}"` : "";
+
   return `
-    <table>
+    <table${atributoClase}>
       <thead><tr>${encabezados}</tr></thead>
       <tbody>${cuerpo}</tbody>
     </table>
@@ -254,62 +266,13 @@ function imprimirDocumentoReporte(
   nombreCustodio = "Custodio asignado",
   soloFirmaAdministracion = false,
 ) {
-  const ventana = window.open("", "_blank", "width=1100,height=850");
-
-  if (!ventana) return false;
-
-  ventana.document.write(`
-    <!doctype html>
-    <html lang="es">
-      <head>
-        <meta charset="utf-8" />
-        <title>${escaparHtml(titulo)}</title>
-        <style>
-          * { box-sizing: border-box; }
-          body { margin: 0; padding: 28px; color: #0f172a; font-family: Arial, Helvetica, sans-serif; background: #fff; }
-          .encabezado { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding-bottom: 18px; border-bottom: 2px solid #0f172a; margin-bottom: 22px; }
-          .encabezado h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: .03em; }
-          .encabezado p { margin: 0; color: #475569; font-size: 13px; }
-          .marca { text-align: right; font-size: 12px; color: #475569; }
-          .resumen { margin: 0 0 18px; color: #334155; font-size: 12px; }
-          h2 { margin: 22px 0 10px; font-size: 15px; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 11px; }
-          th, td { border: 1px solid #94a3b8; padding: 7px 8px; text-align: left; vertical-align: top; }
-          th { background: #e2e8f0; color: #0f172a; font-weight: 700; }
-          .firmas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 80px; margin-top: 56px; }
-          .firmas.firma-unica { grid-template-columns: minmax(240px, 420px); justify-content: center; }
-          .firma { text-align: center; color: #334155; font-size: 12px; }
-          .linea { border-top: 1px solid #0f172a; margin-bottom: 8px; }
-          @media print { body { padding: 18px; } }
-        </style>
-      </head>
-      <body>
-        <div class="encabezado">
-          <div>
-            <h1>${escaparHtml(titulo)}</h1>
-            <p>Periodo: ${escaparHtml(periodo)}</p>
-          </div>
-          <div class="marca">Sistema de Inventario<br />EPULEAM</div>
-        </div>
-        ${contenido}
-        <div class="firmas${soloFirmaAdministracion ? " firma-unica" : ""}">
-          ${
-            soloFirmaAdministracion
-              ? ""
-              : `<div class="firma"><div class="linea"></div>${escaparHtml(
-                  nombreCustodio,
-                )}</div>`
-          }
-          <div class="firma"><div class="linea"></div>Administración</div>
-        </div>
-      </body>
-    </html>
-  `);
-
-  ventana.document.close();
-  ventana.focus();
-  window.setTimeout(() => ventana.print(), 350);
-  return true;
+  return imprimirReporteInstitucional({
+    titulo,
+    periodo,
+    contenido,
+    firmas: soloFirmaAdministracion ? ["Administración"] : [nombreCustodio, "Administración"],
+    orientacion: "horizontal",
+  });
 }
 
 function obtenerMensajeError(error: unknown) {
@@ -328,6 +291,7 @@ function obtenerMensajeError(error: unknown) {
 }
 
 function ReportesAdmin() {
+  const { abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
 
   const [bodegas, setBodegas] = useState<BodegaBackend[]>([]);
@@ -502,7 +466,7 @@ function ReportesAdmin() {
     const filasInventario = reporte.inventario.items.map((item) => [
       item.codigo,
       item.producto,
-      item.cantidad,
+      `${item.cantidad} ${item.unidad ? abreviarUnidad(item.unidad) : ""}`.trim(),
       obtenerNombreTipoProducto(item.tipoProducto),
       item.tipoProducto === "no_consumible"
         ? item.atributo || item.empresa || "No registrado"
@@ -518,7 +482,7 @@ function ReportesAdmin() {
       item.producto,
       item.origen,
       item.destino,
-      item.cantidad,
+      `${item.cantidad} ${item.unidad ? abreviarUnidad(item.unidad) : ""}`.trim(),
       item.usuario,
       item.fecha,
       item.observacion || "Sin observación",
@@ -527,7 +491,6 @@ function ReportesAdmin() {
     return `
       <p class="resumen">
         Inventario: ${reporte.inventario.resumen.totalRegistros} registros ·
-        Cantidad total: ${reporte.inventario.resumen.totalCantidad} ·
         Movimientos: ${reporte.movimientos.resumen.totalMovimientos}
       </p>
       <h2>Inventario</h2>
@@ -544,6 +507,7 @@ function ReportesAdmin() {
           "Fecha",
         ],
         filasInventario,
+        "tabla-inventario",
       )}
       <h2>Movimientos del periodo</h2>
       ${construirTablaHtml(
@@ -558,6 +522,7 @@ function ReportesAdmin() {
           "Observación",
         ],
         filasMovimientos,
+        "tabla-movimientos",
       )}
     `;
   };
@@ -715,7 +680,8 @@ function ReportesAdmin() {
                   { valor: "rango", texto: "Entre periodos" },
                 ]}
                 ariaLabel="Seleccionar periodo"
-                mostrarIconoFiltro={false}
+                icono={CalendarDays}
+                mostrarIconoFiltro
                 ancho="100%"
               />
             </label>
@@ -723,10 +689,11 @@ function ReportesAdmin() {
             {tipoPeriodo === "dia" ? (
               <label>
                 <span>Fecha</span>
-                <input
-                  type="date"
-                  value={fechaDia}
-                  onChange={(event) => setFechaDia(event.target.value)}
+                <SelectorFechaFiltro
+                  valor={fechaDia}
+                  alCambiar={setFechaDia}
+                  ariaLabel="Seleccionar fecha del reporte"
+                  className="reportes-selector-fecha"
                 />
               </label>
             ) : null}
@@ -734,10 +701,11 @@ function ReportesAdmin() {
             {tipoPeriodo === "mes" ? (
               <label>
                 <span>Mes</span>
-                <input
-                  type="month"
-                  value={fechaMes}
-                  onChange={(event) => setFechaMes(event.target.value)}
+                <SelectorPeriodoFiltro
+                  modo="mes"
+                  valor={fechaMes}
+                  alCambiar={setFechaMes}
+                  ariaLabel="Seleccionar mes del reporte"
                 />
               </label>
             ) : null}
@@ -745,12 +713,11 @@ function ReportesAdmin() {
             {tipoPeriodo === "anio" ? (
               <label>
                 <span>Año</span>
-                <input
-                  type="number"
-                  min="2000"
-                  max="2100"
-                  value={fechaAnio}
-                  onChange={(event) => setFechaAnio(event.target.value)}
+                <SelectorPeriodoFiltro
+                  modo="anio"
+                  valor={fechaAnio}
+                  alCambiar={setFechaAnio}
+                  ariaLabel="Seleccionar año del reporte"
                 />
               </label>
             ) : null}
@@ -759,18 +726,20 @@ function ReportesAdmin() {
               <>
                 <label>
                   <span>Desde</span>
-                  <input
-                    type="date"
-                    value={fechaInicio}
-                    onChange={(event) => setFechaInicio(event.target.value)}
+                  <SelectorFechaFiltro
+                    valor={fechaInicio}
+                    alCambiar={setFechaInicio}
+                    ariaLabel="Seleccionar fecha inicial del reporte"
+                    className="reportes-selector-fecha"
                   />
                 </label>
                 <label>
                   <span>Hasta</span>
-                  <input
-                    type="date"
-                    value={fechaFin}
-                    onChange={(event) => setFechaFin(event.target.value)}
+                  <SelectorFechaFiltro
+                    valor={fechaFin}
+                    alCambiar={setFechaFin}
+                    ariaLabel="Seleccionar fecha final del reporte"
+                    className="reportes-selector-fecha"
                   />
                 </label>
               </>
@@ -789,7 +758,7 @@ function ReportesAdmin() {
                   })),
                 ]}
                 ariaLabel="Seleccionar custodio"
-                mostrarIconoFiltro={false}
+                mostrarIconoFiltro
                 ancho="100%"
               />
             </label>
@@ -805,7 +774,7 @@ function ReportesAdmin() {
                   { valor: "no_consumible", texto: "No consumibles" },
                 ]}
                 ariaLabel="Seleccionar tipo de bien"
-                mostrarIconoFiltro={false}
+                mostrarIconoFiltro
                 ancho="100%"
               />
             </label>

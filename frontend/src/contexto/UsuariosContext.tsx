@@ -9,11 +9,29 @@ import {
   type ReactNode,
 } from "react";
 
-import { clienteApi } from "../api/clienteApi";
+import {
+  cambiarEstadoUsuarioApi,
+  configurarAccesoTemporalApi,
+  cancelarAccesoTemporalApi,
+  crearUsuarioApi,
+  editarUsuarioApi,
+  eliminarAsignacionesUsuarioApi,
+  eliminarUsuarioApi,
+  obtenerAsignacionesApi,
+  obtenerBodegasActivasApi,
+  obtenerDirectorioAsignacionesApi,
+  obtenerUsuarioApi,
+  obtenerUsuariosApi,
+  reemplazarAsignacionesUsuarioApi,
+  restablecerCodigoAccesoApi,
+  type BodegaBackend,
+  type RolBackend,
+  type UsuarioBackend,
+} from "../api/usuariosApi";
 import { useAuth } from "./AuthContext";
-import { usuariosAdmin } from "../datos/datosAdmin";
 import type { Bodega } from "../tipos/bodega";
 import type { EstadoUsuario, RolUsuario, Usuario } from "../tipos/usuario";
+import type { HorarioSemanal } from "../tipos/horarioAcceso";
 
 interface UsuarioFormulario {
   nombre: string;
@@ -25,6 +43,7 @@ interface UsuarioFormulario {
   bodegaAsignada?: string;
   bodegasAsignadas?: string[];
   codigoAcceso?: string;
+  horarioAcceso?: HorarioSemanal;
 }
 
 interface UsuariosContexto {
@@ -33,8 +52,16 @@ interface UsuariosContexto {
   cargandoUsuarios: boolean;
   recargarUsuarios: () => Promise<void>;
   agregarUsuario: (usuario: UsuarioFormulario) => Promise<Usuario>;
-  editarUsuario: (id: string | number, usuario: UsuarioFormulario) => Promise<Usuario>;
-  cambiarEstadoUsuario: (id: string | number, estado: EstadoUsuario) => Promise<Usuario>;
+  editarUsuario: (
+    id: string | number,
+    usuario: UsuarioFormulario,
+  ) => Promise<Usuario>;
+  cambiarEstadoUsuario: (
+    id: string | number,
+    estado: EstadoUsuario,
+  ) => Promise<Usuario>;
+  configurarAccesoTemporalUsuario: (id: string | number, permitido: boolean) => Promise<void>;
+  cancelarAccesoTemporalUsuario: (id: string | number) => Promise<void>;
   eliminarUsuario: (id: string | number) => Promise<void>;
   obtenerUsuarioPorId: (id: string | number) => Usuario | undefined;
   restablecerCodigoAcceso: (
@@ -42,34 +69,6 @@ interface UsuariosContexto {
     nuevoCodigo: string,
     codigoAdministradorGeneral: string,
   ) => Promise<void>;
-}
-
-type RolBackend = "administrador" | "supervisor" | "responsable";
-
-interface UsuarioBackend {
-  id: string;
-  nombre: string;
-  correo: string;
-  telefono: string | null;
-  rol: RolBackend;
-  estado: EstadoUsuario;
-  esAdministradorGeneral: boolean;
-}
-
-interface BodegaBackend {
-  id: string;
-  nombre: string;
-  descripcion: string | null;
-  tipo: string;
-  estado: "activa" | "inactiva";
-}
-
-interface AsignacionBackend {
-  usuario: { id: string };
-  bodega: {
-    id: string;
-    nombre: string;
-  };
 }
 
 const UsuariosContext = createContext<UsuariosContexto | undefined>(undefined);
@@ -116,84 +115,129 @@ function convertirBodega(bodega: BodegaBackend): Bodega {
     responsable: "",
     estado: bodega.estado,
     stockTotal: 0,
+    tipo: bodega.tipo,
   };
 }
 
 export function UsuariosProvider({ children }: Props) {
   const { usuarioActual, cargandoSesion } = useAuth();
-  const [usuarios, setUsuarios] = useState<Usuario[]>(usuariosAdmin);
+  const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [bodegasDisponibles, setBodegasDisponibles] = useState<Bodega[]>([]);
   const [cargandoUsuarios, setCargandoUsuarios] = useState(false);
 
   const recargarUsuarios = useCallback(async () => {
-    if (usuarioActual?.rol !== "admin") return;
+    if (!usuarioActual) {
+      setUsuarios([]);
+      setBodegasDisponibles([]);
+      return;
+    }
 
     setCargandoUsuarios(true);
 
     try {
-      const [respuestaUsuarios, respuestaAsignaciones, respuestaBodegas] =
-        await Promise.all([
-          clienteApi.get<UsuarioBackend[]>("/usuarios"),
-          clienteApi.get<AsignacionBackend[]>("/asignaciones"),
-          clienteApi.get<BodegaBackend[]>("/bodegas/activas"),
-        ]);
+      if (usuarioActual.rol === "admin") {
+        const [usuariosBackend, asignacionesBackend, bodegasBackend] =
+          await Promise.all([
+            obtenerUsuariosApi(),
+            obtenerAsignacionesApi(),
+            obtenerBodegasActivasApi(),
+          ]);
 
-      const asignacionesPorUsuario = new Map<string, string[]>();
+        const asignacionesPorUsuario = new Map<string, string[]>();
 
-      respuestaAsignaciones.data.forEach((asignacion) => {
-        const actuales = asignacionesPorUsuario.get(asignacion.usuario.id) || [];
-        actuales.push(asignacion.bodega.nombre);
-        asignacionesPorUsuario.set(asignacion.usuario.id, actuales);
-      });
+        asignacionesBackend.forEach((asignacion) => {
+          const actuales =
+            asignacionesPorUsuario.get(asignacion.usuario.id) || [];
+          actuales.push(asignacion.bodega.nombre);
+          asignacionesPorUsuario.set(asignacion.usuario.id, actuales);
+        });
 
-      const usuariosConvertidos: Usuario[] = respuestaUsuarios.data.map((usuario) => {
-        const rol = convertirRolBackend(usuario.rol);
-        const bodegasAsignadas = Array.from(
-          new Set(asignacionesPorUsuario.get(usuario.id) || []),
+        const usuariosConvertidos: Usuario[] = usuariosBackend.map(
+          (usuario) => {
+            const rol = convertirRolBackend(usuario.rol);
+            const bodegasAsignadas = Array.from(
+              new Set(asignacionesPorUsuario.get(usuario.id) || []),
+            );
+
+            return {
+              id: usuario.id,
+              nombre: usuario.nombre,
+              correo: usuario.correo,
+              rol,
+              estado: usuario.estado,
+              telefono: usuario.telefono || "",
+              cargo: obtenerCargoPorRol(rol),
+              bodegasAsignadas,
+              bodegaAsignada: bodegasAsignadas[0] || "",
+              esAdministradorGeneral: usuario.esAdministradorGeneral,
+              horarioAcceso: usuario.horarioAcceso,
+              accesoTemporalPermitido: usuario.accesoTemporalPermitido,
+              accesoTemporalHasta: usuario.accesoTemporalHasta,
+            };
+          },
         );
 
-        return {
-          id: usuario.id,
-          nombre: usuario.nombre,
-          correo: usuario.correo,
+        setUsuarios(usuariosConvertidos);
+        setBodegasDisponibles(bodegasBackend.map(convertirBodega));
+        return;
+      }
+
+      const data = await obtenerDirectorioAsignacionesApi();
+      const usuariosPorId = new Map<string, Usuario>();
+
+      data.forEach((asignacion) => {
+        const rol = convertirRolBackend(asignacion.usuario.rol);
+        const existente = usuariosPorId.get(asignacion.usuario.id);
+        const bodegasAsignadas = Array.from(
+          new Set([
+            ...(existente?.bodegasAsignadas || []),
+            asignacion.bodega.nombre,
+          ]),
+        );
+
+        usuariosPorId.set(asignacion.usuario.id, {
+          id: asignacion.usuario.id,
+          nombre: asignacion.usuario.nombre,
+          correo: "",
           rol,
-          estado: usuario.estado,
-          telefono: usuario.telefono || "",
+          estado: asignacion.usuario.estado,
           cargo: obtenerCargoPorRol(rol),
           bodegasAsignadas,
           bodegaAsignada: bodegasAsignadas[0] || "",
-          esAdministradorGeneral: usuario.esAdministradorGeneral,
-        };
+        });
       });
 
-      setUsuarios(usuariosConvertidos);
-      setBodegasDisponibles(respuestaBodegas.data.map(convertirBodega));
+      setUsuarios(Array.from(usuariosPorId.values()));
+      setBodegasDisponibles([]);
     } catch (error) {
+      if (usuarioActual.rol !== "admin") {
+        setUsuarios([]);
+        setBodegasDisponibles([]);
+      }
       throw new Error(obtenerMensajeError(error));
     } finally {
       setCargandoUsuarios(false);
     }
-  }, [usuarioActual?.rol]);
+  }, [usuarioActual]);
 
   useEffect(() => {
     if (cargandoSesion) return;
 
-    if (usuarioActual?.rol === "admin") {
-      void recargarUsuarios().catch(() => undefined);
+    if (!usuarioActual) {
+      setUsuarios([]);
+      setBodegasDisponibles([]);
       return;
     }
 
-    // Los demás módulos aún están en proceso de integración. Se conserva su
-    // información simulada hasta conectar esos módulos con el backend.
-    setUsuarios(usuariosAdmin);
-    setBodegasDisponibles([]);
-  }, [usuarioActual?.rol, cargandoSesion, recargarUsuarios]);
+    void recargarUsuarios().catch(() => undefined);
+  }, [usuarioActual, cargandoSesion, recargarUsuarios]);
 
   const obtenerIdsBodegas = useCallback(
     (nombres: string[] = []) => {
       const ids = nombres.map((nombre) => {
         const bodega = bodegasDisponibles.find(
-          (item) => item.nombre.trim().toLowerCase() === nombre.trim().toLowerCase(),
+          (item) =>
+            item.nombre.trim().toLowerCase() === nombre.trim().toLowerCase(),
         );
 
         if (!bodega) {
@@ -213,49 +257,47 @@ export function UsuariosProvider({ children }: Props) {
       let usuarioCreado: UsuarioBackend | null = null;
 
       try {
-        const respuesta = await clienteApi.post<UsuarioBackend>("/usuarios", {
+        usuarioCreado = await crearUsuarioApi({
           nombre: nuevoUsuario.nombre.trim(),
+          correo: nuevoUsuario.correo.trim().toLowerCase(),
           telefono: nuevoUsuario.telefono?.trim() || undefined,
           rol: convertirRolFrontend(nuevoUsuario.rol),
           codigoAcceso: nuevoUsuario.codigoAcceso?.trim(),
+          horarioAcceso: nuevoUsuario.horarioAcceso ?? null,
         });
-
-        usuarioCreado = respuesta.data;
 
         if (nuevoUsuario.rol !== "admin") {
           const bodegaIds = obtenerIdsBodegas(nuevoUsuario.bodegasAsignadas);
-          await clienteApi.put(`/asignaciones/usuario/${usuarioCreado.id}`, {
-            bodegaIds,
-          });
+          await reemplazarAsignacionesUsuarioApi(usuarioCreado.id, bodegaIds);
         }
 
         await recargarUsuarios();
 
-        const creado = await clienteApi.get<UsuarioBackend>(
-          `/usuarios/${usuarioCreado.id}`,
-        );
-        const rol = convertirRolBackend(creado.data.rol);
+        const creado = await obtenerUsuarioApi(usuarioCreado.id);
+        const rol = convertirRolBackend(creado.rol);
+
         const usuarioFinal: Usuario = {
-          id: creado.data.id,
-          nombre: creado.data.nombre,
-          correo: creado.data.correo,
+          id: creado.id,
+          nombre: creado.nombre,
+          correo: creado.correo,
           rol,
-          estado: creado.data.estado,
-          telefono: creado.data.telefono || "",
+          estado: creado.estado,
+          telefono: creado.telefono || "",
           cargo: obtenerCargoPorRol(rol),
           bodegasAsignadas: nuevoUsuario.bodegasAsignadas || [],
           bodegaAsignada: nuevoUsuario.bodegasAsignadas?.[0] || "",
-          esAdministradorGeneral: creado.data.esAdministradorGeneral,
+          esAdministradorGeneral: creado.esAdministradorGeneral,
         };
 
         return usuarioFinal;
       } catch (error) {
         if (usuarioCreado) {
           try {
-            await clienteApi.delete(`/usuarios/${usuarioCreado.id}`);
+            await eliminarUsuarioApi(usuarioCreado.id);
           } catch {
             // El error original es más útil para el usuario.
           }
+
           await recargarUsuarios().catch(() => undefined);
         }
 
@@ -268,7 +310,9 @@ export function UsuariosProvider({ children }: Props) {
   const editarUsuario = useCallback(
     async (id: string | number, usuarioActualizado: UsuarioFormulario) => {
       const idTexto = String(id);
-      const usuarioAnterior = usuarios.find((usuario) => String(usuario.id) === idTexto);
+      const usuarioAnterior = usuarios.find(
+        (usuario) => String(usuario.id) === idTexto,
+      );
 
       try {
         const bodegaIds =
@@ -276,23 +320,23 @@ export function UsuariosProvider({ children }: Props) {
             ? []
             : obtenerIdsBodegas(usuarioActualizado.bodegasAsignadas);
 
-        if (usuarioActualizado.rol === "admin" && usuarioAnterior?.rol !== "admin") {
-          await clienteApi.delete(`/asignaciones/usuario/${idTexto}`);
+        if (
+          usuarioActualizado.rol === "admin" &&
+          usuarioAnterior?.rol !== "admin"
+        ) {
+          await eliminarAsignacionesUsuarioApi(idTexto);
         }
 
-        const { data } = await clienteApi.patch<UsuarioBackend>(
-          `/usuarios/${idTexto}`,
-          {
-            nombre: usuarioActualizado.nombre.trim(),
-            telefono: usuarioActualizado.telefono?.trim() || "",
-            rol: convertirRolFrontend(usuarioActualizado.rol),
-          },
-        );
+        const data = await editarUsuarioApi(idTexto, {
+          horarioAcceso: usuarioActualizado.horarioAcceso ?? null,
+          nombre: usuarioActualizado.nombre.trim(),
+          correo: usuarioActualizado.correo.trim().toLowerCase(),
+          telefono: usuarioActualizado.telefono?.trim() || "",
+          rol: convertirRolFrontend(usuarioActualizado.rol),
+        });
 
         if (usuarioActualizado.rol !== "admin") {
-          await clienteApi.put(`/asignaciones/usuario/${idTexto}`, {
-            bodegaIds,
-          });
+          await reemplazarAsignacionesUsuarioApi(idTexto, bodegaIds);
         }
 
         await recargarUsuarios();
@@ -321,11 +365,9 @@ export function UsuariosProvider({ children }: Props) {
   const cambiarEstadoUsuario = useCallback(
     async (id: string | number, estado: EstadoUsuario) => {
       try {
-        const { data } = await clienteApi.patch<UsuarioBackend>(
-          `/usuarios/${String(id)}/estado`,
-          { estado },
-        );
+        const data = await cambiarEstadoUsuarioApi(String(id), estado);
         await recargarUsuarios();
+
         const rol = convertirRolBackend(data.rol);
         return {
           id: data.id,
@@ -344,10 +386,28 @@ export function UsuariosProvider({ children }: Props) {
     [recargarUsuarios],
   );
 
+  const configurarAccesoTemporalUsuario = useCallback(async (id: string | number, permitido: boolean) => {
+    try {
+      await configurarAccesoTemporalApi(String(id), permitido);
+      await recargarUsuarios();
+    } catch (error) {
+      throw new Error(obtenerMensajeError(error));
+    }
+  }, [recargarUsuarios]);
+
+  const cancelarAccesoTemporalUsuario = useCallback(async (id: string | number) => {
+    try {
+      await cancelarAccesoTemporalApi(String(id));
+      await recargarUsuarios();
+    } catch (error) {
+      throw new Error(obtenerMensajeError(error));
+    }
+  }, [recargarUsuarios]);
+
   const eliminarUsuario = useCallback(
     async (id: string | number) => {
       try {
-        await clienteApi.delete(`/usuarios/${String(id)}`);
+        await eliminarUsuarioApi(String(id));
         await recargarUsuarios();
       } catch (error) {
         throw new Error(obtenerMensajeError(error));
@@ -363,10 +423,11 @@ export function UsuariosProvider({ children }: Props) {
       codigoAdministradorGeneral: string,
     ) => {
       try {
-        await clienteApi.patch(`/usuarios/${String(id)}/codigo`, {
-          nuevoCodigo: nuevoCodigo.trim(),
-          codigoAdministradorGeneral: codigoAdministradorGeneral.trim(),
-        });
+        await restablecerCodigoAccesoApi(
+          String(id),
+          nuevoCodigo.trim(),
+          codigoAdministradorGeneral.trim(),
+        );
       } catch (error) {
         throw new Error(obtenerMensajeError(error));
       }
@@ -389,6 +450,8 @@ export function UsuariosProvider({ children }: Props) {
       agregarUsuario,
       editarUsuario,
       cambiarEstadoUsuario,
+      configurarAccesoTemporalUsuario,
+      cancelarAccesoTemporalUsuario,
       eliminarUsuario,
       obtenerUsuarioPorId,
       restablecerCodigoAcceso,
@@ -401,6 +464,8 @@ export function UsuariosProvider({ children }: Props) {
       agregarUsuario,
       editarUsuario,
       cambiarEstadoUsuario,
+      configurarAccesoTemporalUsuario,
+      cancelarAccesoTemporalUsuario,
       eliminarUsuario,
       obtenerUsuarioPorId,
       restablecerCodigoAcceso,

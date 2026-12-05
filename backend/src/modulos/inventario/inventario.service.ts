@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import {
+  In,
   Repository,
   SelectQueryBuilder,
 } from "typeorm";
@@ -14,12 +15,14 @@ import { UsuarioBodega } from "../asignaciones/entities/usuario-bodega.entity";
 import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.interface";
 import { Bodega } from "../bodegas/entities/bodega.entity";
 import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
+import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Producto } from "../productos/entities/producto.entity";
 import { EstadoBienProducto } from "../productos/enums/estado-bien-producto.enum";
 import { EstadoProducto } from "../productos/enums/estado-producto.enum";
 import { TipoProducto } from "../productos/enums/tipo-producto.enum";
 import { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
 import { AjustarExistenciaDto } from "./dto/ajustar-existencia.dto";
+import { MovimientosService } from "../movimientos/movimientos.service";
 import { FiltrarInventarioDto } from "./dto/filtrar-inventario.dto";
 import { RegistrarInventarioInicialDto } from "./dto/registrar-inventario-inicial.dto";
 import { Existencia } from "./entities/existencia.entity";
@@ -81,6 +84,27 @@ export interface InventarioFrontendItem {
   producto: ProductoInventarioPublico;
 }
 
+
+export interface StockSupervisorItem {
+  existenciaId: string;
+  productoId: string;
+  codigo: string;
+  descripcion: string;
+  categoria: string;
+  unidad: string;
+  cantidad: number;
+  bodegaStockId: string;
+  area: {
+    id: string;
+    nombre: string;
+  };
+  destinos: Array<{
+    id: string;
+    nombre: string;
+  }>;
+  producto: ProductoInventarioPublico;
+}
+
 @Injectable()
 export class InventarioService {
   constructor(
@@ -92,6 +116,7 @@ export class InventarioService {
     private readonly bodegasRepository: Repository<Bodega>,
     @InjectRepository(UsuarioBodega)
     private readonly asignacionesRepository: Repository<UsuarioBodega>,
+    private readonly movimientosService: MovimientosService,
   ) {}
 
   async listar(
@@ -101,6 +126,9 @@ export class InventarioService {
       this.crearConsultaBase(),
       filtros,
     )
+      .andWhere("bodega.tipo <> :tipoStockSupervisor", {
+        tipoStockSupervisor: TipoBodega.STOCK_SUPERVISOR,
+      })
       .orderBy("bodega.nombre", "ASC")
       .addOrderBy("producto.nombre", "ASC")
       .getMany();
@@ -118,6 +146,14 @@ export class InventarioService {
       this.crearConsultaBase(),
       filtros,
     )
+      .andWhere(
+        `(bodega.tipo <> :tipoStockSupervisor
+          OR producto.tipoProducto = :tipoNoConsumible)`,
+        {
+          tipoStockSupervisor: TipoBodega.STOCK_SUPERVISOR,
+          tipoNoConsumible: TipoProducto.NO_CONSUMIBLE,
+        },
+      )
       .andWhere("producto.estado = :estadoProducto", {
         estadoProducto: EstadoProducto.ACTIVO,
       })
@@ -160,9 +196,7 @@ export class InventarioService {
       return this.listar({});
     }
 
-    const bodegaIds = await this.obtenerBodegasAsignadas(
-      usuario.id,
-    );
+    const bodegaIds = await this.obtenerBodegasAcceso(usuario);
 
     if (bodegaIds.length === 0) {
       return [];
@@ -181,53 +215,182 @@ export class InventarioService {
     );
   }
 
-  async registrarInicial(
-    dto: RegistrarInventarioInicialDto,
-  ): Promise<ExistenciaPublica> {
-    const producto = await this.obtenerProducto(dto.productoId);
-    const bodega = await this.obtenerBodega(dto.bodegaId);
+  async listarStockSupervisor(
+    usuario: UsuarioAutenticado,
+  ): Promise<StockSupervisorItem[]> {
+    if (usuario.rol !== RolUsuario.SUPERVISOR) {
+      throw new ForbiddenException(
+        "Solo los Supervisores pueden consultar sus productos en stock.",
+      );
+    }
 
-    this.validarProductoActivo(producto);
-    this.validarBodegaActiva(bodega);
-
-    const existente = await this.existenciasRepository.findOne({
+    const stocks = await this.bodegasRepository.find({
       where: {
-        productoId: dto.productoId,
-        bodegaId: dto.bodegaId,
+        tipo: TipoBodega.STOCK_SUPERVISOR,
+        supervisorId: usuario.id,
+        estado: EstadoBodega.ACTIVA,
+      },
+      relations: {
+        bodegaPadre: true,
+      },
+      order: {
+        createdAt: "ASC",
       },
     });
 
+    if (stocks.length === 0) {
+      return [];
+    }
+
+    const stockIds = stocks.map((stock) => stock.id);
+    const stocksPorId = new Map(
+      stocks.map((stock) => [stock.id, stock]),
+    );
+    const areaIds = Array.from(
+      new Set(
+        stocks
+          .map((stock) => stock.bodegaPadreId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    const sucursales =
+      areaIds.length > 0
+        ? await this.bodegasRepository.find({
+            where: {
+              bodegaPadreId: In(areaIds),
+              tipo: TipoBodega.SUCURSAL,
+              estado: EstadoBodega.ACTIVA,
+            },
+            order: {
+              nombre: "ASC",
+            },
+          })
+        : [];
+
+    const sucursalesPorArea = new Map<string, Bodega[]>();
+
+    sucursales.forEach((sucursal) => {
+      if (!sucursal.bodegaPadreId) return;
+      const actuales = sucursalesPorArea.get(sucursal.bodegaPadreId) || [];
+      actuales.push(sucursal);
+      sucursalesPorArea.set(sucursal.bodegaPadreId, actuales);
+    });
+
+    const existencias = await this.crearConsultaBase()
+      .where("existencia.bodegaId IN (:...stockIds)", { stockIds })
+      .andWhere("existencia.cantidad > 0")
+      .andWhere("producto.estado = :estadoProducto", {
+        estadoProducto: EstadoProducto.ACTIVO,
+      })
+      .andWhere("producto.estadoBien <> :estadoBienBaja", {
+        estadoBienBaja: EstadoBienProducto.BAJA,
+      })
+      .orderBy("producto.nombre", "ASC")
+      .getMany();
+
+    return existencias.map((existencia) => {
+      const stock = stocksPorId.get(existencia.bodegaId);
+      const area = stock?.bodegaPadre;
+
+      if (!stock || !area) {
+        throw new ConflictException(
+          "Existe un stock de Supervisor sin bodega principal asociada.",
+        );
+      }
+
+      return {
+        existenciaId: existencia.id,
+        productoId: existencia.producto.id,
+        codigo: existencia.producto.codigo,
+        descripcion: existencia.producto.nombre,
+        categoria: existencia.producto.categoria.nombre,
+        unidad: existencia.producto.unidad,
+        cantidad: existencia.cantidad,
+        bodegaStockId: stock.id,
+        area: {
+          id: area.id,
+          nombre: area.nombre,
+        },
+        destinos: (() => {
+          const sucursalesArea = sucursalesPorArea.get(area.id) || [];
+          const opciones = ["Bodega Limpieza", "Bodega Oficina"].includes(area.nombre)
+            ? [area, ...sucursalesArea]
+            : sucursalesArea.length > 0 ? sucursalesArea : [area];
+          return opciones.map((destino) => ({ id: destino.id, nombre: destino.nombre }));
+        })(),
+        producto: this.convertirProductoInventario(existencia),
+      };
+    });
+  }
+
+  async registrarInicial(
+    dto: RegistrarInventarioInicialDto,
+    usuario: UsuarioAutenticado,
+  ): Promise<ExistenciaPublica> {
+    // Compatibilidad: la ruta histórica conserva su respuesta, pero ya no
+    // modifica existencias sin generar un movimiento de auditoría.
+    const bodega = await this.obtenerBodega(dto.bodegaId);
+    if (bodega.tipo !== TipoBodega.INVENTARIO_GENERAL) {
+      throw new ConflictException(
+        "El registro inicial solo puede realizarse en Inventario General.",
+      );
+    }
+    const existente = await this.existenciasRepository.findOne({
+      where: { productoId: dto.productoId, bodegaId: dto.bodegaId },
+    });
     if (existente) {
       throw new ConflictException(
         "Ya existe un registro de inventario para ese producto en la bodega seleccionada.",
       );
     }
 
-    const existencia = this.existenciasRepository.create({
-      productoId: dto.productoId,
-      bodegaId: dto.bodegaId,
-      cantidad: dto.cantidad,
+    if (dto.cantidad > 0) {
+      await this.movimientosService.registrarEntrada(
+        {
+          productoId: dto.productoId,
+          bodegaDestinoId: dto.bodegaId,
+          cantidad: dto.cantidad,
+          observacion: "Registro inicial de inventario",
+        },
+        usuario,
+      );
+    } else {
+      await this.movimientosService.registrarAjuste(
+        {
+          productoId: dto.productoId,
+          bodegaId: dto.bodegaId,
+          cantidadNueva: 0,
+          observacion: "Registro inicial de inventario sin existencias",
+        },
+        usuario,
+      );
+    }
+
+    const guardada = await this.existenciasRepository.findOne({
+      where: { productoId: dto.productoId, bodegaId: dto.bodegaId },
     });
-
-    const guardada =
-      await this.existenciasRepository.save(existencia);
-
+    if (!guardada) {
+      throw new NotFoundException("No se pudo consultar el inventario registrado.");
+    }
     return this.buscarPorId(guardada.id);
   }
 
   async ajustar(
     id: string,
     dto: AjustarExistenciaDto,
+    usuario: UsuarioAutenticado,
   ): Promise<ExistenciaPublica> {
     const existencia = await this.obtenerPorId(id);
-
-    this.validarProductoActivo(existencia.producto);
-    this.validarBodegaActiva(existencia.bodega);
-
-    existencia.cantidad = dto.cantidad;
-
-    await this.existenciasRepository.save(existencia);
-
+    await this.movimientosService.registrarAjuste(
+      {
+        productoId: existencia.productoId,
+        bodegaId: existencia.bodegaId,
+        cantidadNueva: dto.cantidad,
+        observacion: dto.observacion?.trim() || "Ajuste de inventario",
+      },
+      usuario,
+    );
     return this.buscarPorId(id);
   }
 
@@ -242,6 +405,7 @@ export class InventarioService {
       .leftJoinAndSelect("existencia.producto", "producto")
       .leftJoinAndSelect("producto.categoria", "categoria")
       .leftJoinAndSelect("existencia.bodega", "bodega")
+      .leftJoinAndSelect("bodega.bodegaPadre", "bodegaPadre")
       .leftJoinAndSelect("bodega.asignaciones", "asignacionBodega")
       .leftJoinAndSelect("asignacionBodega.usuario", "usuarioAsignado")
       .distinct(true);
@@ -319,9 +483,7 @@ export class InventarioService {
       return;
     }
 
-    const bodegaIds = await this.obtenerBodegasAsignadas(
-      usuario.id,
-    );
+    const bodegaIds = await this.obtenerBodegasAcceso(usuario);
 
     const inventarioGeneral = await this.bodegasRepository.findOne({
       where: {
@@ -424,6 +586,37 @@ export class InventarioService {
     );
   }
 
+  private async obtenerBodegasAcceso(
+    usuario: UsuarioAutenticado,
+  ): Promise<string[]> {
+    const asignadas = await this.obtenerBodegasAsignadas(usuario.id);
+
+    if (
+      usuario.rol !== RolUsuario.SUPERVISOR ||
+      asignadas.length === 0
+    ) {
+      return asignadas;
+    }
+
+    const sucursales = await this.bodegasRepository.find({
+      where: {
+        bodegaPadreId: In(asignadas),
+        tipo: TipoBodega.SUCURSAL,
+        estado: EstadoBodega.ACTIVA,
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return Array.from(
+      new Set([
+        ...asignadas,
+        ...sucursales.map((sucursal) => sucursal.id),
+      ]),
+    );
+  }
+
   private async validarAccesoABodega(
     usuario: UsuarioAutenticado,
     bodegaId: string,
@@ -432,14 +625,9 @@ export class InventarioService {
       return;
     }
 
-    const asignacion = await this.asignacionesRepository.findOne({
-      where: {
-        usuarioId: usuario.id,
-        bodegaId,
-      },
-    });
+    const permitidas = await this.obtenerBodegasAcceso(usuario);
 
-    if (!asignacion) {
+    if (!permitidas.includes(bodegaId)) {
       throw new ForbiddenException(
         "No tienes acceso al inventario de esta bodega.",
       );
@@ -459,6 +647,14 @@ export class InventarioService {
       asignacion?.usuario?.nombre ??
       "Sin asignar"
     );
+  }
+
+  private obtenerNombreBodegaVisible(existencia: Existencia): string {
+    if (existencia.bodega.tipo !== TipoBodega.STOCK_SUPERVISOR) {
+      return existencia.bodega.nombre;
+    }
+
+    return existencia.bodega.bodegaPadre?.nombre ?? "Bodega asignada";
   }
 
   private convertirProductoInventario(
@@ -483,7 +679,7 @@ export class InventarioService {
       color: producto.color,
       dimensiones: producto.dimensiones,
       estadoBien: producto.estadoBien,
-      ubicacion: existencia.bodega.nombre,
+      ubicacion: this.obtenerNombreBodegaVisible(existencia),
       custodioActual,
       procedencia: producto.procedencia,
       codigoUleam: producto.codigoUleam,
@@ -529,7 +725,7 @@ export class InventarioService {
       categoria: producto.categoria.nombre,
       unidad: producto.unidad,
       cantidad: existencia.cantidad,
-      bodega: existencia.bodega.nombre,
+      bodega: this.obtenerNombreBodegaVisible(existencia),
       fechaAsignacion: existencia.createdAt.toISOString().slice(0, 10),
       producto,
     };

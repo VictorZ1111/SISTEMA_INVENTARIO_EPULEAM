@@ -1,7 +1,11 @@
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
+  Download,
   Paintbrush,
+  RotateCcw,
   Search,
   X,
 } from "lucide-react";
@@ -13,46 +17,29 @@ import TablaBase from "../../componentes/TablaBase";
 import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
 
 import { useAuth } from "../../contexto/AuthContext";
+import { obtenerBodegasAccesoUsuario } from "../../dominio/bodegas";
+import { LIMITE_REVERSA_MS } from "../../dominio/reversiones";
+import {
+  normalizarTipoMovimiento,
+  obtenerTextoMovimiento,
+} from "../../dominio/movimientos";
 import { useInventario } from "../../contexto/InventarioContext";
-import type { Movimiento, TipoMovimiento } from "../../tipos/movimiento";
+import type { Movimiento } from "../../tipos/movimiento";
+import { generarReporteMovimientoPdf } from "../../utilidades/reportesMovimientos";
+import {
+  formatearFechaMovimiento,
+  obtenerFechaHoraOrden,
+  obtenerFechaIso,
+} from "../../utilidades/fechas";
 
-type FiltroTipoMovimiento = "todos" | "transferencia" | "baja" | "modificacion";
+
+type FiltroTipoMovimiento =
+  | "todos"
+  | "transferencia"
+  | "baja"
+  | "modificacion"
+  | "devolucion";
 type OrdenMovimientos = "recientes" | "antiguos" | "az" | "za";
-
-const SUCURSALES_TASTY = [
-  "Tasty 1",
-  "Tasty 2",
-  "Tasty 3",
-  "Tasty 4",
-  "Tasty 5",
-];
-
-function esBodegaGastronomia(bodega: string) {
-  const nombre = normalizarTexto(bodega);
-  return nombre.includes("gastronomia");
-}
-
-function expandirBodegasAcceso(bodegas: string[]) {
-  const bodegasExpandidas = [...bodegas];
-
-  if (bodegas.some(esBodegaGastronomia)) {
-    bodegasExpandidas.push(...SUCURSALES_TASTY);
-  }
-
-  return Array.from(new Set(bodegasExpandidas.filter(Boolean)));
-}
-
-function obtenerBodegasUsuario(
-  usuario: ReturnType<typeof useAuth>["usuarioActual"],
-) {
-  const bodegas = usuario?.bodegasAsignadas?.length
-    ? usuario.bodegasAsignadas
-    : usuario?.bodegaAsignada
-      ? [usuario.bodegaAsignada]
-      : [];
-
-  return expandirBodegasAcceso(Array.from(new Set(bodegas.filter(Boolean))));
-}
 
 function limpiarNombreBodega(bodega: string) {
   if (bodega === "EPULEAM EP") return "Inventario General";
@@ -69,57 +56,8 @@ function normalizarTexto(texto: string) {
     .replace(/\s+/g, " ");
 }
 
-function normalizarTipoMovimiento(
-  tipo: TipoMovimiento,
-): FiltroTipoMovimiento | "entrada" {
-  if (tipo === "salida") return "transferencia";
-  if (tipo === "ajuste") return "modificacion";
-  if (["entrada", "transferencia", "modificacion", "baja"].includes(tipo)) {
-    return tipo as FiltroTipoMovimiento | "entrada";
-  }
-  return "transferencia";
-}
-
-function obtenerTextoMovimiento(tipo: TipoMovimiento) {
-  const tipoNormalizado = normalizarTipoMovimiento(tipo);
-
-  if (tipoNormalizado === "transferencia") return "Transferencia";
-  if (tipoNormalizado === "entrada") return "Entrada";
-  if (tipoNormalizado === "baja") return "Baja";
-  if (tipoNormalizado === "modificacion") return "Modificación";
-  return "Movimiento";
-}
-
-function obtenerFechaIso(fecha: string) {
-  const coincidencia = fecha.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (coincidencia) return coincidencia[1];
-
-  const fechaConvertida = new Date(fecha);
-  if (Number.isNaN(fechaConvertida.getTime())) return "";
-
-  const anio = fechaConvertida.getFullYear();
-  const mes = String(fechaConvertida.getMonth() + 1).padStart(2, "0");
-  const dia = String(fechaConvertida.getDate()).padStart(2, "0");
-  return `${anio}-${mes}-${dia}`;
-}
-
-function obtenerFechaHoraOrden(movimiento: Movimiento) {
-  const valorFecha = movimiento.createdAt || movimiento.fecha;
-  const fechaConvertida = new Date(valorFecha);
-
-  if (!Number.isNaN(fechaConvertida.getTime())) {
-    return fechaConvertida.getTime();
-  }
-
-  return 0;
-}
-
-function formatearFechaMovimiento(fecha: string) {
-  const fechaIso = obtenerFechaIso(fecha);
-  if (!fechaIso) return fecha;
-
-  const [anio, mes, dia] = fechaIso.split("-");
-  return `${dia}/${mes}/${anio}`;
+function obtenerAreaMovimientoStock(texto: string) {
+  return normalizarTexto(texto).replace(/^productos en stock - /, "");
 }
 
 function esMovimientoModificacionDeSolicitud(movimiento: Movimiento) {
@@ -146,11 +84,12 @@ function limpiarObservacionMovimiento(observacion: string) {
 
 
 function MovimientosSupervisor() {
+  const { abreviarUnidad } = useConfiguracion();
   const { usuarioActual } = useAuth();
-  const { movimientos, productos } = useInventario();
+  const { movimientos, productos, reversarMovimientoSolicitud } = useInventario();
 
   const bodegasUsuario = useMemo(
-    () => obtenerBodegasUsuario(usuarioActual),
+    () => obtenerBodegasAccesoUsuario(usuarioActual),
     [usuarioActual],
   );
 
@@ -162,6 +101,13 @@ function MovimientosSupervisor() {
   const [detalleMovimiento, setDetalleMovimiento] = useState<Movimiento | null>(
     null,
   );
+  const [movimientoReversar, setMovimientoReversar] =
+    useState<Movimiento | null>(null);
+  const [motivoReversion, setMotivoReversion] = useState("");
+  const [mensajeSistema, setMensajeSistema] = useState<{
+    tipo: "exito" | "error";
+    texto: string;
+  } | null>(null);
 
   const movimientosUsuario = useMemo(() => {
     const bodegasNormalizadas = bodegasUsuario.map(normalizarTexto);
@@ -173,16 +119,22 @@ function MovimientosSupervisor() {
         return false;
       }
 
-      if (tipoNormalizado === "modificacion" && !esMovimientoModificacionDeSolicitud(movimiento)) {
+      if (
+        tipoNormalizado === "modificacion" &&
+        !esMovimientoModificacionDeSolicitud(movimiento) &&
+        !movimiento.movimientoOriginalId
+      ) {
         return false;
       }
 
       const origen = normalizarTexto(movimiento.origen);
       const destino = normalizarTexto(movimiento.destino);
+      const areaStock = obtenerAreaMovimientoStock(movimiento.origen);
 
       return (
         bodegasNormalizadas.includes(origen) ||
-        bodegasNormalizadas.includes(destino)
+        bodegasNormalizadas.includes(destino) ||
+        bodegasNormalizadas.includes(areaStock)
       );
     });
   }, [movimientos, bodegasUsuario]);
@@ -202,7 +154,9 @@ function MovimientosSupervisor() {
       const coincideBodega =
         bodegaFiltro === "todas" ||
         normalizarTexto(movimiento.origen) === normalizarTexto(bodegaFiltro) ||
-        normalizarTexto(movimiento.destino) === normalizarTexto(bodegaFiltro);
+        normalizarTexto(movimiento.destino) === normalizarTexto(bodegaFiltro) ||
+        obtenerAreaMovimientoStock(movimiento.origen) ===
+          normalizarTexto(bodegaFiltro);
       const coincideFecha =
         fechaFiltro === "" || obtenerFechaIso(movimiento.fecha) === fechaFiltro;
 
@@ -271,8 +225,76 @@ function MovimientosSupervisor() {
     ? obtenerProductoMovimiento(detalleMovimiento)
     : undefined;
 
+  const movimientoEstaDentroDeTiempo = (movimiento: Movimiento) => {
+    const fecha = new Date(movimiento.createdAt || movimiento.fecha).getTime();
+    if (Number.isNaN(fecha)) return false;
+    return Date.now() - fecha <= LIMITE_REVERSA_MS;
+  };
+
+  const movimientoYaFueReversado = (movimiento: Movimiento) =>
+    movimientos.some(
+      (item) => item.movimientoOriginalId === String(movimiento.id),
+    );
+
+  const esMovimientoConReversa = (movimiento: Movimiento) => {
+    const tipo = normalizarTipoMovimiento(movimiento.tipo);
+    return (
+      (tipo === "transferencia" ||
+        tipo === "devolucion" ||
+        tipo === "baja") &&
+      movimiento.cantidad > 0
+    );
+  };
+
+  const puedeReversarMovimiento = (movimiento: Movimiento) =>
+    esMovimientoConReversa(movimiento) &&
+    movimientoEstaDentroDeTiempo(movimiento) &&
+    !movimientoYaFueReversado(movimiento);
+
+  const obtenerTituloReversionMovimiento = (movimiento: Movimiento) => {
+    if (!esMovimientoConReversa(movimiento)) {
+      return "Este movimiento no requiere reversión";
+    }
+    if (movimientoYaFueReversado(movimiento)) {
+      return "Este movimiento ya fue reversado";
+    }
+    if (!movimientoEstaDentroDeTiempo(movimiento)) {
+      return "Tiempo vencido: solo se puede reversar durante 3 horas";
+    }
+    return "Reversar movimiento";
+  };
+
+  const mostrarMensaje = (tipo: "exito" | "error", texto: string) => {
+    setMensajeSistema({ tipo, texto });
+    window.setTimeout(() => setMensajeSistema(null), 3000);
+  };
+
+  const confirmarReversionMovimiento = async () => {
+    if (!movimientoReversar) return;
+
+    const resultado = await reversarMovimientoSolicitud(
+      movimientoReversar.id,
+      motivoReversion,
+    );
+
+    if (!resultado.exito) {
+      mostrarMensaje("error", resultado.mensaje);
+      return;
+    }
+
+    setMovimientoReversar(null);
+    setMotivoReversion("");
+    mostrarMensaje("exito", resultado.mensaje);
+  };
+
   return (
     <div className="pagina-admin pagina-responsable">
+      {mensajeSistema ? (
+        <div className={`mensaje-flotante mensaje-flotante-${mensajeSistema.tipo}`}>
+          {mensajeSistema.texto}
+        </div>
+      ) : null}
+
       <EncabezadoPagina
         titulo="Movimientos"
         descripcion="Consulta el historial relacionado con tus bodegas asignadas."
@@ -303,6 +325,7 @@ function MovimientosSupervisor() {
             opciones={[
               { valor: "todos", texto: "Todos los tipos" },
               { valor: "transferencia", texto: "Transferencias" },
+              { valor: "devolucion", texto: "Devoluciones" },
               { valor: "modificacion", texto: "Modificaciones" },
               { valor: "baja", texto: "Bajas" },
             ]}
@@ -381,7 +404,7 @@ function MovimientosSupervisor() {
                     <td>{movimiento.producto}</td>
                     <td>{limpiarNombreBodega(movimiento.origen)}</td>
                     <td>{limpiarNombreBodega(movimiento.destino)}</td>
-                    <td>{movimiento.cantidad}</td>
+                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
                     <td>
                       {productos.find(
                         (producto) =>
@@ -406,6 +429,29 @@ function MovimientosSupervisor() {
                         >
                           !
                         </button>
+                        <button
+                          className="boton-icono-tabla"
+                          type="button"
+                          title="Descargar reporte PDF"
+                          onClick={() => generarReporteMovimientoPdf(movimiento, abreviarUnidad)}
+                        >
+                          <Download size={18} />
+                        </button>
+
+                        {esMovimientoConReversa(movimiento) ? (
+                          <button
+                            className="boton-icono-tabla boton-icono-reversar"
+                            type="button"
+                            title={obtenerTituloReversionMovimiento(movimiento)}
+                            disabled={!puedeReversarMovimiento(movimiento)}
+                            onClick={() => {
+                              setMovimientoReversar(movimiento);
+                              setMotivoReversion("");
+                            }}
+                          >
+                            <RotateCcw size={17} />
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -416,72 +462,72 @@ function MovimientosSupervisor() {
       </section>
 
       {detalleMovimiento && (
+      <FichaInformacion
+        titulo="Detalle del movimiento"
+        descripcion="Información registrada en el historial del sistema."
+        codigo={productoDetalle?.codigo || "No registrado"}
+        nombre={detalleMovimiento.producto}
+        estado={<span className={`badge-movimiento badge-movimiento-${normalizarTipoMovimiento(detalleMovimiento.tipo)}`}>{obtenerTextoMovimiento(detalleMovimiento.tipo)}</span>}
+        secciones={[
+          { titulo: "Datos del movimiento", campos: [
+            { etiqueta: "Código ULEAM", valor: productoDetalle?.codigoUleam || "No registrado" },
+            { etiqueta: "Cantidad", valor: `${detalleMovimiento.cantidad} ${detalleMovimiento.unidad ? abreviarUnidad(detalleMovimiento.unidad) : ""}` },
+            { etiqueta: "Fecha", valor: detalleMovimiento.fecha },
+            { etiqueta: "Registra", valor: detalleMovimiento.usuario }
+          ] },
+          { titulo: "Origen y destino", campos: [
+            { etiqueta: "Origen", valor: limpiarNombreBodega(detalleMovimiento.origen) },
+            { etiqueta: "Destino", valor: limpiarNombreBodega(detalleMovimiento.destino) }
+          ] }
+        ]}
+        observaciones={[
+          { titulo: "Observación", contenido: limpiarObservacionMovimiento(detalleMovimiento.observacion || "") || "Sin observación" }
+        ]}
+        onCerrar={() => setDetalleMovimiento(null)}
+      />
+      )}
+
+      {movimientoReversar ? (
         <div className="modal-fondo">
-          <div className="modal-contenedor modal-detalle-movimiento modal-responsable-detalle">
+          <div className="modal-contenedor modal-confirmacion-solicitud modal-confirmacion-reversion">
             <div className="modal-header">
               <div>
-                <h2>Detalle del movimiento</h2>
-                <p>Información registrada en el historial del sistema.</p>
+                <h2>Reversar movimiento</h2>
+                <p>Esta acción devolverá el producto a su ubicación anterior y dejará registro de la corrección.</p>
               </div>
-
-              <div className="modal-solicitud-header-acciones">
-                <span
-                  className={`badge-movimiento badge-movimiento-${normalizarTipoMovimiento(detalleMovimiento.tipo)}`}
-                >
-                  {obtenerTextoMovimiento(detalleMovimiento.tipo)}
-                </span>
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setDetalleMovimiento(null)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
+              <button
+                className="modal-cerrar"
+                type="button"
+                onClick={() => {
+                  setMovimientoReversar(null);
+                  setMotivoReversion("");
+                }}
+              >
+                <X size={20} />
+              </button>
             </div>
 
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código del producto</span>
-                <strong>{productoDetalle?.codigo || "No registrado"}</strong>
+            <div className="formulario-modal formulario-reversion-solicitud">
+              <div className="detalle-producto-grid detalle-reversion-grid">
+                <div className="detalle-producto-item">
+                  <span>Bien</span>
+                  <strong>{movimientoReversar.producto}</strong>
+                </div>
+                <div className="detalle-producto-item">
+                  <span>Cantidad</span>
+                  <strong>{movimientoReversar.cantidad}</strong>
+                </div>
               </div>
-              <div>
-                <span>Código ULEAM</span>
-                <strong>
-                  {productoDetalle?.codigoUleam || "No registrado"}
-                </strong>
-              </div>
-              <div>
-                <span>Producto</span>
-                <strong>{detalleMovimiento.producto}</strong>
-              </div>
-              <div>
-                <span>Cantidad</span>
-                <strong>{detalleMovimiento.cantidad}</strong>
-              </div>
-              <div>
-                <span>Origen</span>
-                <strong>{limpiarNombreBodega(detalleMovimiento.origen)}</strong>
-              </div>
-              <div>
-                <span>Destino</span>
-                <strong>
-                  {limpiarNombreBodega(detalleMovimiento.destino)}
-                </strong>
-              </div>
-              <div>
-                <span>Registra</span>
-                <strong>{detalleMovimiento.usuario}</strong>
-              </div>
-              <div>
-                <span>Fecha</span>
-                <strong>{detalleMovimiento.fecha}</strong>
-              </div>
-              <div className="detalle-completo detalle-observacion-solicitud">
-                <span>Observación</span>
-                <strong>
-                  {limpiarObservacionMovimiento(detalleMovimiento.observacion || "") || "Sin observación"}
-                </strong>
+
+              <div className="campo-formulario campo-completo">
+                <label>Motivo de reversión *</label>
+                <textarea
+                  rows={3}
+                  maxLength={255}
+                  value={motivoReversion}
+                  onChange={(event) => setMotivoReversion(event.target.value)}
+                  placeholder="Escribe el motivo de la corrección"
+                />
               </div>
             </div>
 
@@ -489,14 +535,26 @@ function MovimientosSupervisor() {
               <button
                 className="boton-secundario"
                 type="button"
-                onClick={() => setDetalleMovimiento(null)}
+                onClick={() => {
+                  setMovimientoReversar(null);
+                  setMotivoReversion("");
+                }}
               >
-                Cerrar
+                Cancelar
+              </button>
+              <button
+                className="boton-principal"
+                type="button"
+                disabled={!motivoReversion.trim()}
+                onClick={confirmarReversionMovimiento}
+              >
+                Confirmar reversión
               </button>
             </div>
           </div>
         </div>
-      )}
+      ) : null}
+
     </div>
   );
 }

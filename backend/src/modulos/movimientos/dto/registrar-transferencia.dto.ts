@@ -1,5 +1,5 @@
 import {
-  IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -23,10 +23,8 @@ export class RegistrarTransferenciaDto {
   })
   bodegaDestinoId!: string;
 
-  @IsInt({
-    message: "La cantidad debe ser un número entero.",
-  })
-  @Min(1, {
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @Min(0.001, {
     message: "La cantidad debe ser mayor que cero.",
   })
   cantidad!: number;

@@ -1,7 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../contexto/AuthContext";
+import type { RolUsuario } from "../../tipos/usuario";
+import UleamLoader from "../../componentes/UleamLoader";
 
 import imagenFondo from "../../assets/imagenes/EP.png";
 import logoEpuleam from "../../assets/logos/EPULEAM.png";
@@ -9,11 +12,14 @@ import logoUleam from "../../assets/logos/ULEAM.png";
 
 import "../../estilos/login.css";
 
-const DOMINIO_CORREO = "@epuleam.com";
-const REGEX_CODIGO = /^[A-Za-z]{2}\d{5}[^A-Za-z0-9]$/;
+const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// El usuario pidió apreciar al menos un ciclo del logo tras pulsar Ingresar.
+const TIEMPO_MINIMO_LOADER_INGRESO_MS = 1650;
 
 function InicioSesion() {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const volverA: unknown = state?.volverA;
 
   const {
     iniciarSesion,
@@ -23,23 +29,32 @@ function InicioSesion() {
     cargandoSesion,
   } = useAuth();
 
+  const destinoDeSesion = useCallback((rol: RolUsuario) => {
+    const inicio = obtenerRutaPorRol(rol);
+    if (typeof volverA === "string" && !volverA.includes("\\") &&
+        (volverA === inicio || volverA.startsWith(inicio + "/"))) return volverA;
+    return inicio;
+  }, [obtenerRutaPorRol, volverA]);
+
   const [usuarioCorreo, setUsuarioCorreo] = useState("");
   const [codigoAcceso, setCodigoAcceso] = useState("");
+  const [codigoVisible, setCodigoVisible] = useState(false);
   const [mensajeError, setMensajeError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    if (!cargandoSesion && estaAutenticado && usuarioActual) {
-      navigate(obtenerRutaPorRol(usuarioActual.rol), {
+    if (!enviando && !cargandoSesion && estaAutenticado && usuarioActual) {
+      navigate(destinoDeSesion(usuarioActual.rol), {
         replace: true,
       });
     }
   }, [
     cargandoSesion,
+    enviando,
     estaAutenticado,
     usuarioActual,
     navigate,
-    obtenerRutaPorRol,
+    destinoDeSesion,
   ]);
 
   const enviarFormulario = async (event: FormEvent<HTMLFormElement>) => {
@@ -48,33 +63,31 @@ function InicioSesion() {
     const usuarioCorreoLimpio = usuarioCorreo.trim().toLowerCase();
 
     if (!usuarioCorreoLimpio) {
-      setMensajeError("Ingresa el usuario del correo institucional.");
+      setMensajeError("Ingresa el correo institucional completo.");
       return;
     }
 
-    if (usuarioCorreoLimpio.includes("@")) {
-      setMensajeError("Escribe solo lo que va antes de @epuleam.com.");
+    if (!REGEX_CORREO.test(usuarioCorreoLimpio)) {
+      setMensajeError("Escribe el correo completo, por ejemplo usuario@epuleam.com.");
       return;
     }
 
-    if (!REGEX_CODIGO.test(codigoAcceso.trim())) {
-      setMensajeError(
-        "El código debe tener 2 letras, 5 números y 1 carácter especial.",
-      );
+    if (!codigoAcceso.trim()) {
+      setMensajeError("Ingresa tu código de acceso.");
       return;
     }
 
-    const correoCompleto = `${usuarioCorreoLimpio}${DOMINIO_CORREO}`;
+    const correoCompleto = usuarioCorreoLimpio;
 
     setMensajeError("");
+    setCodigoVisible(false);
     setEnviando(true);
+    const inicio = Date.now();
+    let rutaDestino = "";
 
     try {
       const usuario = await iniciarSesion(correoCompleto, codigoAcceso);
-
-      navigate(obtenerRutaPorRol(usuario.rol), {
-        replace: true,
-      });
+      rutaDestino = destinoDeSesion(usuario.rol);
     } catch (error) {
       setMensajeError(
         error instanceof Error
@@ -82,7 +95,17 @@ function InicioSesion() {
           : "No fue posible iniciar sesión.",
       );
     } finally {
+      // El servidor responde en paralelo: solo se mantiene visible el logo
+      // el tiempo restante para que el usuario vea el efecto de dibujo.
+      const restante = Math.max(0, TIEMPO_MINIMO_LOADER_INGRESO_MS - (Date.now() - inicio));
+      if (restante > 0) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, restante));
+      }
       setEnviando(false);
+    }
+
+    if (rutaDestino) {
+      navigate(rutaDestino, { replace: true });
     }
   };
 
@@ -110,82 +133,77 @@ function InicioSesion() {
 
           <form className="formulario-login" onSubmit={enviarFormulario}>
             <div className="grupo-campo">
-              <label>Correo institucional</label>
+              <label htmlFor="correo-institucional-login">Correo institucional</label>
 
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  border: "1px solid #d1d5db",
-                  borderRadius: "12px",
-                  overflow: "hidden",
-                  background: "#ffffff",
-                }}
-              >
-                <input
-                  className="login-input"
-                  type="text"
-                  value={usuarioCorreo}
-                  onChange={(e) => {
-                    setUsuarioCorreo(e.target.value);
-                    setMensajeError("");
-                  }}
-                  placeholder="usuario"
-                  required
-                  disabled={enviando || cargandoSesion}
-                  style={{
-                    border: "none",
-                    borderRadius: 0,
-                    flex: 1,
-                  }}
-                />
-
-                <span
-                  style={{
-                    padding: "0 14px",
-                    height: "100%",
-                    minHeight: "48px",
-                    display: "flex",
-                    alignItems: "center",
-                    background: "#f9fafb",
-                    borderLeft: "1px solid #e5e7eb",
-                    color: "#6b7280",
-                    fontWeight: 700,
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {DOMINIO_CORREO}
-                </span>
-              </div>
-            </div>
-
-            <div className="grupo-campo">
-              <label>Código de acceso</label>
               <input
+                id="correo-institucional-login"
                 className="login-input"
-                type="text"
-                value={codigoAcceso}
-                onChange={(e) => {
-                  setCodigoAcceso(e.target.value);
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                value={usuarioCorreo}
+                onChange={(evento) => {
+                  setUsuarioCorreo(evento.target.value);
                   setMensajeError("");
                 }}
-                placeholder="Ej: AD12345!"
+                placeholder="usuario@epuleam.com"
                 required
                 disabled={enviando || cargandoSesion}
               />
+            </div>
+
+            <div className="grupo-campo">
+              <label htmlFor="codigo-acceso-login">Código de acceso</label>
+              <div className="login-campo-codigo">
+                <input
+                  id="codigo-acceso-login"
+                  className="login-input"
+                  type={codigoVisible ? "text" : "password"}
+                  value={codigoAcceso}
+                  onChange={(e) => {
+                    setCodigoAcceso(e.target.value);
+                    setMensajeError("");
+                  }}
+                  placeholder="Código de acceso"
+                  maxLength={128}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  disabled={enviando || cargandoSesion}
+                />
+                <button
+                  type="button"
+                  className="login-visibilidad-codigo"
+                  aria-controls="codigo-acceso-login"
+                  aria-label={codigoVisible ? "Ocultar código de acceso" : "Mostrar código de acceso"}
+                  onClick={() => setCodigoVisible((visible) => !visible)}
+                  disabled={enviando || cargandoSesion}
+                >
+                  {codigoVisible
+                    ? <EyeOff size={18} aria-hidden="true" />
+                    : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
             </div>
 
             {mensajeError && (
               <div className="mensaje-error-login">{mensajeError}</div>
             )}
 
-            <button
-              className="login-boton"
-              type="submit"
-              disabled={enviando || cargandoSesion}
-            >
-              {enviando ? "Ingresando..." : "Ingresar"}
-            </button>
+            {enviando ? (
+              <div className="login-loader-sustituto" aria-live="polite">
+                <UleamLoader size={118} texto="Ingresando..." />
+              </div>
+            ) : (
+              <button
+                className="login-boton"
+                type="submit"
+                disabled={cargandoSesion}
+              >
+                Ingresar
+              </button>
+            )}
           </form>
         </div>
       </section>

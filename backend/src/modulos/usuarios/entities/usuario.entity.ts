@@ -10,6 +10,7 @@ import {
 
 import { UsuarioBodega } from "../../asignaciones/entities/usuario-bodega.entity";
 import { EstadoUsuario } from "../enums/estado-usuario.enum";
+import type { HorarioSemanal } from "../horarios-acceso";
 import { RolUsuario } from "../enums/rol-usuario.enum";
 
 @Entity({ name: "usuarios" })
@@ -53,6 +54,13 @@ export class Usuario {
   })
   codigoAccesoBusqueda!: string;
 
+  /**
+   * Copia cifrada AES-256-GCM para recuperación supervisada; nunca es parte de UsuarioPublico.
+   * NULL en códigos anteriores a la habilitación de recuperación.
+   */
+  @Column({ name: "codigo_acceso_cifrado", type: "text", nullable: true, select: false })
+  codigoAccesoCifrado!: string | null;
+
   @Column({
     type: "enum",
     enum: RolUsuario,
@@ -74,6 +82,23 @@ export class Usuario {
     default: false,
   })
   esAdministradorGeneral!: boolean;
+
+  @Column({ name: "horario_acceso", type: "jsonb", nullable: true, default: null })
+  horarioAcceso!: HorarioSemanal;
+
+  @Column({ name: "acceso_temporal_permitido", type: "boolean", nullable: true, default: null })
+  accesoTemporalPermitido!: boolean | null;
+
+  @Column({ name: "acceso_temporal_hasta", type: "timestamptz", nullable: true, default: null })
+  accesoTemporalHasta!: Date | null;
+
+  /** Consecutivos de inicio de sesión. Solo el backend puede leerlos o modificarlos. */
+  @Column({ name: "intentos_fallidos_login", type: "integer", default: 0, select: false })
+  intentosFallidosLogin!: number;
+
+  /** Bloqueo del inicio de sesión, independiente del estado de cuenta y del horario de solicitudes. */
+  @Column({ name: "bloqueado_hasta_login", type: "timestamptz", nullable: true, default: null, select: false })
+  bloqueadoHastaLogin!: Date | null;
 
   @OneToMany(
     () => UsuarioBodega,

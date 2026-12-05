@@ -1,3 +1,5 @@
+import AccionesNotificaciones from "./AccionesNotificaciones";
+
 interface Props {
   titulo: string;
   descripcion?: string;
@@ -15,11 +17,10 @@ function EncabezadoPagina({ titulo, descripcion, etiqueta }: Props) {
         )}
       </div>
 
-      {etiqueta && (
-        <span className="etiqueta-encabezado">
-          {etiqueta}
-        </span>
-      )}
+      <div className="encabezado-acciones">
+        {etiqueta && <span className="etiqueta-encabezado">{etiqueta}</span>}
+        <AccionesNotificaciones />
+      </div>
     </div>
   );
 }

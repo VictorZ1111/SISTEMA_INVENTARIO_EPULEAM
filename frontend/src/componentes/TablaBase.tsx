@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
+import UleamLoader from "./UleamLoader";
 
 interface Props {
   titulo?: string;
@@ -12,10 +13,23 @@ function TablaBase({
   titulo,
   columnas,
   children,
-  mensajeVacio = "No se encontraron registros",
+  mensajeVacio,
   accion,
 }: Props) {
-  const estaVacia = !children;
+  const estaVacia = Children.toArray(children).length === 0;
+  const tieneAcciones = columnas.at(-1)?.trim().toLowerCase() === "acciones";
+  const identificador = `${titulo || ""} ${columnas.join(" ")}`.toLowerCase();
+  const mensajeVacioPredeterminado = identificador.includes("solicitud") || identificador.includes("solicitado")
+    ? "Aún no se han registrado solicitudes."
+    : identificador.includes("movimiento") || identificador.includes("tipo movimiento")
+      ? "Aún no se han registrado movimientos."
+      : identificador.includes("usuario") || identificador.includes("correo")
+        ? "Aún no se han registrado usuarios."
+        : identificador.includes("bodega") && !identificador.includes("bien")
+          ? "Aún no se han registrado bodegas."
+          : identificador.includes("bien") || identificador.includes("producto")
+            ? "Aún no se han registrado productos en este inventario."
+            : "Aún no se han registrado elementos en este apartado.";
 
   const columnasCentradas = columnas
     .map((columna, indice) => {
@@ -34,6 +48,8 @@ function TablaBase({
           "pendiente",
           "stock",
           "disponible",
+          "medida",
+          "unidad de medida",
         ].includes(etiqueta);
 
       return esCantidad ? `tabla-columna-centro-${indice + 1}` : null;
@@ -51,7 +67,7 @@ function TablaBase({
       )}
 
       <div className="tabla-contenedor">
-        <table className={columnasCentradas}>
+        <table className={[columnasCentradas, tieneAcciones && "tabla-con-acciones"].filter(Boolean).join(" ")}>
           <thead>
             <tr>
               {columnas.map((columna) => (
@@ -64,7 +80,9 @@ function TablaBase({
             {estaVacia ? (
               <tr>
                 <td colSpan={columnas.length} className="tabla-vacia">
-                  {mensajeVacio}
+                  {mensajeVacio?.trim().toLowerCase().startsWith("cargando")
+                    ? <UleamLoader size={96} texto={mensajeVacio} />
+                    : mensajeVacio ?? mensajeVacioPredeterminado}
                 </td>
               </tr>
             ) : (

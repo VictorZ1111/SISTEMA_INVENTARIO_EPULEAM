@@ -1,0 +1,58 @@
+/* Diseño común de solicitudes: listados sin totales heterogéneos y detalle por grupo. */
+.solicitud-detalle-grupos, .solicitud-detalle-grupo { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.solicitud-detalle-grupos { gap:16px; }
+.solicitud-detalle-grupo > h3 { margin:0; font-size:14px; font-weight:700; color:#334155; }
+.solicitud-detalle-grupo .tabla-card { margin:0; min-width:0; }
+.solicitud-detalle-grupo .tabla-contenedor { max-height:290px; overflow:auto; }
+.solicitud-detalle-grupo .tabla-contenedor table { width:100%; table-layout:auto; }
+.solicitud-detalle-grupo th { white-space:nowrap; }
+.solicitud-detalle-grupo td:first-child { min-width:145px; overflow-wrap:anywhere; }
+.solicitud-detalle-grupo td .badge-solicitud { white-space:nowrap; text-transform:none; }
+/* Las observaciones tienen título y contenido visualmente diferenciados. */
+.ficha-observacion-lateral > p,
+.ficha-informacion:has(.solicitud-detalle-grupos) .ficha-informacion-observacion > p {
+  margin:0; padding:12px 14px; border:1px solid #e2e8f0; border-radius:10px;
+  background:#f8fafc; font-size:14px; color:#334155; white-space:pre-wrap;
+  overflow-wrap:anywhere; line-height:1.5; min-height:44px; box-sizing:border-box;
+}
+.solicitud-aviso-manual { margin:0; padding:10px 12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc; color:#475569; font-size:13px; line-height:1.5; }
+.solicitud-manual-campos.solicitud-manual-campos-compactos { grid-template-columns:minmax(0, 2fr) minmax(100px, 1fr); align-items:end; }
+.solicitud-manual-campos.solicitud-manual-campos-compactos .solicitud-manual-nombre { grid-column:auto; }
+@media(max-width:650px) { .solicitud-manual-campos.solicitud-manual-campos-compactos { grid-template-columns:1fr; } }
+.modal-solicitud-atencion .solicitud-atencion-contenido { min-height:0; overflow:auto; flex:1 1 auto; display:flex; flex-direction:column; gap:16px; padding:14px 30px 16px; }
+.modal-solicitud-atencion .solicitud-atencion-contenido > * { flex-shrink:0; }
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-atencion,
+.modal-solicitud-atencion .solicitud-atencion-contenido .bloque-observacion-admin-solicitud,
+.modal-solicitud-atencion .solicitud-atencion-contenido .solicitud-stock-aviso { margin:0 !important; max-width:100%; }
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-atencion .tabla-contenedor { max-height:290px !important; }
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-atencion :is(th,td):not(:first-child) { text-align:center; }
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-atencion :is(th,td):first-child { text-align:left; }
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-atencion .campo-cantidad { margin-inline:auto; }
+/* Las antiguas reglas de 8 columnas no deben aplicarse a los nuevos listados de 6. */
+.solicitudes-tabla-scroll .tabla-contenedor table :is(th,td):nth-child(1) { width:30% !important; }
+.solicitudes-tabla-scroll .tabla-contenedor table :is(th,td):nth-child(2) { width:22% !important; }
+.solicitudes-tabla-scroll .tabla-contenedor table :is(th,td):nth-child(3) { width:14% !important; }
+.solicitudes-tabla-scroll .tabla-contenedor table :is(th,td):nth-child(4) { width:12% !important; }
+.solicitudes-tabla-scroll .tabla-contenedor table :is(th,td):nth-child(5) { width:12% !important; }
+.solicitudes-tabla-scroll .tabla-contenedor table :is(th,td):nth-child(6) { width:10% !important; text-align:center !important; }
+.solicitudes-rol-tabla-scroll .tabla-contenedor :is(th,td):last-child:not([colspan]) {
+  padding-inline: 12px;
+}
+
+.solicitudes-tabla-scroll .acciones-solicitudes {
+  flex-wrap: wrap;
+}
+@media(max-width:780px) { .modal-solicitud-atencion .solicitud-atencion-contenido { padding-inline:14px; } }
+
+/* El encabezado y el pie del modal permanecen fijos; las tablas conservan su propio scroll. */
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-revision-supervisor :is(th,td):nth-child(4),
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-revision-supervisor :is(th,td):nth-child(5) { min-width:0; }
+.modal-solicitud-atencion .solicitud-atencion-contenido .tabla-solicitud-atencion :is(th,td):nth-child(2) { text-align:left; }
+.solicitud-detalle-grupo .tabla-contenedor thead th { position:sticky; top:0; z-index:2; background:#fff; }
+
+.solicitud-selector-vinculacion {
+  display: grid;
+  gap: 10px;
+  overflow: visible;
+}
+.solicitud-selector-vinculacion p { margin: 0; }

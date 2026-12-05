@@ -1,3 +1,4 @@
+import { cantidadNumerica } from "../../../utilidades/cantidades";
 import {
   Column,
   CreateDateColumn,
@@ -175,20 +176,20 @@ export class Movimiento {
   registroId!: string | null;
 
   @Column({
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
   })
   cantidad!: number;
 
   @Column({
     name: "cantidad_anterior",
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
     nullable: true,
   })
   cantidadAnterior!: number | null;
 
   @Column({
     name: "cantidad_nueva",
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
     nullable: true,
   })
   cantidadNueva!: number | null;

@@ -4,7 +4,8 @@ export type TipoMovimiento =
   | "modificacion"
   | "baja"
   | "salida"
-  | "ajuste";
+  | "ajuste"
+  | "devolucion";
 
 export interface Movimiento {
   id: string | number;
@@ -15,6 +16,7 @@ export interface Movimiento {
   origen: string;
   destino: string;
   cantidad: number;
+  unidad?: string;
   cantidadAnterior?: number | null;
   cantidadNueva?: number | null;
   documento: string;

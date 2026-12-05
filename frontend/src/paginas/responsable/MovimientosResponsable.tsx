@@ -1,9 +1,10 @@
+import { useConfiguracion } from "../../contexto/ConfiguracionContext";
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
   Paintbrush,
   Search,
-  X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -13,50 +14,27 @@ import CampoDesplegable from "../../componentes/CampoDesplegable";
 import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
 
 import { useAuth } from "../../contexto/AuthContext";
+import { obtenerBodegasAccesoUsuario } from "../../dominio/bodegas";
+import {
+  normalizarTipoMovimiento,
+  obtenerTextoMovimiento,
+} from "../../dominio/movimientos";
 import { useInventario } from "../../contexto/InventarioContext";
-import type { Movimiento, TipoMovimiento } from "../../tipos/movimiento";
+import type { Movimiento } from "../../tipos/movimiento";
+import {
+  formatearFechaMovimiento,
+  obtenerFechaHoraOrden,
+  obtenerFechaIso,
+} from "../../utilidades/fechas";
+
 
 type FiltroTipoMovimiento =
   | "todos"
   | "transferencia"
   | "modificacion"
-  | "baja";
+  | "baja"
+  | "devolucion";
 type OrdenMovimientos = "recientes" | "antiguos" | "az" | "za";
-
-const SUCURSALES_TASTY = [
-  "Tasty 1",
-  "Tasty 2",
-  "Tasty 3",
-  "Tasty 4",
-  "Tasty 5",
-];
-
-function esBodegaGastronomia(bodega: string) {
-  const nombre = normalizarTexto(bodega);
-  return nombre.includes("gastronomia");
-}
-
-function expandirBodegasAcceso(bodegas: string[]) {
-  const bodegasExpandidas = [...bodegas];
-
-  if (bodegas.some(esBodegaGastronomia)) {
-    bodegasExpandidas.push(...SUCURSALES_TASTY);
-  }
-
-  return Array.from(new Set(bodegasExpandidas.filter(Boolean)));
-}
-
-function obtenerBodegasUsuario(
-  usuario: ReturnType<typeof useAuth>["usuarioActual"],
-) {
-  const bodegas = usuario?.bodegasAsignadas?.length
-    ? usuario.bodegasAsignadas
-    : usuario?.bodegaAsignada
-      ? [usuario.bodegaAsignada]
-      : [];
-
-  return expandirBodegasAcceso(Array.from(new Set(bodegas.filter(Boolean))));
-}
 
 function limpiarNombreBodega(bodega: string) {
   if (bodega === "EPULEAM EP") return "Inventario General";
@@ -72,29 +50,6 @@ function normalizarTexto(etiqueta: string) {
     .replace(/^bodega\s+/i, "")
     .replace(/\s+/g, " ");
 }
-
-function normalizarTipoMovimiento(
-  tipo: TipoMovimiento,
-): FiltroTipoMovimiento | "entrada" | "modificacion" {
-  if (tipo === "salida") return "transferencia";
-  if (tipo === "ajuste") return "modificacion";
-  if (tipo === "entrada") return "entrada";
-  if (tipo === "modificacion") return "modificacion";
-  if (tipo === "baja") return "baja";
-  if (tipo === "transferencia") return "transferencia";
-  return "transferencia";
-}
-
-function obtenerTextoMovimiento(tipo: TipoMovimiento) {
-  const tipoNormalizado = normalizarTipoMovimiento(tipo);
-
-  if (tipoNormalizado === "transferencia") return "Transferencia";
-  if (tipoNormalizado === "entrada") return "Entrada";
-  if (tipoNormalizado === "baja") return "Baja";
-  if (tipoNormalizado === "modificacion") return "Modificación";
-  return "Movimiento";
-}
-
 
 function limpiarObservacionMovimiento(observacion: string) {
   const texto = observacion.trim();
@@ -113,44 +68,13 @@ function limpiarObservacionMovimiento(observacion: string) {
   );
 }
 
-function obtenerFechaIso(fecha: string) {
-  const coincidencia = fecha.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (coincidencia) return coincidencia[1];
-
-  const fechaConvertida = new Date(fecha);
-  if (Number.isNaN(fechaConvertida.getTime())) return "";
-
-  const anio = fechaConvertida.getFullYear();
-  const mes = String(fechaConvertida.getMonth() + 1).padStart(2, "0");
-  const dia = String(fechaConvertida.getDate()).padStart(2, "0");
-  return `${anio}-${mes}-${dia}`;
-}
-
-function obtenerFechaHoraOrden(movimiento: Movimiento) {
-  const valorFecha = movimiento.createdAt || movimiento.fecha;
-  const fechaConvertida = new Date(valorFecha);
-
-  if (!Number.isNaN(fechaConvertida.getTime())) {
-    return fechaConvertida.getTime();
-  }
-
-  return 0;
-}
-
-function formatearFechaMovimiento(fecha: string) {
-  const fechaIso = obtenerFechaIso(fecha);
-  if (!fechaIso) return fecha;
-
-  const [anio, mes, dia] = fechaIso.split("-");
-  return `${dia}/${mes}/${anio}`;
-}
-
 function MovimientosResponsable() {
+  const { abreviarUnidad } = useConfiguracion();
   const { usuarioActual } = useAuth();
   const { movimientos, productos } = useInventario();
 
   const bodegasUsuario = useMemo(
-    () => obtenerBodegasUsuario(usuarioActual),
+    () => obtenerBodegasAccesoUsuario(usuarioActual),
     [usuarioActual],
   );
 
@@ -304,6 +228,7 @@ function MovimientosResponsable() {
             opciones={[
               { valor: "todos", etiqueta: "Todos los tipos" },
               { valor: "transferencia", etiqueta: "Transferencias" },
+              { valor: "devolucion", etiqueta: "Devoluciones" },
               { valor: "modificacion", etiqueta: "Modificaciones" },
               { valor: "baja", etiqueta: "Bajas" },
             ]}
@@ -380,7 +305,7 @@ function MovimientosResponsable() {
                     <td>{movimiento.producto}</td>
                     <td>{limpiarNombreBodega(movimiento.origen)}</td>
                     <td>{limpiarNombreBodega(movimiento.destino)}</td>
-                    <td>{movimiento.cantidad}</td>
+                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
                     <td>
                       {productos.find(
                         (producto) =>
@@ -415,86 +340,29 @@ function MovimientosResponsable() {
       </section>
 
       {detalleMovimiento && (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-detalle-movimiento modal-responsable-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Detalle del movimiento</h2>
-                <p>Información registrada en el historial del sistema.</p>
-              </div>
-
-              <div className="modal-solicitud-header-acciones">
-                <span
-                  className={`badge-movimiento badge-movimiento-${normalizarTipoMovimiento(detalleMovimiento.tipo)}`}
-                >
-                  {obtenerTextoMovimiento(detalleMovimiento.tipo)}
-                </span>
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setDetalleMovimiento(null)}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código del bien</span>
-                <strong>{productoDetalle?.codigo || "No registrado"}</strong>
-              </div>
-              <div>
-                <span>Código ULEAM</span>
-                <strong>
-                  {productoDetalle?.codigoUleam || "No registrado"}
-                </strong>
-              </div>
-              <div>
-                <span>Bien</span>
-                <strong>{detalleMovimiento.producto}</strong>
-              </div>
-              <div>
-                <span>Cantidad</span>
-                <strong>{detalleMovimiento.cantidad}</strong>
-              </div>
-              <div>
-                <span>Origen</span>
-                <strong>{limpiarNombreBodega(detalleMovimiento.origen)}</strong>
-              </div>
-              <div>
-                <span>Destino</span>
-                <strong>
-                  {limpiarNombreBodega(detalleMovimiento.destino)}
-                </strong>
-              </div>
-              <div>
-                <span>Registra</span>
-                <strong>{detalleMovimiento.usuario}</strong>
-              </div>
-              <div>
-                <span>Fecha</span>
-                <strong>{detalleMovimiento.fecha}</strong>
-              </div>
-              <div className="detalle-completo detalle-observacion-solicitud">
-                <span>Observación</span>
-                <strong>
-                  {limpiarObservacionMovimiento(detalleMovimiento.observacion)}
-                </strong>
-              </div>
-            </div>
-
-            <div className="modal-acciones">
-              <button
-                className="boton-secundario"
-                type="button"
-                onClick={() => setDetalleMovimiento(null)}
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
+      <FichaInformacion
+        titulo="Detalle del movimiento"
+        descripcion="Información registrada en el historial del sistema."
+        codigo={productoDetalle?.codigo || "No registrado"}
+        nombre={detalleMovimiento.producto}
+        estado={<span className={`badge-movimiento badge-movimiento-${normalizarTipoMovimiento(detalleMovimiento.tipo)}`}>{obtenerTextoMovimiento(detalleMovimiento.tipo)}</span>}
+        secciones={[
+          { titulo: "Datos del movimiento", campos: [
+            { etiqueta: "Código ULEAM", valor: productoDetalle?.codigoUleam || "No registrado" },
+            { etiqueta: "Cantidad", valor: `${detalleMovimiento.cantidad} ${detalleMovimiento.unidad ? abreviarUnidad(detalleMovimiento.unidad) : ""}` },
+            { etiqueta: "Fecha", valor: detalleMovimiento.fecha },
+            { etiqueta: "Registra", valor: detalleMovimiento.usuario }
+          ] },
+          { titulo: "Origen y destino", campos: [
+            { etiqueta: "Origen", valor: limpiarNombreBodega(detalleMovimiento.origen) },
+            { etiqueta: "Destino", valor: limpiarNombreBodega(detalleMovimiento.destino) }
+          ] }
+        ]}
+        observaciones={[
+          { titulo: "Observación", contenido: limpiarObservacionMovimiento(detalleMovimiento.observacion || "") || "Sin observación" }
+        ]}
+        onCerrar={() => setDetalleMovimiento(null)}
+      />
       )}
     </div>
   );

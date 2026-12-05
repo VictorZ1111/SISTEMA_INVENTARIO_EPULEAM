@@ -23,6 +23,7 @@ import {
   InventarioService,
   type ExistenciaPublica,
   type InventarioFrontendItem,
+  type StockSupervisorItem,
 } from "./inventario.service";
 
 @Controller("inventario")
@@ -54,6 +55,14 @@ export class InventarioController {
       usuario,
       filtros,
     );
+  }
+
+  @Get("stock-supervisor/mio")
+  @Roles(RolUsuario.SUPERVISOR)
+  listarStockSupervisor(
+    @UsuarioActual() usuario: UsuarioAutenticado,
+  ): Promise<StockSupervisorItem[]> {
+    return this.inventarioService.listarStockSupervisor(usuario);
   }
 
   @Get("mio")
@@ -97,8 +106,9 @@ export class InventarioController {
   @Roles(RolUsuario.ADMINISTRADOR)
   registrarInicial(
     @Body() dto: RegistrarInventarioInicialDto,
+    @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<ExistenciaPublica> {
-    return this.inventarioService.registrarInicial(dto);
+    return this.inventarioService.registrarInicial(dto, usuario);
   }
 
   @Patch(":id/ajuste")
@@ -106,7 +116,8 @@ export class InventarioController {
   ajustar(
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body() dto: AjustarExistenciaDto,
+    @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<ExistenciaPublica> {
-    return this.inventarioService.ajustar(id, dto);
+    return this.inventarioService.ajustar(id, dto, usuario);
   }
 }

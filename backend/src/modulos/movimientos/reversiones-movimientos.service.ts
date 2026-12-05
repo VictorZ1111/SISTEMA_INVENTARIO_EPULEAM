@@ -1,15 +1,24 @@
+import { redondearCantidad } from "../../utilidades/cantidades";
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { DataSource, EntityManager } from "typeorm";
+import { DataSource, EntityManager, In } from "typeorm";
+
+import { LIMITE_REVERSA_MS } from "../../comun/constantes/reversiones";
 
 import type { UsuarioAutenticado } from "../auth/interfaces/usuario-autenticado.interface";
+import { UsuarioBodega } from "../asignaciones/entities/usuario-bodega.entity";
+import { Bodega } from "../bodegas/entities/bodega.entity";
+import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
+import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
 import { Producto } from "../productos/entities/producto.entity";
 import { EstadoBienProducto } from "../productos/enums/estado-bien-producto.enum";
 import { EstadoProducto } from "../productos/enums/estado-producto.enum";
+import { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
 import { SolicitudDetalle } from "../solicitudes/entities/solicitud-detalle.entity";
 import { Solicitud } from "../solicitudes/entities/solicitud.entity";
 import { EstadoSolicitud } from "../solicitudes/enums/estado-solicitud.enum";
@@ -40,12 +49,19 @@ export class ReversionesMovimientosService {
         );
       }
 
+      await this.validarPermisoReversion(
+        administrador,
+        movimiento,
+        usuario,
+      );
+
       if (
         movimiento.tipo !== TipoMovimiento.TRANSFERENCIA &&
+        movimiento.tipo !== TipoMovimiento.DEVOLUCION &&
         movimiento.tipo !== TipoMovimiento.BAJA
       ) {
         throw new ConflictException(
-          "Las entradas y modificaciones no requieren reversión.",
+          "Este tipo de movimiento no requiere reversión.",
         );
       }
 
@@ -64,7 +80,7 @@ export class ReversionesMovimientosService {
       }
 
       const limite = new Date(
-        movimiento.createdAt.getTime() + 3 * 60 * 60 * 1000,
+        movimiento.createdAt.getTime() + LIMITE_REVERSA_MS,
       );
 
       if (new Date() > limite) {
@@ -91,6 +107,69 @@ export class ReversionesMovimientosService {
     });
   }
 
+  private async validarPermisoReversion(
+    administrador: EntityManager,
+    movimiento: Movimiento,
+    usuario: UsuarioAutenticado,
+  ): Promise<void> {
+    if (usuario.rol === RolUsuario.ADMINISTRADOR) {
+      return;
+    }
+
+    if (usuario.rol !== RolUsuario.SUPERVISOR) {
+      throw new ForbiddenException(
+        "No tienes permiso para reversar movimientos.",
+      );
+    }
+
+    const asignaciones = await administrador.getRepository(UsuarioBodega).find({
+      where: { usuarioId: usuario.id },
+      select: { bodegaId: true },
+    });
+    const principales = asignaciones.map((asignacion) => asignacion.bodegaId);
+
+    const [sucursales, stocks] = await Promise.all([
+      principales.length
+        ? administrador.getRepository(Bodega).find({
+            where: {
+              bodegaPadreId: In(principales),
+              tipo: TipoBodega.SUCURSAL,
+              estado: EstadoBodega.ACTIVA,
+            },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+      administrador.getRepository(Bodega).find({
+        where: {
+          tipo: TipoBodega.STOCK_SUPERVISOR,
+          supervisorId: usuario.id,
+          estado: EstadoBodega.ACTIVA,
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    const permitidas = new Set([
+      ...principales,
+      ...sucursales.map((bodega) => bodega.id),
+      ...stocks.map((bodega) => bodega.id),
+    ]);
+
+    const tieneAcceso =
+      (movimiento.bodegaOrigenId
+        ? permitidas.has(movimiento.bodegaOrigenId)
+        : false) ||
+      (movimiento.bodegaDestinoId
+        ? permitidas.has(movimiento.bodegaDestinoId)
+        : false);
+
+    if (!tieneAcceso) {
+      throw new ForbiddenException(
+        "No tienes permiso para reversar este movimiento.",
+      );
+    }
+  }
+
   private async revertirTransferencia(
     administrador: EntityManager,
     movimiento: Movimiento,
@@ -106,6 +185,16 @@ export class ReversionesMovimientosService {
         "El movimiento no tiene producto o bodegas válidas.",
       );
     }
+
+    // Bloqueamos primero la solicitud, como en la atención normal, para
+    // evitar cruzar los bloqueos con otra entrega concurrente.
+    // Si falla el stock, toda la transacción se revierte, incluido este recálculo.
+    await this.recalcularSolicitudSiAplica(
+      administrador,
+      movimiento,
+      usuarioId,
+      dto.motivo.trim(),
+    );
 
     const productoId = movimiento.productoId;
     const existencias = administrador.getRepository(Existencia);
@@ -148,16 +237,9 @@ export class ReversionesMovimientosService {
       });
     }
 
-    existenciaDestino.cantidad -= movimiento.cantidad;
-    existenciaOrigen.cantidad += movimiento.cantidad;
+    existenciaDestino.cantidad = redondearCantidad(existenciaDestino.cantidad - (movimiento.cantidad));
+    existenciaOrigen.cantidad = redondearCantidad(existenciaOrigen.cantidad + (movimiento.cantidad));
     await existencias.save([existenciaDestino, existenciaOrigen]);
-
-    await this.recalcularSolicitudSiAplica(
-      administrador,
-      movimiento,
-      usuarioId,
-      dto.motivo.trim(),
-    );
 
     const movimientos = administrador.getRepository(Movimiento);
 
@@ -231,15 +313,18 @@ export class ReversionesMovimientosService {
     }
 
     const anterior = existencia.cantidad;
-    existencia.cantidad += movimiento.cantidad;
+    existencia.cantidad = redondearCantidad(existencia.cantidad + (movimiento.cantidad));
     await existencias.save(existencia);
 
-    producto.estado = EstadoProducto.ACTIVO;
-    if (producto.estadoBien === EstadoBienProducto.BAJA) {
-      producto.estadoBien = EstadoBienProducto.BUENO;
+    if (movimiento.accion !== "baja_por_consumo") {
+      // Solo la baja administrativa desactiva y reactiva el producto maestro.
+      producto.estado = EstadoProducto.ACTIVO;
+      if (producto.estadoBien === EstadoBienProducto.BAJA) {
+        producto.estadoBien = EstadoBienProducto.BUENO;
+      }
+      producto.observacion = dto.motivo.trim();
+      await productos.save(producto);
     }
-    producto.observacion = dto.motivo.trim();
-    await productos.save(producto);
 
     const reversa = await movimientos.save(
       movimientos.create({
@@ -274,66 +359,111 @@ export class ReversionesMovimientosService {
       return;
     }
 
-    const detallesRepository =
-      administrador.getRepository(SolicitudDetalle);
-    const solicitudesRepository =
-      administrador.getRepository(Solicitud);
+    const solicitudesRepository = administrador.getRepository(Solicitud);
+    const detallesRepository = administrador.getRepository(SolicitudDetalle);
 
-    const detalle = await detallesRepository
-      .createQueryBuilder("detalle")
-      .setLock("pessimistic_write")
-      .where("detalle.id = :id", {
-        id: movimiento.solicitudDetalleId,
-      })
-      .getOne();
-
-    if (detalle) {
-      detalle.cantidadEntregada = Math.max(
-        0,
-        detalle.cantidadEntregada - movimiento.cantidad,
-      );
-      detalle.cantidadPendiente =
-        detalle.cantidadSolicitada -
-        detalle.cantidadEntregada -
-        detalle.cantidadRechazada;
-      await detallesRepository.save(detalle);
-    }
-
+    // Misma transacción que la reversa física: ningún stock se mueve si las
+    // cantidades de la solicitud no pueden restablecerse coherentemente.
     const solicitud = await solicitudesRepository
       .createQueryBuilder("solicitud")
       .setLock("pessimistic_write")
-      .where("solicitud.id = :id", {
-        id: movimiento.solicitudId,
-      })
+      .where("solicitud.id = :id", { id: movimiento.solicitudId })
       .getOne();
 
     if (!solicitud) {
-      return;
+      throw new NotFoundException(
+        "No existe la solicitud relacionada con este movimiento.",
+      );
     }
 
-    const detalles = await detallesRepository.find({
-      where: {
-        solicitudId: solicitud.id,
-      },
-    });
+    const detalles = await detallesRepository
+      .createQueryBuilder("detalle")
+      .setLock("pessimistic_write")
+      .where("detalle.solicitudId = :solicitudId", { solicitudId: solicitud.id })
+      .orderBy("detalle.id", "ASC")
+      .getMany();
 
-    const totalSolicitado = detalles.reduce(
-      (total, item) => total + item.cantidadSolicitada,
+    const detalle = detalles.find((item) => item.id === movimiento.solicitudDetalleId);
+    if (!detalle) {
+      throw new ConflictException(
+        "El movimiento no corresponde a un bien de la solicitud.",
+      );
+    }
+
+    if (detalle.cantidadEntregada < movimiento.cantidad) {
+      throw new ConflictException(
+        "La cantidad entregada registrada no coincide con el movimiento que se intenta reversar.",
+      );
+    }
+
+    detalle.cantidadEntregada = redondearCantidad(detalle.cantidadEntregada - (movimiento.cantidad));
+    detalle.cantidadPendiente = redondearCantidad(detalle.cantidadPendiente + (movimiento.cantidad));
+
+    // En una atención mixta, los rechazos forman parte de la decisión
+    // revertida. Cuando ya no quedan unidades entregadas activas en el pedido,
+    // también devolvemos sus rechazos a pendientes (no hay stock físico que
+    // devolver por esas unidades).
+    // Los bienes retirados siguen en la BD por trazabilidad, pero no deben
+    // intervenir en el recálculo de la solicitud vigente.
+    const detallesActivos = detalles.filter((item) => !item.retirado);
+    const noQuedanEntregas = detallesActivos.every((item) => item.cantidadEntregada === 0);
+    if (noQuedanEntregas) {
+      for (const item of detallesActivos) {
+        if (item.cantidadRechazada > 0) {
+          item.cantidadPendiente = redondearCantidad(item.cantidadPendiente + (item.cantidadRechazada));
+          item.cantidadRechazada = 0;
+        }
+      }
+    }
+
+    for (const item of detalles) {
+      if (
+        item.cantidadEntregada < 0 ||
+        item.cantidadRechazada < 0 ||
+        item.cantidadPendiente < 0 ||
+        redondearCantidad(item.cantidadEntregada + item.cantidadRechazada + item.cantidadPendiente) !==
+          item.cantidadSolicitada
+      ) {
+        throw new ConflictException(
+          "La reversa no puede aplicarse porque las cantidades de la solicitud son inconsistentes.",
+        );
+      }
+    }
+
+    await detallesRepository.save(detalles);
+
+    const totalPendiente = detallesActivos.reduce(
+      (total, item) => total + item.cantidadPendiente,
       0,
     );
-    const totalEntregado = detalles.reduce(
+    const totalEntregado = detallesActivos.reduce(
       (total, item) => total + item.cantidadEntregada,
       0,
     );
+    const totalRechazado = detallesActivos.reduce(
+      (total, item) => total + item.cantidadRechazada,
+      0,
+    );
 
-    solicitud.estado =
-      totalEntregado <= 0
-        ? EstadoSolicitud.PENDIENTE
-        : totalEntregado >= totalSolicitado
+    if (totalPendiente > 0) {
+      solicitud.estado =
+        totalEntregado + totalRechazado > 0
+          ? EstadoSolicitud.PARCIAL
+          : EstadoSolicitud.PENDIENTE;
+    } else {
+      solicitud.estado =
+        totalEntregado > 0
           ? EstadoSolicitud.ATENDIDA
-          : EstadoSolicitud.PARCIAL;
+          : EstadoSolicitud.RECHAZADA;
+    }
+
     solicitud.observacionAtencion = motivo;
-    solicitud.usuarioAtencionId = usuarioId;
+    // La reversa queda auditada por el movimiento nuevo. No registrar al
+    // usuario que revierte como si hubiese realizado una nueva entrega.
+    solicitud.usuarioAtencionId =
+      solicitud.estado === EstadoSolicitud.PENDIENTE
+        ? null
+        : solicitud.usuarioAtencionId;
     solicitud.atendidaAt =
       solicitud.estado === EstadoSolicitud.PENDIENTE
         ? null

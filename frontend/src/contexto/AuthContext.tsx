@@ -5,44 +5,23 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
-import { clienteApi, STORAGE_TOKEN } from "../api/clienteApi";
+import {
+  iniciarSesionApi,
+  obtenerAsignacionesMiasApi,
+  obtenerPerfilApi,
+  type RolBackend,
+  type UsuarioBackend,
+} from "../api/authApi";
+import { STORAGE_TOKEN } from "../api/clienteApi";
 import type {
-  EstadoUsuario,
   RolUsuario,
   UsuarioSesion,
 } from "../tipos/usuario";
-
-type RolBackend = "administrador" | "supervisor" | "responsable";
-
-interface UsuarioBackend {
-  id: string;
-  nombre: string;
-  correo: string;
-  telefono: string | null;
-  rol: RolBackend;
-  estado: EstadoUsuario;
-  esAdministradorGeneral: boolean;
-}
-
-interface RespuestaLoginBackend {
-  accessToken: string;
-  tokenType: "Bearer";
-  expiresIn: string;
-  usuario: UsuarioBackend;
-}
-
-interface AsignacionesBackend {
-  asignaciones: Array<{
-    bodega: {
-      id: string;
-      nombre: string;
-    };
-  }>;
-}
 
 interface AuthContexto {
   usuarioActual: UsuarioSesion | null;
@@ -53,6 +32,7 @@ interface AuthContexto {
     codigoAcceso: string,
   ) => Promise<UsuarioSesion>;
   cerrarSesion: () => void;
+  actualizarAccesoSolicitudes: () => Promise<void>;
   obtenerRutaPorRol: (rol: RolUsuario) => string;
 }
 
@@ -61,8 +41,6 @@ const AuthContext = createContext<AuthContexto | undefined>(undefined);
 interface Props {
   children: ReactNode;
 }
-
-const STORAGE_SESION = "epuleam_usuario_sesion";
 
 function convertirRolBackend(rol: RolBackend): RolUsuario {
   if (rol === "administrador") return "admin";
@@ -77,7 +55,6 @@ function obtenerCargoPorRol(rol: RolUsuario) {
 
 function limpiarSesionGuardada() {
   localStorage.removeItem(STORAGE_TOKEN);
-  localStorage.removeItem(STORAGE_SESION);
 }
 
 function obtenerMensajeError(error: unknown) {
@@ -107,9 +84,7 @@ async function construirUsuarioSesion(
   let bodegasAsignadas: string[] = [];
 
   if (rol !== "admin") {
-    const { data } = await clienteApi.get<AsignacionesBackend>(
-      "/asignaciones/mias",
-    );
+    const data = await obtenerAsignacionesMiasApi();
 
     bodegasAsignadas = Array.from(
       new Set(
@@ -131,6 +106,9 @@ async function construirUsuarioSesion(
     bodegasAsignadas,
     bodegaAsignada: bodegasAsignadas[0] || "",
     esAdministradorGeneral: usuarioBackend.esAdministradorGeneral,
+    horarioAcceso: usuarioBackend.horarioAcceso ?? null,
+    accesoTemporalPermitido: usuarioBackend.accesoTemporalPermitido ?? null,
+    accesoTemporalHasta: usuarioBackend.accesoTemporalHasta ?? null,
   };
 }
 
@@ -149,6 +127,33 @@ export function AuthProvider({ children }: Props) {
     setUsuarioActual(null);
   }, []);
 
+  const consultaAcceso = useRef<{ token: string; consulta: Promise<void> } | null>(null);
+  const actualizarAccesoSolicitudes = useCallback(() => {
+    const token = localStorage.getItem(STORAGE_TOKEN);
+    if (!token) return Promise.resolve();
+    if (consultaAcceso.current?.token === token) return consultaAcceso.current.consulta;
+
+    const consulta = obtenerPerfilApi().then((perfil) => {
+      if (localStorage.getItem(STORAGE_TOKEN) !== token) return;
+      setUsuarioActual((usuario) => {
+        if (!usuario || String(usuario.id) !== perfil.id) return usuario;
+        const accesoTemporalPermitido = perfil.accesoTemporalPermitido ?? null;
+        const accesoTemporalHasta = perfil.accesoTemporalHasta ?? null;
+        const horarioAcceso = perfil.horarioAcceso ?? null;
+        if (usuario.accesoTemporalPermitido === accesoTemporalPermitido &&
+            usuario.accesoTemporalHasta === accesoTemporalHasta &&
+            JSON.stringify(usuario.horarioAcceso) === JSON.stringify(horarioAcceso)) return usuario;
+
+        return { ...usuario, accesoTemporalPermitido, accesoTemporalHasta, horarioAcceso };
+      });
+    }).finally(() => {
+      if (consultaAcceso.current?.consulta === consulta) consultaAcceso.current = null;
+    });
+
+    consultaAcceso.current = { token, consulta };
+    return consulta;
+  }, []);
+
   useEffect(() => {
     let activo = true;
 
@@ -161,13 +166,12 @@ export function AuthProvider({ children }: Props) {
       }
 
       try {
-        const { data } = await clienteApi.get<UsuarioBackend>("/auth/perfil");
+        const data = await obtenerPerfilApi();
         const usuario = await construirUsuarioSesion(data);
 
         if (!activo) return;
 
         setUsuarioActual(usuario);
-        localStorage.setItem(STORAGE_SESION, JSON.stringify(usuario));
       } catch {
         limpiarSesionGuardada();
 
@@ -191,19 +195,15 @@ export function AuthProvider({ children }: Props) {
   const iniciarSesion = useCallback(
     async (correo: string, codigoAcceso: string): Promise<UsuarioSesion> => {
       try {
-        const { data } = await clienteApi.post<RespuestaLoginBackend>(
-          "/auth/login",
-          {
-            correo: correo.trim().toLowerCase(),
-            codigoAcceso: codigoAcceso.trim(),
-          },
+        const data = await iniciarSesionApi(
+          correo.trim().toLowerCase(),
+          codigoAcceso.trim(),
         );
 
         localStorage.setItem(STORAGE_TOKEN, data.accessToken);
 
         const usuario = await construirUsuarioSesion(data.usuario);
 
-        localStorage.setItem(STORAGE_SESION, JSON.stringify(usuario));
         setUsuarioActual(usuario);
 
         return usuario;
@@ -223,6 +223,7 @@ export function AuthProvider({ children }: Props) {
       cargandoSesion,
       iniciarSesion,
       cerrarSesion,
+      actualizarAccesoSolicitudes,
       obtenerRutaPorRol,
     }),
     [
@@ -230,6 +231,7 @@ export function AuthProvider({ children }: Props) {
       cargandoSesion,
       iniciarSesion,
       cerrarSesion,
+      actualizarAccesoSolicitudes,
       obtenerRutaPorRol,
     ],
   );

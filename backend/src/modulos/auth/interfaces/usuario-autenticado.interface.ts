@@ -1,5 +1,6 @@
 import { EstadoUsuario } from "../../usuarios/enums/estado-usuario.enum";
 import { RolUsuario } from "../../usuarios/enums/rol-usuario.enum";
+import type { HorarioSemanal } from "../../usuarios/horarios-acceso";
 
 export interface UsuarioAutenticado {
   id: string;
@@ -9,4 +10,7 @@ export interface UsuarioAutenticado {
   rol: RolUsuario;
   estado: EstadoUsuario;
   esAdministradorGeneral: boolean;
+  horarioAcceso: HorarioSemanal;
+  accesoTemporalPermitido?: boolean | null;
+  accesoTemporalHasta?: Date | null;
 }

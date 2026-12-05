@@ -14,16 +14,19 @@ import SolicitudesAdmin from "../paginas/admin/SolicitudesAdmin";
 import InventarioAdmin from "../paginas/admin/InventarioAdmin";
 import MovimientosAdmin from "../paginas/admin/MovimientosAdmin";
 import ReportesAdmin from "../paginas/admin/ReportesAdmin";
+import ActasAdmin from "../paginas/admin/ActasAdmin";
 import ConfiguracionAdmin from "../paginas/admin/ConfiguracionAdmin";
 
 import PanelResponsable from "../paginas/responsable/PanelResponsable";
 import MiBodegaResponsable from "../paginas/responsable/MiBodegaResponsable";
 import MovimientosResponsable from "../paginas/responsable/MovimientosResponsable";
+import SolicitudesResponsable from "../paginas/responsable/SolicitudesResponsable";
 
 import PanelSupervisor from "../paginas/supervisor/PanelSupervisor";
 import BodegasSupervisor from "../paginas/supervisor/BodegasSupervisor";
 import MovimientosSupervisor from "../paginas/supervisor/MovimientosSupervisor";
 import SolicitudesSupervisor from "../paginas/supervisor/SolicitudesSupervisor";
+import StockSupervisor from "../paginas/supervisor/StockSupervisor";
 
 function RedireccionInicial() {
   const {
@@ -139,6 +142,17 @@ function RutasAplicacion() {
       />
 
       <Route
+        path="/admin/actas"
+        element={
+          <RutaProtegida rolesPermitidos={["admin"]}>
+            <LayoutPrincipal>
+              <ActasAdmin />
+            </LayoutPrincipal>
+          </RutaProtegida>
+        }
+      />
+
+      <Route
         path="/admin/reportes"
         element={
           <RutaProtegida rolesPermitidos={["admin"]}>
@@ -195,7 +209,13 @@ function RutasAplicacion() {
 
       <Route
         path="/responsable/solicitudes"
-        element={<Navigate to="/responsable" replace />}
+        element={
+          <RutaProtegida rolesPermitidos={["responsable"]}>
+            <LayoutPrincipal>
+              <SolicitudesResponsable />
+            </LayoutPrincipal>
+          </RutaProtegida>
+        }
       />
 
       <Route
@@ -212,6 +232,17 @@ function RutasAplicacion() {
       <Route
         path="/supervisor/inventario"
         element={<Navigate to="/supervisor" replace />}
+      />
+
+      <Route
+        path="/supervisor/stock"
+        element={
+          <RutaProtegida rolesPermitidos={["supervisor"]}>
+            <LayoutPrincipal>
+              <StockSupervisor />
+            </LayoutPrincipal>
+          </RutaProtegida>
+        }
       />
 
       <Route

@@ -1,4 +1,4 @@
-import { ChevronDown, Filter } from "lucide-react";
+import { CalendarDays, ChevronDown, Filter } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -154,7 +154,11 @@ export default function CampoDesplegable({
         aria-expanded={abierto}
       >
         <span className="campo-desplegable__contenido">
-          {mostrarIconoFiltro && <Icono size={18} className="campo-desplegable__icono" />}
+          {mostrarIconoFiltro && <Icono
+            size={IconoPersonalizado === CalendarDays ? 21 : 18}
+            strokeWidth={IconoPersonalizado === CalendarDays ? 1.8 : 2}
+            className="campo-desplegable__icono"
+          />}
           <span className="campo-desplegable__texto">{textoActual}</span>
           {opcionActiva?.alerta && <strong className="campo-desplegable__alerta">!</strong>}
         </span>
@@ -178,20 +182,22 @@ export default function CampoDesplegable({
               maxHeight: altoMenuMaximo,
             }}
           >
-            {opciones.map((opcion) => (
-              <button
-                key={opcion.valor}
-                type="button"
-                className={`campo-desplegable__opcion ${opcion.valor === valor ? "campo-desplegable__opcion--activa" : ""}`}
-                onClick={() => seleccionarOpcion(opcion)}
-                disabled={opcion.deshabilitada || opcion.deshabilitado}
-              >
-                <span className="campo-desplegable__opcion-texto">
-                  {obtenerTextoOpcion(opcion)}
-                </span>
-                {opcion.alerta && <strong className="campo-desplegable__alerta">!</strong>}
-              </button>
-            ))}
+            <div className="campo-desplegable__lista">
+              {opciones.map((opcion) => (
+                <button
+                  key={opcion.valor}
+                  type="button"
+                  className={`campo-desplegable__opcion ${opcion.valor === valor ? "campo-desplegable__opcion--activa" : ""}`}
+                  onClick={() => seleccionarOpcion(opcion)}
+                  disabled={opcion.deshabilitada || opcion.deshabilitado}
+                >
+                  <span className="campo-desplegable__opcion-texto">
+                    {obtenerTextoOpcion(opcion)}
+                  </span>
+                  {opcion.alerta && <strong className="campo-desplegable__alerta">!</strong>}
+                </button>
+              ))}
+            </div>
           </div>,
           document.body
         )}

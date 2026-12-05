@@ -1,3 +1,4 @@
+import { cantidadNumerica } from "../../../utilidades/cantidades";
 import {
   Check,
   Column,
@@ -64,29 +65,38 @@ export class SolicitudDetalle {
   @JoinColumn({ name: "producto_id" })
   producto!: Producto;
 
+  // El bien ya no pertenece a la solicitud activa, pero su registro se
+  // conserva para respetar referencias históricas de Movimientos.
+  @Column({
+    name: "retirado",
+    type: "boolean",
+    default: false,
+  })
+  retirado!: boolean;
+
   @Column({
     name: "cantidad_solicitada",
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
   })
   cantidadSolicitada!: number;
 
   @Column({
     name: "cantidad_entregada",
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
     default: 0,
   })
   cantidadEntregada!: number;
 
   @Column({
     name: "cantidad_rechazada",
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
     default: 0,
   })
   cantidadRechazada!: number;
 
   @Column({
     name: "cantidad_pendiente",
-    type: "integer",
+    type: "numeric", precision: 15, scale: 3, transformer: cantidadNumerica,
   })
   cantidadPendiente!: number;
 }

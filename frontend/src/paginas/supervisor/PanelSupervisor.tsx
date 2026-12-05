@@ -1,91 +1,45 @@
+import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
   Box,
-  Building2,
   Paintbrush,
   Search,
-  Utensils,
-  Warehouse,
-  X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import EncabezadoPagina from "../../componentes/EncabezadoPagina";
-import TablaBase from "../../componentes/TablaBase";
+import { nombreVisualUsuario } from "../../utilidades/nombresVisuales";
+import TablaInventarioGeneral from "../../componentes/TablaInventarioGeneral";
 
 import { useAuth } from "../../contexto/AuthContext";
+import {
+  limpiarPrefijoBodega as limpiarNombreBodega,
+  obtenerBodegasPrincipalesUsuario,
+  obtenerSucursalesUsuario,
+} from "../../dominio/bodegas";
+import {
+  esBienVisible,
+  obtenerBodegaProducto,
+  obtenerClaseIconoBodega,
+  obtenerIconoBodega,
+  obtenerTituloBodega,
+} from "../../dominio/inventarioVisual";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import { useInventario } from "../../contexto/InventarioContext";
 import type { Producto } from "../../tipos/producto";
 
 type OrdenInventario = "asc" | "desc";
 
-const BODEGA_GASTRONOMIA_GENERAL = "Gastronomía Tasty";
-const SUCURSALES_TASTY = [
-  "Tasty 1",
-  "Tasty 2",
-  "Tasty 3",
-  "Tasty 4",
-  "Tasty 5",
-];
-
-function esBodegaGastronomiaAgrupada(bodega: string) {
-  const nombre = normalizarTexto(bodega);
-
-  return (
-    nombre === "gastronomia" ||
-    nombre === "bodega gastronomia" ||
-    nombre === "gastronomia tasty" ||
-    nombre === "bodega gastronomia tasty"
-  );
-}
-
-function obtenerBodegasBaseUsuario(usuario: ReturnType<typeof useAuth>["usuarioActual"]) {
-  const bodegasBase = usuario?.bodegasAsignadas?.length
-    ? usuario.bodegasAsignadas
-    : usuario?.bodegaAsignada
-      ? [usuario.bodegaAsignada]
-      : [];
-
-  return Array.from(new Set(bodegasBase.filter(Boolean)));
-}
-
-function esSucursalTasty(bodega: string) {
-  return normalizarBodega(bodega).startsWith("tasty ");
-}
-
-function obtenerBodegasPrincipalesUsuario(usuario: ReturnType<typeof useAuth>["usuarioActual"]) {
-  const bodegasBase = obtenerBodegasBaseUsuario(usuario);
-  const tieneGastronomia = bodegasBase.some(esBodegaGastronomiaAgrupada);
-  const bodegasPrincipales = bodegasBase.filter((bodega) => {
-    if (esBodegaGastronomiaAgrupada(bodega)) return false;
-    if (tieneGastronomia && esSucursalTasty(bodega)) return false;
-    return !esSucursalTasty(bodega);
-  });
-
-  return Array.from(
-    new Set([
-      ...bodegasPrincipales,
-      ...(tieneGastronomia ? [BODEGA_GASTRONOMIA_GENERAL] : []),
-    ])
-  );
-}
-
-function obtenerSucursalesUsuario(usuario: ReturnType<typeof useAuth>["usuarioActual"]) {
-  const bodegasBase = obtenerBodegasBaseUsuario(usuario);
-
-  if (bodegasBase.some(esBodegaGastronomiaAgrupada)) {
-    return SUCURSALES_TASTY;
-  }
-
-  return Array.from(new Set(bodegasBase.filter(esSucursalTasty)));
-}
-
-function limpiarNombreBodega(bodega: string) {
-  return bodega.replace(/^Bodega\s+/i, "").trim();
+function obtenerDescripcionTarjeta(nombre: string): string {
+  const normalizado = nombre.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (normalizado.includes("limpieza")) return "Bodega de productos e insumos de limpieza.";
+  if (normalizado.includes("oficina")) return "Bodega de materiales y suministros de oficina.";
+  if (normalizado.includes("gastronom")) return "Bodega de insumos del área de gastronomía.";
+  if (normalizado.includes("tasty")) return `Sucursal gastronómica ${nombre.replace(/^Bodega\s+/i, "")}.`;
+  return "Bienes y suministros asignados a esta bodega.";
 }
 
 function normalizarTexto(texto: string) {
@@ -95,47 +49,6 @@ function normalizarTexto(texto: string) {
     .replace(/[\u0300-\u036f]/g, "")
     .trim();
 }
-
-function normalizarBodega(bodega: string) {
-  return normalizarTexto(limpiarNombreBodega(bodega));
-}
-
-function obtenerTituloBodega(bodega: string) {
-  const nombre = limpiarNombreBodega(bodega);
-  const normalizado = normalizarBodega(bodega);
-
-  if (normalizado.includes("limpieza")) return "Bodega Limpieza";
-  if (normalizado.includes("oficina")) return "Bodega Oficina";
-
-  return nombre;
-}
-
-function obtenerIconoBodega(bodega: string) {
-  const nombre = normalizarBodega(bodega);
-
-  if (nombre.includes("limpieza")) return Paintbrush;
-  if (nombre.includes("oficina")) return Building2;
-  if (nombre.includes("gastronom") || nombre.includes("tasty")) return Utensils;
-  if (nombre.includes("inventario") || nombre.includes("general")) return Box;
-
-  return Warehouse;
-}
-
-function obtenerClaseIconoBodega(bodega: string) {
-  const nombre = normalizarBodega(bodega);
-
-  if (nombre.includes("limpieza")) return "icono-bodega-limpieza";
-  if (nombre.includes("oficina")) return "icono-bodega-oficina";
-  if (nombre.includes("gastronom") || nombre.includes("tasty")) {
-    return "icono-bodega-gastronomia";
-  }
-  if (nombre.includes("inventario") || nombre.includes("general")) {
-    return "icono-bodega-inventario";
-  }
-
-  return "icono-bodega-generica";
-}
-
 
 function obtenerTextoEstadoBien(estadoBien: string) {
   const estado = normalizarTexto(estadoBien || "bueno");
@@ -155,33 +68,11 @@ function obtenerClaseEstadoBien(estadoBien: string) {
   return "bueno";
 }
 
-function esBienVisible(producto: Producto) {
-  const estadoBien = normalizarTexto(String(producto.estadoBien || ""));
-
-  return producto.estado === "activo" && estadoBien !== "baja" && producto.cantidad > 0;
-}
-
-function obtenerBodegaProducto(producto: Producto) {
-  const ubicacion = limpiarNombreBodega(producto.ubicacion || "");
-  const ubicacionNormalizada = normalizarTexto(ubicacion);
-
-  if (
-    ubicacionNormalizada === "" ||
-    ubicacionNormalizada === "general" ||
-    ubicacionNormalizada === "inventario general" ||
-    ubicacionNormalizada === "epuleam ep"
-  ) {
-    return "Inventario General";
-  }
-
-  return ubicacion;
-}
-
 function PanelSupervisor() {
   const navigate = useNavigate();
   const { usuarioActual } = useAuth();
   const { productos } = useInventario();
-  const { categoriasActivas } = useConfiguracion();
+  const { categoriasActivas, abreviarUnidad } = useConfiguracion();
 
   const [busqueda, setBusqueda] = useState("");
   const [categoriaFiltro, setCategoriaFiltro] = useState("todas");
@@ -196,7 +87,7 @@ function PanelSupervisor() {
     [usuarioActual]
   );
   const sucursalesTasty = useMemo(
-    () => obtenerSucursalesUsuario(usuarioActual),
+    () => obtenerSucursalesUsuario(usuarioActual).filter((nombre) => nombre.startsWith("Tasty ")),
     [usuarioActual]
   );
 
@@ -288,7 +179,7 @@ function PanelSupervisor() {
   return (
     <div className="pagina-admin pagina-responsable pagina-supervisor-inicio">
       <EncabezadoPagina
-        titulo="Inicio"
+        titulo={`Bienvenido, ${nombreVisualUsuario(usuarioActual?.nombre || "Usuario")}`}
         descripcion="Consulta el Inventario General y accede a tus bodegas asignadas."
       />
 
@@ -398,51 +289,12 @@ function PanelSupervisor() {
         </div>
 
         <div className={`responsable-tabla-scroll responsable-tabla-panel responsable-inventario-tabla tabla-scroll-adaptable ${productosInventarioGeneral.length === 0 ? "tabla-scroll-sin-registros" : ""}`}>
-          <TablaBase
-            columnas={["Código", "Bien", "Categoría", "Atributo", "Bodega", "Cantidad", "Estado", "Acciones"]}
+          <TablaInventarioGeneral bienes={productosInventarioGeneral} mostrarCantidad={false} obtenerBodega={obtenerBodegaProducto}
             mensajeVacio="No existen bienes disponibles en Inventario General"
-          >
-            {productosInventarioGeneral.length > 0
-              ? productosInventarioGeneral.map((producto) => (
-                  <tr key={producto.id}>
-                    <td>{producto.codigo}</td>
-                    <td>
-                      <div className="celda-producto">
-                        <strong>{producto.descripcion}</strong>
-                        <span>{producto.codigoUleam || "Sin código ULEAM"}</span>
-                      </div>
-                    </td>
-                    <td>{producto.categoria || "Sin categoría"}</td>
-                    <td>
-                      {producto.tipoProducto === "no_consumible"
-                        ? producto.empresa || "No registrado"
-                        : "No aplica"}
-                    </td>
-                    <td>{obtenerBodegaProducto(producto)}</td>
-                    <td>{producto.cantidad}</td>
-                    <td>
-                      <span
-                        className={`badge-bien badge-bien-${obtenerClaseEstadoBien(
-                          String(producto.estadoBien || "bueno")
-                        )}`}
-                      >
-                        {obtenerTextoEstadoBien(String(producto.estadoBien || "bueno"))}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        className="boton-icono-tabla boton-icono-alerta"
-                        type="button"
-                        title="Ver información"
-                        onClick={() => setProductoDetalle(producto)}
-                      >
-                        !
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              : null}
-          </TablaBase>
+            acciones={(producto) => (
+              <button className="boton-icono-tabla boton-icono-alerta" type="button" title="Ver información"
+                aria-label={`Ver información de ${producto.descripcion}`} onClick={() => setProductoDetalle(producto)}>!</button>
+            )} />
         </div>
       </section>
 
@@ -472,7 +324,7 @@ function PanelSupervisor() {
                     <IconoBodega size={23} />
                   </span>
 
-                  <strong>{obtenerTituloBodega(bodega)}</strong>
+                  <span className="tarjeta-bodega-contenido"><strong>{obtenerTituloBodega(bodega)}</strong><span className="tarjeta-bodega-descripcion">{obtenerDescripcionTarjeta(bodega)}</span></span>
                 </button>
               );
             })
@@ -487,8 +339,8 @@ function PanelSupervisor() {
       <section className="seccion-dashboard seccion-compacta">
         <div className="seccion-dashboard-header">
           <div>
-            <h2>Sucursales Tasty</h2>
-            <p>Accede únicamente a las sucursales gastronómicas habilitadas.</p>
+            <h2>Sucursales asignadas</h2>
+            <p>Accede a las sucursales habilitadas para tu usuario.</p>
           </div>
         </div>
 
@@ -510,83 +362,50 @@ function PanelSupervisor() {
                     <IconoBodega size={23} />
                   </span>
 
-                  <strong>{limpiarNombreBodega(bodega)}</strong>
+                  <span className="tarjeta-bodega-contenido"><strong>{limpiarNombreBodega(bodega)}</strong><span className="tarjeta-bodega-descripcion">{obtenerDescripcionTarjeta(bodega)}</span></span>
                 </button>
               );
             })}
           </div>
         ) : (
           <div className="responsable-bodega-vacia">
-            No tienes asignada ninguna sucursal de Tasty.
+            No tienes sucursales asignadas.
           </div>
         )}
       </section>
 
       {productoDetalle && (
-        <div className="modal-fondo">
-          <div className="modal-contenedor modal-responsable-detalle">
-            <div className="modal-header">
-              <div>
-                <h2>Información del bien</h2>
-                <p>Detalle general del producto en modo visualización.</p>
-              </div>
-
-              <div className="modal-solicitud-header-acciones">
-                <span
-                  className={`badge-bien badge-bien-${obtenerClaseEstadoBien(
-                    String(productoDetalle.estadoBien || "bueno")
-                  )}`}
-                >
-                  {obtenerTextoEstadoBien(String(productoDetalle.estadoBien || "bueno"))}
-                </span>
-
-                <button
-                  className="modal-cerrar"
-                  type="button"
-                  onClick={() => setProductoDetalle(null)}
-                  title="Cerrar"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="detalle-producto-grid detalle-solicitud-grid-mejorada">
-              <div>
-                <span>Código</span>
-                <strong>{productoDetalle.codigo || "No registrado"}</strong>
-              </div>
-              <div>
-                <span>Código ULEAM</span>
-                <strong>{productoDetalle.codigoUleam || "No registrado"}</strong>
-              </div>
-              <div>
-                <span>Bien</span>
-                <strong>{productoDetalle.descripcion}</strong>
-              </div>
-              <div>
-                <span>Categoría</span>
-                <strong>{productoDetalle.categoria || "Sin categoría"}</strong>
-              </div>
-              <div>
-                <span>Bodega</span>
-                <strong>{obtenerBodegaProducto(productoDetalle)}</strong>
-              </div>
-              <div>
-                <span>Cantidad</span>
-                <strong>{productoDetalle.cantidad}</strong>
-              </div>
-              <div>
-                <span>Tipo</span>
-                <strong>
-                  {productoDetalle.tipoProducto === "no_consumible"
-                    ? "No consumible"
-                    : "Consumible"}
-                </strong>
-              </div>
-            </div>
-          </div>
-        </div>
+      <FichaInformacion
+        titulo="Información del bien"
+        descripcion="Consulta de los datos registrados en el inventario."
+        codigo={productoDetalle.codigo || "No registrado"}
+        nombre={productoDetalle.descripcion}
+        estado={<span className={`badge-bien badge-bien-${obtenerClaseEstadoBien(String(productoDetalle.estadoBien || "bueno"))}`}>{obtenerTextoEstadoBien(String(productoDetalle.estadoBien || "bueno"))}</span>}
+        secciones={[
+          { titulo: "Datos del bien", campos: [
+            { etiqueta: "Código ULEAM", valor: productoDetalle.codigoUleam || "No registrado" },
+            { etiqueta: "Categoría", valor: productoDetalle.categoria || "Sin categoría" },
+            { etiqueta: "Ubicación", valor: obtenerBodegaProducto(productoDetalle) },
+            { etiqueta: "Cantidad", valor: productoDetalle.cantidad },
+            { etiqueta: "Medida", valor: abreviarUnidad(productoDetalle.unidad) },
+            { etiqueta: "Custodio actual", valor: productoDetalle.custodioActual || "No registrado" }
+          ] },
+          { titulo: "Características", campos: [
+            { etiqueta: "Tipo", valor: productoDetalle.tipoProducto === "no_consumible" ? "No consumible" : "Consumible" },
+            { etiqueta: "Atributo", valor: productoDetalle.tipoProducto === "no_consumible" ? productoDetalle.empresa || "No registrado" : "No aplica" },
+            { etiqueta: "Serie", valor: productoDetalle.serie || "No registrada" },
+            { etiqueta: "Marca", valor: productoDetalle.marca || "No registrada" },
+            { etiqueta: "Modelo", valor: productoDetalle.modelo || "No registrado" },
+            { etiqueta: "Material", valor: productoDetalle.material || "No registrado" },
+            { etiqueta: "Color", valor: productoDetalle.color || "No registrado" },
+            { etiqueta: "Dimensiones", valor: productoDetalle.dimensiones || "No registradas" },
+            { etiqueta: "Procedencia", valor: productoDetalle.procedencia || "No registrada" },
+            { etiqueta: "Fecha de registro", valor: productoDetalle.fechaRegistro || "No registrada" }
+          ] }
+        ]}
+        observaciones={[{ titulo: "Observación", contenido: productoDetalle.observacion || "Sin observación" }]}
+        onCerrar={() => setProductoDetalle(null)}
+      />
       )}
 
     </div>
