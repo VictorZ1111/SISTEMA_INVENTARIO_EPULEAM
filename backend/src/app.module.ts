@@ -18,6 +18,7 @@ import { ProductosModule } from "./modulos/productos/productos.module";
 import { ReportesModule } from "./modulos/reportes/reportes.module";
 import { SolicitudesModule } from "./modulos/solicitudes/solicitudes.module";
 import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
+import * as pg from "pg";
 
 @Module({
   imports: [
@@ -90,6 +91,7 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         type: "postgres",
+        driver: pg,
         ...configuracionPostgres((nombre) => {
           const valor = configService.get<string | number | boolean>(nombre);
           return valor === undefined ? undefined : String(valor);
