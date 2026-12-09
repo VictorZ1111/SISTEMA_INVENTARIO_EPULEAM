@@ -1,3 +1,4 @@
+import { fechaCalendarioEcuador } from "./fechas";
 import { normalizarNombreBienSolicitado } from "./normalizarNombreBien";
 import type { InventarioFrontendBackend } from "../api/inventarioApi";
 import type { MovimientoBackend } from "../api/movimientosApi";
@@ -42,7 +43,7 @@ export function convertirMovimientoBackend(movimiento: MovimientoBackend): Movim
     documento: movimiento.solicitudId
       ? `SOL-${movimiento.solicitudId}`
       : `MOV-${movimiento.id.slice(0, 8).toUpperCase()}`,
-    fecha: movimiento.createdAt.slice(0, 10),
+    fecha: fechaCalendarioEcuador(movimiento.createdAt),
     createdAt: movimiento.createdAt,
     usuario: movimiento.usuario.nombre,
     observacion: movimiento.observacion || "",
@@ -106,6 +107,7 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
   return {
     id: solicitud.id,
     codigo: solicitud.codigo,
+    modalidad: solicitud.modalidad ?? "transferencia",
     solicitudOrigenId: solicitud.solicitudOrigenId ?? null,
     tipo: "producto",
     solicitante: solicitud.usuarioSolicitante.nombre,
@@ -121,7 +123,7 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
     unidad: "Unidad",
     descripcion: solicitud.observacionSolicitante || "",
     estado: solicitud.estado,
-    fecha: solicitud.createdAt.slice(0, 10),
+    fecha: fechaCalendarioEcuador(solicitud.createdAt),
     createdAt: solicitud.createdAt,
     updatedAt: solicitud.updatedAt,
     atendidaAt: solicitud.atendidaAt,
@@ -164,6 +166,8 @@ export function convertirProductoBackend(
     unidad: producto.unidad || "Unidad",
     observacion: producto.observacion || "",
     estado: producto.estado,
+    stockMinimo: producto.stockMinimo ?? null,
+    alertaStockActiva: Boolean(producto.alertaStockActiva),
     fechaRegistro: producto.fechaRegistro,
   };
 }

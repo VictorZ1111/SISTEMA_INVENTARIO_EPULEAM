@@ -8,7 +8,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
 
-  const port = configService.getOrThrow<number>("PORT");
+  const port = configService.get<number>("PORT") ?? 3000;
   const frontendUrl = configService.getOrThrow<string>("FRONTEND_URL");
 
   app.setGlobalPrefix("api");

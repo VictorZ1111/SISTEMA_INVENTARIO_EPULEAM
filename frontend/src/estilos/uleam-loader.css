@@ -140,7 +140,7 @@
 .contenido-principal .uleam-apartado-contenido--espera { display: none; }
 @media (max-width: 900px) {
   .contenido-principal .uleam-apartado-cargando {
-    min-height: calc(100dvh - 48px);
+    min-height: calc(100dvh - 104px);
   }
 }
 

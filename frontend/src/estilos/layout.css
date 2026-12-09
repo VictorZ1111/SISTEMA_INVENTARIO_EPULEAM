@@ -4,54 +4,185 @@
 
 .layout-principal {
   width: 100%;
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
-  background: #fafafa;
+  background: var(--bg-app);
+  color: var(--texto-principal);
 }
 
 .contenido-principal {
   flex: 1;
-  min-height: 100vh;
+  min-width: 0;
+  min-height: 100dvh;
   padding: 34px 42px;
   margin-left: 300px;
-  background: #fafafa;
+  background: var(--bg-app);
+}
+
+/* ========================= */
+/* BARRA SUPERIOR MÓVIL */
+/* ========================= */
+
+.barra-movil {
+  display: none;
+}
+
+.boton-tema {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--borde);
+  background: var(--bg-superficie);
+  color: var(--texto-titular);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.boton-tema:hover {
+  background: var(--bg-hover);
+  border-color: var(--borde-fuerte);
+}
+
+.boton-tema:focus-visible {
+  outline: 2px solid var(--acento-azul-claro);
+  outline-offset: 2px;
 }
 
 /* ========================= */
 /* RESPONSIVE */
 /* ========================= */
 
-@media (max-width: 900px) {
+@media (max-width: 1180px) {
   .contenido-principal {
-    margin-left: 0;
-    padding: 24px;
+    padding: 28px 28px;
   }
 }
+
+@media (max-width: 900px) {
+  .barra-movil {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg-superficie);
+    border-bottom: 1px solid var(--borde);
+    box-shadow: var(--sombra-suave);
+    z-index: 900;
+  }
+
+  .barra-movil-menu,
+  .barra-movil-tema {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid var(--borde);
+    background: var(--bg-superficie-alt);
+    color: var(--texto-titular);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .barra-movil-menu:hover,
+  .barra-movil-tema:hover {
+    background: var(--bg-hover);
+  }
+
+  .barra-movil-marca {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .barra-movil-logo {
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
+  .barra-movil-marca span {
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--texto-titular);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .contenido-principal {
+    margin-left: 0;
+    width: 100%;
+    max-width: 100%;
+    padding: 76px 16px 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .contenido-principal {
+    padding: 72px 12px 20px;
+  }
+}
+
 /* Aviso compacto: solo se monta dentro del contenido, después del logo de carga. */
 .aviso-restriccion-solicitudes {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
   margin: 0 0 14px;
   padding: 9px 13px;
-  border: 1px solid #fed7aa;
+  border: 1px solid var(--aviso-borde);
   border-radius: 9px;
-  background: #fff7ed;
-  color: #7c2d12;
+  background: var(--aviso-bg);
+  color: var(--aviso-texto);
   font-size: 12.5px;
   line-height: 1.35;
   animation: avisoSolicitudesSubir 0.35s ease-out both;
 }
-.aviso-restriccion-solicitudes__tiempo { white-space: nowrap; }
+
+.aviso-restriccion-solicitudes__tiempo {
+  white-space: nowrap;
+}
+
 @keyframes avisoSolicitudesSubir {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .aviso-restriccion-solicitudes { animation: none; }
+  .aviso-restriccion-solicitudes {
+    animation: none;
+  }
 }
-.aviso-restriccion-solicitudes strong { font-weight: 700; }
+
+.aviso-restriccion-solicitudes strong {
+  font-weight: 700;
+}
+
 .aviso-restriccion-solicitudes--habilitado {
-  border-color: #bfdbfe;
-  background: #eff6ff;
-  color: #1e40af;
+  border-color: var(--info-borde);
+  background: var(--info-bg);
+  color: var(--info-texto);
 }

@@ -1,0 +1,42 @@
+.prestamos-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: .85rem;
+}
+
+.prestamos-filtros .buscador-input-contenedor {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+
+.prestamos-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.prestamos-modal { width: min(100%, 34rem); }
+.prestamos-aviso { margin: .75rem 1rem; }
+
+.prestamos-datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: .6rem 1rem;
+  margin: 0;
+}
+
+.prestamos-datos dt { color: var(--texto-suave); }
+.prestamos-datos dd { margin: 0; overflow-wrap: anywhere; }
+
+.prestamos-filtros { flex-wrap: nowrap; }
+.prestamos-filtros .buscador-input-contenedor { min-width: 0; }
+.prestamos-filtros-secundarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: .9rem;
+}
+.prestamos-filtros-secundarios .movimientos-fecha-selector { min-width: 0; }

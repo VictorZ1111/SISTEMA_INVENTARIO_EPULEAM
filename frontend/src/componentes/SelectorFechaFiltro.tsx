@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CalendarDays } from "lucide-react";
 
 import {
@@ -6,6 +7,7 @@ import {
   crearFechaIsoLocal,
   DIAS_CALENDARIO,
   formatearFechaFiltro,
+  fechaCalendarioEcuador,
   MESES_CALENDARIO,
   normalizarEntradaFecha,
 } from "../utilidades/fechas";
@@ -15,6 +17,7 @@ interface SelectorFechaFiltroProps {
   alCambiar: (valor: string) => void;
   ariaLabel?: string;
   className?: string;
+  fechaMinima?: string;
 }
 
 export default function SelectorFechaFiltro({
@@ -22,34 +25,74 @@ export default function SelectorFechaFiltro({
   alCambiar,
   ariaLabel = "Filtrar por fecha",
   className = "",
+  fechaMinima = "",
 }: SelectorFechaFiltroProps) {
   const contenedorRef = useRef<HTMLDivElement | null>(null);
+  const calendarioRef = useRef<HTMLDivElement | null>(null);
   const [abierto, setAbierto] = useState(false);
+  const [posicion, setPosicion] = useState<{ top: number; left: number; width: number }>({
+    top: 0,
+    left: 0,
+    width: 310,
+  });
   const [textoFecha, setTextoFecha] = useState(() => formatearFechaFiltro(valor));
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [mesVisible, setMesVisible] = useState(() => {
-    if (valor) {
-      const [anio, mes] = valor.split("-").map(Number);
-      if (anio && mes) return new Date(anio, mes - 1, 1);
-    }
-
-    const hoy = new Date();
-    return new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    const [anio, mes] = (valor || fechaCalendarioEcuador()).split("-").map(Number);
+    return new Date(anio, mes - 1, 1);
   });
 
+  const actualizarPosicion = useCallback(() => {
+    const rect = contenedorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const margen = 12;
+    const separacion = 8;
+    const ancho = Math.min(310, window.innerWidth - margen * 2);
+    const altoEstimado = calendarioRef.current?.offsetHeight || 340;
+    const espacioAbajo = window.innerHeight - rect.bottom - margen;
+    const abrirArriba = espacioAbajo < altoEstimado && rect.top - margen > espacioAbajo;
+    const top = abrirArriba
+      ? Math.max(margen, rect.top - altoEstimado - separacion)
+      : Math.min(window.innerHeight - altoEstimado - margen, rect.bottom + separacion);
+    const leftIdeal = rect.left + ancho <= window.innerWidth - margen
+      ? rect.left
+      : rect.right - ancho;
+    const left = Math.max(margen, Math.min(leftIdeal, window.innerWidth - ancho - margen));
+    setPosicion({ top: Math.max(margen, top), left, width: ancho });
+  }, []);
+
   useEffect(() => {
+    if (!abierto) return;
+    actualizarPosicion();
+    const raf = window.requestAnimationFrame(actualizarPosicion);
+
     const cerrarAlHacerClickFuera = (evento: MouseEvent) => {
+      const objetivo = evento.target as Node;
       if (
-        contenedorRef.current &&
-        !contenedorRef.current.contains(evento.target as Node)
+        contenedorRef.current?.contains(objetivo) ||
+        calendarioRef.current?.contains(objetivo)
       ) {
-        setAbierto(false);
+        return;
       }
+      setAbierto(false);
+    };
+
+    const cerrarConEscape = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") setAbierto(false);
     };
 
     document.addEventListener("mousedown", cerrarAlHacerClickFuera);
-    return () => document.removeEventListener("mousedown", cerrarAlHacerClickFuera);
-  }, []);
+    document.addEventListener("keydown", cerrarConEscape);
+    window.addEventListener("resize", actualizarPosicion);
+    window.addEventListener("scroll", actualizarPosicion, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.removeEventListener("mousedown", cerrarAlHacerClickFuera);
+      document.removeEventListener("keydown", cerrarConEscape);
+      window.removeEventListener("resize", actualizarPosicion);
+      window.removeEventListener("scroll", actualizarPosicion, true);
+    };
+  }, [abierto, actualizarPosicion]);
 
   useEffect(() => {
     setTextoFecha(formatearFechaFiltro(valor));
@@ -73,7 +116,7 @@ export default function SelectorFechaFiltro({
     },
   );
 
-  const hoyIso = crearFechaIsoLocal(new Date());
+  const hoyIso = fechaCalendarioEcuador();
 
   const aplicarTextoFecha = () => {
     if (!textoFecha.trim()) {
@@ -83,7 +126,7 @@ export default function SelectorFechaFiltro({
     }
 
     const fechaIso = convertirTextoFechaAIso(textoFecha);
-    if (!fechaIso) {
+    if (!fechaIso || (fechaMinima && fechaIso < fechaMinima)) {
       setFechaInvalida(true);
       return;
     }
@@ -96,6 +139,7 @@ export default function SelectorFechaFiltro({
 
   const seleccionarDia = (dia: number) => {
     const fechaIso = crearFechaIsoLocal(new Date(anio, mes, dia));
+    if (fechaMinima && fechaIso < fechaMinima) return;
     alCambiar(fechaIso);
     setTextoFecha(formatearFechaFiltro(fechaIso));
     setFechaInvalida(false);
@@ -103,12 +147,13 @@ export default function SelectorFechaFiltro({
   };
 
   const seleccionarHoy = () => {
-    const hoy = new Date();
-    const fechaIso = crearFechaIsoLocal(hoy);
+    const fechaIso = fechaCalendarioEcuador();
+    if (fechaMinima && fechaIso < fechaMinima) return;
     alCambiar(fechaIso);
     setTextoFecha(formatearFechaFiltro(fechaIso));
     setFechaInvalida(false);
-    setMesVisible(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+    const [anioHoy, mesHoy] = fechaIso.split("-").map(Number);
+    setMesVisible(new Date(anioHoy, mesHoy - 1, 1));
     setAbierto(false);
   };
 
@@ -157,6 +202,7 @@ export default function SelectorFechaFiltro({
           onBlur={aplicarTextoFecha}
           onKeyDown={(evento) => {
             if (evento.key === "Enter") {
+              evento.preventDefault();
               aplicarTextoFecha();
               evento.currentTarget.blur();
             }
@@ -164,11 +210,20 @@ export default function SelectorFechaFiltro({
         />
       </div>
 
-      {abierto && (
+      {abierto && createPortal(
         <div
+          ref={calendarioRef}
           className="movimientos-calendario"
           role="dialog"
           aria-label="Seleccionar fecha"
+          style={{
+            position: "fixed",
+            top: `${posicion.top}px`,
+            left: `${posicion.left}px`,
+            right: "auto",
+            width: `${posicion.width}px`,
+            zIndex: 12100,
+          }}
         >
           <div className="movimientos-calendario__cabecera">
             <button
@@ -223,7 +278,8 @@ export default function SelectorFechaFiltro({
                     .filter(Boolean)
                     .join(" ")}
                   aria-pressed={seleccionado}
-                  onClick={() => seleccionarDia(dia)}
+                  disabled={Boolean(fechaMinima && fechaIso < fechaMinima)}
+                    onClick={() => seleccionarDia(dia)}
                 >
                   {dia}
                 </button>
@@ -239,7 +295,8 @@ export default function SelectorFechaFiltro({
               Hoy
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { anunciarCambioInventario, escucharCambiosInventario } from "../utilidades/actualizacionInventario";
 import { cantidadValida } from "../utilidades/cantidades";
 import axios from "axios";
 import {
@@ -32,6 +33,7 @@ import {
   eliminarProductoApi,
   obtenerBodegasInventarioApi,
   obtenerInventarioFrontendApi,
+  obtenerProductosOcultosApi,
   transferirProductoApi,
 } from "../api/inventarioApi";
 import {
@@ -97,10 +99,13 @@ interface InventarioContexto {
   editarProducto: (
     id: string | number,
     productoActualizado: Omit<Producto, "id" | "fechaRegistro">,
-    opciones?: { sinAjusteCantidad?: boolean },
+    opciones: { sinAjusteCantidad?: boolean; codigoAdministradorGeneral: string },
   ) => Promise<ResultadoOperacionInventario>;
-  desactivarProducto: (id: string | number) => Promise<boolean>;
-  eliminarProducto: (datos: { id: string | number; observacion?: string }) => Promise<boolean>;
+  cambiarEstadoProducto: (
+    id: string | number,
+    estado: Producto["estado"],
+  ) => Promise<ResultadoOperacionInventario>;
+  eliminarProducto: (datos: { id: string | number; observacion?: string; codigoAdministradorGeneral: string }) => Promise<ResultadoOperacionInventario>;
 
   distribuirProducto: (datos: DatosDistribucion) => Promise<boolean>;
   distribuirAutomaticamenteConsumible: (
@@ -118,6 +123,7 @@ interface InventarioContexto {
     id: string | number,
     entregas: EntregaSolicitud[],
     observacionAdmin?: string,
+    fechaPrevista?: string,
   ) => Promise<ResultadoAtencionSolicitud>;
   reversarAtencionSolicitud: (
     id: string | number,
@@ -204,7 +210,9 @@ export function InventarioProvider({ children }: Props) {
     await Promise.all([recargarSolicitudes(), recargarMovimientos()]);
   }, [recargarSolicitudes, recargarMovimientos]);
 
+  const lecturaInventario = useRef(0);
   const recargarProductosInventario = useCallback(async () => {
+    const lectura = ++lecturaInventario.current;
     if (!usuarioActual) {
       setProductos([]);
       setInventarioBodegas([]);
@@ -212,26 +220,41 @@ export function InventarioProvider({ children }: Props) {
     }
 
     try {
-      const data = await obtenerInventarioFrontendApi();
+      const [data, ocultos] = await Promise.all([
+        obtenerInventarioFrontendApi(),
+        usuarioActual.rol === "admin" ? obtenerProductosOcultosApi() : Promise.resolve([]),
+      ]);
 
-      const itemsNormalizados = data
-        .map((item) => ({
-          ...item,
-          bodega: normalizarNombreBodega(item.bodega),
-        }))
-        .filter((item) => item.cantidad > 0);
+      if (lectura !== lecturaInventario.current) return;
+      const esAdmin = usuarioActual.rol === "admin";
+      const itemsNormalizados = data.map((item) => ({
+        ...item,
+        bodega: normalizarNombreBodega(item.bodega),
+      }));
 
       // Vista lógica del Inventario General:
-      // consumibles solo si aún tienen stock en General; no consumibles
-      // permanecen en el registro maestro mostrando su ubicación actual.
+      // consumibles con stock en General (o en 0 para Admin si están inactivos o tienen stock mínimo);
+      // no consumibles permanecen en el registro maestro mostrando su ubicación actual.
+      const prioridadInventario = ({ cantidad, bodega }: { cantidad: number; bodega: string }) => {
+        if (cantidad <= 0) return 0;
+        return esAdmin && bodega === "Inventario General" ? 2 : 1;
+      };
       const productosInventarioGeneral = Array.from(
         new Map(
           itemsNormalizados
-            .filter(
-              (item) =>
+            .filter((item) => {
+              const enGeneralConCeroPermitido =
+                esAdmin &&
+                item.bodega === "Inventario General";
+              if (item.cantidad <= 0 && !enGeneralConCeroPermitido) {
+                return false;
+              }
+              return (
                 item.producto.tipoProducto === "no_consumible" ||
-                item.bodega === "Inventario General",
-            )
+                item.bodega === "Inventario General"
+              );
+            })
+            .sort((a, b) => prioridadInventario(a) - prioridadInventario(b))
             .map((item) => [
               item.productoId,
               convertirProductoBackend(
@@ -244,7 +267,7 @@ export function InventarioProvider({ children }: Props) {
       );
 
       const otrosInventarios: InventarioBodega[] = itemsNormalizados
-        .filter((item) => item.bodega !== "Inventario General")
+        .filter((item) => item.cantidad > 0 && item.bodega !== "Inventario General")
         .map((item) => {
           const producto = convertirProductoBackend(
             item.producto,
@@ -266,14 +289,30 @@ export function InventarioProvider({ children }: Props) {
           };
         });
 
-      setProductos(productosInventarioGeneral);
+      // Los bienes ocultos también se administran cuando no tienen saldo en General.
+      const productosPresentes = new Set(productosInventarioGeneral.map(({ id }) => id));
+      const ocultosSinExistenciaVisible = ocultos
+        .filter(({ id }) => !productosPresentes.has(id))
+        .map((producto) => convertirProductoBackend(
+          producto,
+          0,
+          producto.tipoProducto === "consumible" ? "Inventario General" : producto.ubicacion || "Inventario General",
+        ));
+
+      setProductos([...productosInventarioGeneral, ...ocultosSinExistenciaVisible]);
       setInventarioBodegas(otrosInventarios);
     } catch (error) {
+      if (lectura !== lecturaInventario.current) return;
       setProductos([]);
       setInventarioBodegas([]);
       throw new Error(obtenerMensajeErrorInventario(error));
     }
   }, [usuarioActual]);
+
+  useEffect(() => {
+    if (cargandoSesion || !usuarioActual || usuarioActual.rol === "admin") return;
+    return escucharCambiosInventario(() => { void recargarProductosInventario().catch(() => undefined); });
+  }, [cargandoSesion, usuarioActual, recargarProductosInventario]);
 
   useEffect(() => {
     if (cargandoSesion) return;
@@ -365,6 +404,7 @@ export function InventarioProvider({ children }: Props) {
         unidad: nuevoProducto.unidad,
         observacion: nuevoProducto.observacion,
         cantidad: nuevoProducto.cantidad,
+        stockMinimo: nuevoProducto.stockMinimo ?? null,
         estado: nuevoProducto.estado,
       });
 
@@ -387,7 +427,7 @@ export function InventarioProvider({ children }: Props) {
   const editarProducto = async (
     id: string | number,
     productoActualizado: Omit<Producto, "id" | "fechaRegistro">,
-    opciones?: { sinAjusteCantidad?: boolean },
+    opciones: { sinAjusteCantidad?: boolean; codigoAdministradorGeneral: string },
   ): Promise<ResultadoOperacionInventario> => {
     const productoOriginal =
       productos.find((producto) => producto.id === id) ||
@@ -420,6 +460,7 @@ export function InventarioProvider({ children }: Props) {
       }
 
       await editarProductoApi(String(id), {
+        codigoAdministradorGeneral: opciones.codigoAdministradorGeneral,
         codigo: productoActualizado.codigo,
         nombre: productoActualizado.descripcion,
         descripcion: productoActualizado.descripcion,
@@ -439,7 +480,7 @@ export function InventarioProvider({ children }: Props) {
         codigoUleam: productoActualizado.codigoUleam,
         unidad: productoActualizado.unidad,
         observacion: productoActualizado.observacion,
-        estado: productoActualizado.estado,
+        stockMinimo: productoActualizado.stockMinimo ?? null,
         ...(cambiaCantidad
           ? { cantidad: productoActualizado.cantidad, bodegaAjusteId: bodegaAjuste!.id }
           : {}),
@@ -461,35 +502,48 @@ export function InventarioProvider({ children }: Props) {
     }
   };
 
-  const desactivarProducto = async (id: string | number): Promise<boolean> => {
+  const cambiarEstadoProducto = async (
+    id: string | number,
+    estado: Producto["estado"],
+  ): Promise<ResultadoOperacionInventario> => {
     try {
-      await cambiarEstadoProductoApi(String(id), "inactivo");
-      await recargarProductosInventario();
-      await recargarSolicitudesMovimientos().catch(() => undefined);
-      return true;
+      await cambiarEstadoProductoApi(String(id), estado);
     } catch (error) {
-      console.error(obtenerMensajeErrorInventario(error));
-      return false;
+      return { ok: false, mensaje: obtenerMensajeErrorInventario(error) };
     }
+
+    anunciarCambioInventario();
+    const recargas = await Promise.allSettled([
+      recargarProductosInventario(),
+      recargarSolicitudesMovimientos(),
+    ]);
+    return {
+      ok: true,
+      mensaje: recargas.some(({ status }) => status === "rejected")
+        ? "Se guardó la visibilidad del bien. Actualiza la página para recargar los datos."
+        : undefined,
+    };
   };
 
   const eliminarProducto = async (datos: {
     id: string | number;
     observacion?: string;
-  }): Promise<boolean> => {
+    codigoAdministradorGeneral: string;
+  }): Promise<ResultadoOperacionInventario> => {
     try {
       await eliminarProductoApi(
         String(datos.id),
         datos.observacion?.trim() ||
           "Bien dado de baja desde Inventario General.",
+        datos.codigoAdministradorGeneral,
       );
 
+      anunciarCambioInventario();
       await recargarProductosInventario();
       await recargarSolicitudesMovimientos().catch(() => undefined);
-      return true;
+      return { ok: true };
     } catch (error) {
-      console.error(obtenerMensajeErrorInventario(error));
-      return false;
+      return { ok: false, mensaje: obtenerMensajeErrorInventario(error) };
     }
   };
 
@@ -640,6 +694,7 @@ export function InventarioProvider({ children }: Props) {
 
       const enviada = await crearSolicitudApi({
         solicitudBaseId: solicitud.solicitudBaseId,
+        modalidad: solicitud.modalidad,
         bodegaSolicitanteId: bodega.id,
         observacionSolicitante: solicitud.descripcion?.trim() || undefined,
         detalles,
@@ -687,6 +742,7 @@ export function InventarioProvider({ children }: Props) {
         return { exito: false, mensaje: "Agrega bienes con cantidades válidas mayores que cero." };
       }
       await editarSolicitudApi(String(id), {
+        modalidad: solicitud.modalidad,
         bodegaSolicitanteId: bodega.id,
         observacionSolicitante: solicitud.descripcion.trim() || undefined,
         detalles,
@@ -740,6 +796,7 @@ export function InventarioProvider({ children }: Props) {
     id: string | number,
     entregas: EntregaSolicitud[],
     observacionAdmin = "",
+    fechaPrevista?: string,
   ): Promise<ResultadoAtencionSolicitud> => {
     const detalles = entregas
       .filter((entrega) => (entrega.cantidad > 0 || (entrega.cantidadRechazada || 0) > 0) && entrega.itemId)
@@ -759,6 +816,7 @@ export function InventarioProvider({ children }: Props) {
     try {
       const data = await atenderSolicitudApi(String(id), {
         detalles,
+        fechaPrevista,
         observacionAtencion: observacionAdmin.trim() || undefined,
       });
 
@@ -889,7 +947,7 @@ export function InventarioProvider({ children }: Props) {
     recargarSolicitudes,
     agregarProducto,
     editarProducto,
-    desactivarProducto,
+    cambiarEstadoProducto,
     eliminarProducto,
     distribuirProducto,
     distribuirAutomaticamenteConsumible,

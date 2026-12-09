@@ -165,6 +165,7 @@ export class ReportesService {
   async generarInventario(
     filtros: FiltrarReporteDto,
   ): Promise<ReporteInventarioPublico> {
+    filtros = await this.aplicarCustodioPorBodega(filtros);
     const rango = this.resolverRangoFechas(filtros);
     const filtrosAplicados = await this.resolverFiltrosAplicados(
       filtros,
@@ -209,6 +210,7 @@ export class ReportesService {
   async generarMovimientos(
     filtros: FiltrarReporteDto,
   ): Promise<ReporteMovimientosPublico> {
+    filtros = await this.aplicarCustodioPorBodega(filtros);
     const rango = this.resolverRangoFechas(filtros);
     const filtrosAplicados = await this.resolverFiltrosAplicados(
       filtros,
@@ -269,6 +271,14 @@ export class ReportesService {
       inventario,
       movimientos,
     };
+  }
+
+  private async aplicarCustodioPorBodega(filtros: FiltrarReporteDto): Promise<FiltrarReporteDto> {
+    if (!filtros.bodegaId || !filtros.custodioId) return filtros;
+    const esGeneral = await this.bodegasRepository.exists({
+      where: { id: filtros.bodegaId, tipo: TipoBodega.INVENTARIO_GENERAL },
+    });
+    return esGeneral ? { ...filtros, custodioId: undefined } : filtros;
   }
 
   private crearConsultaInventario(): SelectQueryBuilder<Existencia> {

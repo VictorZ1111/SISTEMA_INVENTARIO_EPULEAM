@@ -17,6 +17,13 @@ export const MESES_CALENDARIO = [
 
 export const DIAS_CALENDARIO = ["L", "M", "X", "J", "V", "S", "D"];
 
+export function fechaCalendarioEcuador(fecha: Date | string = new Date()) {
+  if (typeof fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(fecha)) return fecha;
+  const instante = new Date(fecha);
+  return Number.isNaN(instante.getTime()) ? "" :
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Guayaquil" }).format(instante);
+}
+
 export function crearFechaIsoLocal(fecha: Date) {
   const anio = fecha.getFullYear();
   const mes = String(fecha.getMonth() + 1).padStart(2, "0");
@@ -70,19 +77,7 @@ export function normalizarEntradaFecha(texto: string) {
 }
 
 export function obtenerFechaIso(fecha: string) {
-  const coincidencia = fecha.match(/^(\d{4}-\d{2}-\d{2})/);
-
-  if (coincidencia) return coincidencia[1];
-
-  const fechaConvertida = new Date(fecha);
-
-  if (Number.isNaN(fechaConvertida.getTime())) return "";
-
-  const anio = fechaConvertida.getFullYear();
-  const mes = String(fechaConvertida.getMonth() + 1).padStart(2, "0");
-  const dia = String(fechaConvertida.getDate()).padStart(2, "0");
-
-  return `${anio}-${mes}-${dia}`;
+  return fechaCalendarioEcuador(fecha);
 }
 
 export function obtenerFechaHoraOrden(movimiento: Movimiento) {

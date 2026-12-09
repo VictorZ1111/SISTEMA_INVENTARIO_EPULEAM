@@ -1,7 +1,10 @@
+import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
+import { useSearchParams } from "react-router-dom";
+import { listarPrestamosApi } from "../../api/prestamosApi";
 import axios from "axios";
 import { useEffect, useMemo, useState } from "react";
-import { Download, Paintbrush } from "lucide-react";
+import { ArrowDownAZ, ArrowDownZA, Download, Paintbrush, Search } from "lucide-react";
 
 import { consultarIdsRevertidos, consultarRegistrosActas, categoriaDelRegistro, type CategoriaActa, type FiltrosActas, type RegistroActa, type PeriodoActas, type TipoBienActa } from "../../api/actasApi";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
@@ -15,19 +18,18 @@ import "../../estilos/actas.css";
 const ACTAS = [
   { tipo: "interna", etiqueta: "Interna", titulo: "Actas internas" },
   { tipo: "recepcion", etiqueta: "Recepción", titulo: "Actas de recepción por entrega" },
+  { tipo: "prestamo", etiqueta: "Préstamo", titulo: "Actas de préstamo" },
   { tipo: "devolucion", etiqueta: "Devolución", titulo: "Actas de devolución" },
 ] as const;
 
-function fechaLocal(hoy: Date) {
-  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
-}
+
 
 function filtrosIniciales(): FiltrosActas {
   const hoy = new Date();
-  const fecha = fechaLocal(hoy);
+  const fecha = fechaCalendarioEcuador(hoy);
   return {
     periodo: "dia", fecha, mes: fecha.slice(0, 7),
-    anio: String(hoy.getFullYear()), fechaInicio: fecha, fechaFin: fecha,
+    anio: fecha.slice(0, 4), fechaInicio: fecha, fechaFin: fecha,
     tipoProducto: "todos",
   };
 }
@@ -51,7 +53,10 @@ function mensajeError(error: unknown) {
 export default function ActasAdmin() {
   const { abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
-  const [categoria, setCategoria] = useState<CategoriaActa>("interna");
+  const [parametros] = useSearchParams();
+  const [categoria, setCategoria] = useState<CategoriaActa>(parametros.get("tipo") === "prestamo" ? "prestamo" : "interna");
+  const [busqueda, setBusqueda] = useState("");
+  const [orden, setOrden] = useState<"asc" | "desc">("asc");
   const [custodioId, setCustodioId] = useState("");
   const [filtros, setFiltros] = useState<FiltrosActas>(filtrosIniciales);
   const [registros, setRegistros] = useState<RegistroActa[]>([]);
@@ -65,20 +70,21 @@ export default function ActasAdmin() {
     if (rangoInvalido) return;
     let vigente = true;
     setCargando(true);
+    setRegistros([]);
     setError("");
-    void consultarRegistrosActas(filtros)
+    void consultarRegistrosActas(filtros, categoria)
       .then((datos) => { if (vigente) setRegistros(datos); })
       .catch((fallo: unknown) => { if (vigente) { setRegistros([]); setError(mensajeError(fallo)); } })
       .finally(() => { if (vigente) setCargando(false); });
     return () => { vigente = false; };
-  }, [filtros, rangoInvalido]);
+  }, [filtros, rangoInvalido, categoria]);
 
   const registrosCategoria = useMemo(
     () => registros.filter((registro) => categoriaDelRegistro(registro) === categoria),
     [registros, categoria],
   );
 
-  const identificarCustodio = (registro: RegistroActa) => categoria === "recepcion"
+  const identificarCustodio = (registro: RegistroActa) => categoria === "recepcion" || categoria === "prestamo"
     ? registro.acta.custodioDestino
     : { id: registro.usuarioId, nombre: registro.usuario };
 
@@ -95,18 +101,22 @@ export default function ActasAdmin() {
     ...Array.from(custodios, ([valor, etiqueta]) => ({ valor, etiqueta }))
       .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, "es")),
   ];
-  const registrosVisibles = registrosCategoria.filter(
-    (registro) => !custodioId || identificarCustodio(registro)?.id === custodioId,
-  );
+  const normalizarBusqueda = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const registrosVisibles = registrosCategoria.filter((registro) =>
+    (!custodioId || identificarCustodio(registro)?.id === custodioId) &&
+    normalizarBusqueda([registro.codigo, registro.producto, registro.usuario, registro.acta.solicitudCodigo,
+      identificarCustodio(registro)?.nombre].join(" ")).includes(normalizarBusqueda(busqueda))
+  ).sort((a, b) => (orden === "asc" ? 1 : -1) * a.producto.localeCompare(b.producto, "es", { sensitivity: "base", numeric: true }) ||
+    b.createdAt.localeCompare(a.createdAt));
   const tipoActual = ACTAS.find(({ tipo }) => tipo === categoria);
 
   const actualizar = <K extends keyof FiltrosActas>(clave: K, valor: FiltrosActas[K]) => {
     setFiltros((actual) => ({ ...actual, [clave]: valor }));
   };
 
-  const datosDocumento = (registro: RegistroActa): DatosActaWord => ({
-    id: registro.id,
-    tipo: categoria,
+  const datosDocumento = (registro: RegistroActa): DatosActaWord => {
+    const datos = {
+    id: categoria === "prestamo" ? registro.acta.solicitudCodigo ?? registro.id : registro.id,
     fecha: registro.createdAt,
     codigo: registro.codigo,
     bien: registro.producto,
@@ -116,20 +126,33 @@ export default function ActasAdmin() {
     destino: registro.destino,
     entregante: registro.usuario,
     receptor: categoria === "interna" ? RECEPTORA_INTERNA
-      : categoria === "recepcion" ? registro.acta.custodioDestino?.nombre
-      : "[Nombre del administrador receptor]",
+      : categoria === "recepcion" || categoria === "prestamo" ? registro.acta.custodioDestino?.nombre
+      : registro.receptorDevolucion ?? "[Nombre del administrador receptor]",
     referencia: registro.acta.solicitudCodigo,
     atributos: registro.acta.atributos,
     observacion: registro.observacion,
     revertido: registro.revertido,
-  });
+    };
+    if (categoria === "prestamo") {
+      if (!registro.fechaPrevista) throw new Error("Falta la fecha prevista del préstamo.");
+      return { ...datos, tipo: "prestamo", fechaDevolucion: registro.fechaPrevista };
+    }
+    return { ...datos, tipo: categoria };
+  };
 
   const generarWord = async (registro: RegistroActa) => {
     if (registro.revertido || descargandoId) return;
     setDescargandoId(registro.id);
     setError("");
     try {
-      const idsRevertidos = await consultarIdsRevertidos();
+      let idsRevertidos: Set<string | null>;
+      if (registro.tipo === "prestamo") {
+        const prestamos = await listarPrestamosApi();
+        if (!prestamos.some(({ id }) => id === registro.id)) throw new Error("El préstamo ya no está disponible.");
+        idsRevertidos = new Set(prestamos.filter(({ revertidoEn }) => revertidoEn).map(({ id }) => id));
+      } else {
+        idsRevertidos = await consultarIdsRevertidos();
+      }
       setRegistros((actuales) => actuales.map((actual) =>
         !actual.revertido && idsRevertidos.has(actual.id) ? { ...actual, revertido: true } : actual,
       ));
@@ -162,6 +185,20 @@ export default function ActasAdmin() {
       </div>
 
       <section className="actas-panel-filtros" aria-label="Filtros de actas">
+        <div className="actas-filtros-busqueda">
+          <label className="buscador-input-contenedor"><Search size={20} aria-hidden="true" />
+            <input aria-label="Buscar actas" placeholder="Buscar acta, bien o código..." value={busqueda}
+              onChange={(evento) => setBusqueda(evento.target.value)} />
+          </label>
+          <button className="actas-boton-limpiar" type="button" onClick={() => setOrden(orden === "asc" ? "desc" : "asc")}
+            title={orden === "asc" ? "Orden A–Z. Cambiar a Z–A" : "Orden Z–A. Cambiar a A–Z"}
+            aria-label={orden === "asc" ? "Cambiar orden a Z–A" : "Cambiar orden a A–Z"}>
+            {orden === "asc" ? <ArrowDownAZ size={19} /> : <ArrowDownZA size={19} />}
+          </button>
+          <button type="button" className="actas-boton-limpiar" onClick={() => {
+            setFiltros(filtrosIniciales()); setCustodioId(""); setBusqueda(""); setOrden("asc"); setError("");
+          }} title="Limpiar filtros" aria-label="Limpiar filtros"><Paintbrush size={19} /></button>
+        </div>
         <div className="actas-filtros">
           <CampoDesplegable ariaLabel="Tipo de periodo" valor={filtros.periodo} opciones={[
             { valor: "dia", etiqueta: "Día" }, { valor: "mes", etiqueta: "Mes" },
@@ -181,7 +218,6 @@ export default function ActasAdmin() {
             { valor: "consumible", etiqueta: "Consumibles" },
             { valor: "no_consumible", etiqueta: "No consumibles" },
           ]} alCambiar={(valor) => actualizar("tipoProducto", valor as TipoBienActa)} anchoMinimo={175} />
-          <button type="button" className="actas-boton-limpiar" onClick={() => { setFiltros(filtrosIniciales()); setCustodioId(""); setError(""); }} title="Limpiar filtros" aria-label="Limpiar filtros"><Paintbrush size={19} /></button>
         </div>
         {rangoInvalido && <p className="actas-error" role="alert">Selecciona un periodo válido: la fecha inicial no puede ser posterior a la fecha final.</p>}
       </section>
@@ -202,7 +238,7 @@ export default function ActasAdmin() {
                   <tr key={registro.id}>
                     <td>{fechaSoloDia(registro.createdAt)}</td>
                     <td>{registro.codigo || "Sin código"}</td>
-                    <td>{registro.producto}</td>
+                    <td>{registro.producto}{(registro.tipo === "prestamo" || registro.tipo === "devolucion_prestamo") && <><br />{registro.acta.solicitudCodigo} · {registro.acta.custodioDestino?.nombre}</>}</td>
                     <td className="actas-cantidad">{registro.cantidad} {registro.unidad ? abreviarUnidad(registro.unidad) : ""}</td>
                     <td>{registro.usuario}</td>
                     <td><span className={`actas-estado ${registro.revertido ? "revertida" : "registrada"}`}>{registro.revertido ? "Revertida" : "Registrada"}</span></td>

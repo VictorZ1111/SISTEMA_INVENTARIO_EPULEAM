@@ -1,6 +1,8 @@
+import type { ModalidadSolicitud } from "../entities/solicitud.entity";
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,6 +15,10 @@ import { CrearSolicitudDetalleDto } from "./crear-solicitud-detalle.dto";
 import { CrearSolicitudProductoNoCatalogadoDto } from "./crear-solicitud-producto-no-catalogado.dto";
 
 export class CrearSolicitudDto {
+  @IsOptional()
+  @IsIn(["transferencia", "prestamo"])
+  modalidad?: ModalidadSolicitud;
+
   @IsUUID("4", {
     message: "La bodega solicitante seleccionada no es válida.",
   })

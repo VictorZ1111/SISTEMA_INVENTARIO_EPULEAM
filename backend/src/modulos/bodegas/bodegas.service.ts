@@ -300,15 +300,10 @@ export class BodegasService implements OnApplicationBootstrap {
     codigoAdministradorGeneral: string,
   ): Promise<{ message: string }> {
     const bodega = await this.obtenerPorId(id);
-    await this.usuariosService.autorizarCodigoAdministradorGeneral(codigoAdministradorGeneral);
-
-    // El Inventario General y las sucursales Tasty son partes operativas de la
-    // estructura fija. No se retiran mediante la administración de bodegas.
-    if (bodega.esSistema && bodega.tipo !== TipoBodega.PRINCIPAL) {
-      throw new ConflictException(
-        "Esta sucursal o inventario institucional tiene una estructura permanente y no se puede eliminar desde Bodegas.",
-      );
+    if (bodega.esSistema) {
+      throw new ConflictException("Esta bodega se encuentra protegida.");
     }
+    await this.usuariosService.autorizarCodigoAdministradorGeneral(codigoAdministradorGeneral);
 
     const sucursales = await this.bodegasRepository.count({
       where: { bodegaPadreId: id },
@@ -343,21 +338,6 @@ export class BodegasService implements OnApplicationBootstrap {
       throw new ConflictException(
         "Esta bodega tiene existencias, solicitudes o movimientos registrados. No puede eliminarse porque debe conservarse su historial.",
       );
-    }
-
-    // Las bodegas oficiales se retiran lógicamente para que no se pierda su
-    // identidad y el arranque de EPULEAM no vuelva a crearlas. Sin migraciones.
-    if (bodega.esSistema) {
-      bodega.estado = EstadoBodega.INACTIVA;
-      await this.bodegasRepository.save(bodega);
-      await this.auditoriaService.registrar({
-        usuarioId: actor.id,
-        modulo: "bodegas",
-        accion: "eliminar",
-        registroId: id,
-        descripcion: `Retiro autorizado de la bodega oficial ${bodega.nombre} sin referencias operativas.`,
-      });
-      return { message: "Bodega retirada correctamente. Se conservó su registro institucional." };
     }
 
     // Nunca borrar registros históricos para hacer posible una eliminación.

@@ -3,7 +3,8 @@ import { descargarPdfInstitucional } from "./pdfInstitucional";
 
 const NOMBRES_TIPO: Record<Movimiento["tipo"], string> = {
   entrada: "Entrada", transferencia: "Transferencia", modificacion: "Modificación",
-  baja: "Baja", salida: "Salida", ajuste: "Ajuste", devolucion: "Devolución",
+  baja: "Baja", salida: "Salida", ajuste: "Ajuste", devolucion: "Devolución", prestamo: "Préstamo",
+  devolucion_prestamo: "Devolución de préstamo",
 };
 
 /**

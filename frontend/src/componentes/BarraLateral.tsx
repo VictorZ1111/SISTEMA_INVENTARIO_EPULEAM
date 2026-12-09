@@ -6,12 +6,14 @@ import {
   BarChart3,
   ClipboardList,
   FileText,
+  Handshake,
   LayoutDashboard,
   LogOut,
   Package,
   Settings,
   Users,
   Warehouse,
+  X,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 
@@ -19,7 +21,12 @@ import logoEpuleam from "../assets/logos/LOGO_EP2.png";
 import { useAuth } from "../contexto/AuthContext";
 import { useInventario } from "../contexto/InventarioContext";
 
-function BarraLateral() {
+interface BarraLateralProps {
+  abiertoMovil?: boolean;
+  alCerrarMovil?: () => void;
+}
+
+function BarraLateral({ abiertoMovil = false, alCerrarMovil }: BarraLateralProps) {
   const navigate = useNavigate();
   const { usuarioActual, cerrarSesion } = useAuth();
   const { solicitudes } = useInventario();
@@ -75,23 +82,49 @@ function BarraLateral() {
   };
 
   return (
-    <aside className="barra-lateral">
-      <div className="sidebar-superior">
-        <div className="sidebar-logo">
-          <div className="sidebar-logo-icono">
-            <img
-              src={logoEpuleam}
-              alt="EPULEAM"
-              className="sidebar-logo-imagen"
-            />
+    <>
+      <div
+        className={abiertoMovil ? "sidebar-backdrop visible" : "sidebar-backdrop"}
+        onClick={alCerrarMovil}
+        aria-hidden="true"
+      />
+      <aside
+        id="barra-lateral-navegacion"
+        className={abiertoMovil ? "barra-lateral abierta" : "barra-lateral"}
+        aria-label="Menú principal"
+      >
+        <div className="sidebar-superior">
+          <div className="sidebar-logo">
+            <div className="sidebar-logo-icono">
+              <img
+                src={logoEpuleam}
+                alt="EPULEAM"
+                className="sidebar-logo-imagen"
+              />
+            </div>
+
+            <div className="sidebar-logo-titulo">
+              <h2>Sistema de Inventario</h2>
+            </div>
+
+            <button
+              type="button"
+              className="sidebar-cerrar-movil"
+              onClick={alCerrarMovil}
+              aria-label="Cerrar menú"
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
           </div>
 
-          <div>
-            <h2>Sistema de Inventario</h2>
-          </div>
-        </div>
-
-        <nav className="sidebar-menu">
+          <nav
+            className="sidebar-menu"
+            onClick={(evento) => {
+              if ((evento.target as HTMLElement).closest("a")) {
+                alCerrarMovil?.();
+              }
+            }}
+          >
           {usuarioActual?.rol === "admin" && (
             <>
               <NavLink
@@ -151,6 +184,16 @@ function BarraLateral() {
                     !
                   </span>
                 )}
+              </NavLink>
+
+              <NavLink
+                to="/admin/prestamos"
+                className={({ isActive }) =>
+                  isActive ? "sidebar-link activo" : "sidebar-link"
+                }
+              >
+                <Handshake size={21} />
+                <span>Préstamos</span>
               </NavLink>
 
               <NavLink
@@ -293,6 +336,16 @@ function BarraLateral() {
               </NavLink>
 
               <NavLink
+                to="/supervisor/prestamos"
+                className={({ isActive }) =>
+                  isActive ? "sidebar-link activo" : "sidebar-link"
+                }
+              >
+                <Handshake size={21} />
+                <span>Préstamos</span>
+              </NavLink>
+
+              <NavLink
                 to="/supervisor/movimientos"
                 className={({ isActive }) =>
                   isActive ? "sidebar-link activo" : "sidebar-link"
@@ -306,26 +359,33 @@ function BarraLateral() {
         </nav>
       </div>
 
-      <div className="sidebar-usuario">
-        <div className="avatar-usuario">
-          {usuarioActual?.nombre.charAt(0) || "U"}
-        </div>
+      <div className="sidebar-pie">
+        <div className="sidebar-usuario">
+          <div className="avatar-usuario">
+            {usuarioActual?.nombre.charAt(0) || "U"}
+          </div>
 
-        <div className="datos-usuario">
-          <h3>{obtenerNombreRol()}</h3>
-          <p title={usuarioActual?.nombre || ""}>{nombreVisualUsuario(usuarioActual?.nombre || "")}</p>
-        </div>
+          <div className="datos-usuario">
+            <h3>{obtenerNombreRol()}</h3>
+            <p title={usuarioActual?.nombre || ""}>{nombreVisualUsuario(usuarioActual?.nombre || "")}</p>
+          </div>
 
-        <button
-          className="boton-salir"
-          type="button"
-          onClick={salir}
-          title="Cerrar sesión"
-        >
-          <LogOut size={20} />
-        </button>
+          <button
+            className="boton-salir"
+            type="button"
+            onClick={() => {
+              alCerrarMovil?.();
+              salir();
+            }}
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+          >
+            <LogOut size={20} />
+          </button>
+        </div>
       </div>
     </aside>
+    </>
   );
 }
 

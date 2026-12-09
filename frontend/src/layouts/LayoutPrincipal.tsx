@@ -1,5 +1,7 @@
+import { Menu } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
+import logoEpuleam from "../assets/logos/LOGO_EP2.png";
 import CargaApartado from "../componentes/CargaApartado";
 import BarraLateral from "../componentes/BarraLateral";
 import { useAuth } from "../contexto/AuthContext";
@@ -39,6 +41,8 @@ function LayoutPrincipal({ children }: Props) {
     : `${minutosRestantes} min`;
   const [rutaLista, setRutaLista] = useState("");
   const [cargaManual, setCargaManual] = useState<{ ruta: string } | null>(null);
+  const [rutaMenuAbierto, setRutaMenuAbierto] = useState<string | null>(null);
+  const menuMovilAbierto = rutaMenuAbierto === pathname;
   const mostrandoLoader = rutaLista !== pathname || cargaManual?.ruta === pathname;
 
   async function ejecutarConCarga<T>(operacion: () => Promise<T>): Promise<T> {
@@ -62,6 +66,20 @@ function LayoutPrincipal({ children }: Props) {
     }, TIEMPO_VISUAL_APARTADO_MS);
     return () => window.clearTimeout(temporizador);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!menuMovilAbierto) return;
+    const overflowPrevio = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const cerrarConEscape = (evento: KeyboardEvent) => {
+      if (evento.key === "Escape") setRutaMenuAbierto(null);
+    };
+    window.addEventListener("keydown", cerrarConEscape);
+    return () => {
+      document.body.style.overflow = overflowPrevio;
+      window.removeEventListener("keydown", cerrarConEscape);
+    };
+  }, [menuMovilAbierto]);
 
   useEffect(() => {
     if (!esUsuarioSolicitante) return;
@@ -89,7 +107,32 @@ function LayoutPrincipal({ children }: Props) {
 
   return (
     <div className="layout-principal">
-      <BarraLateral />
+      <header className="barra-movil">
+        <button
+          type="button"
+          className="barra-movil-menu"
+          onClick={() => setRutaMenuAbierto((actual) => (actual === pathname ? null : pathname))}
+          aria-label={menuMovilAbierto ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
+          aria-expanded={menuMovilAbierto}
+          aria-controls="barra-lateral-navegacion"
+        >
+          <Menu size={22} aria-hidden="true" />
+        </button>
+
+        <div className="barra-movil-marca">
+          <img
+            src={logoEpuleam}
+            alt="EPULEAM"
+            className="barra-movil-logo"
+          />
+          <span>Sistema de Inventario</span>
+        </div>
+      </header>
+
+      <BarraLateral
+        abiertoMovil={menuMovilAbierto}
+        alCerrarMovil={() => setRutaMenuAbierto(null)}
+      />
 
       <main className="contenido-principal">
         {mostrandoLoader && <CargaApartado />}

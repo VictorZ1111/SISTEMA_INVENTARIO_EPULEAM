@@ -1,6 +1,7 @@
+import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import axios from "axios";
-import { imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
+import { crearNumeroReporte, imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
 import {
   Box,
   CalendarDays,
@@ -28,7 +29,9 @@ type TipoMovimientoBackend =
   | "transferencia"
   | "baja"
   | "modificacion"
-  | "devolucion";
+  | "devolucion"
+  | "prestamo"
+  | "devolucion_prestamo";
 
 interface BodegaBackend {
   id: string;
@@ -154,15 +157,15 @@ interface ReporteGeneralPublico {
 }
 
 function obtenerFechaActual() {
-  return new Date().toISOString().slice(0, 10);
+  return fechaCalendarioEcuador();
 }
 
 function obtenerMesActual() {
-  return new Date().toISOString().slice(0, 7);
+  return fechaCalendarioEcuador().slice(0, 7);
 }
 
 function obtenerAnioActual() {
-  return String(new Date().getFullYear());
+  return fechaCalendarioEcuador().slice(0, 4);
 }
 
 function normalizarTexto(texto: string) {
@@ -193,6 +196,8 @@ function obtenerNombreMovimiento(tipo: TipoMovimientoBackend) {
   if (tipo === "entrada") return "Entrada";
   if (tipo === "transferencia") return "Transferencia";
   if (tipo === "baja") return "Baja";
+  if (tipo === "prestamo") return "Préstamo";
+  if (tipo === "devolucion_prestamo") return "Devolución de préstamo";
   if (tipo === "devolucion") return "Devolución";
   return "Modificación";
 }
@@ -453,7 +458,7 @@ function ReportesAdmin() {
     }
 
     if (tipoBien !== "todos") params.set("tipoProducto", tipoBien);
-    if (custodioSeleccionado !== "todos") {
+    if (tarjeta.tipo !== "inventario" && custodioSeleccionado !== "todos") {
       params.set("custodioId", custodioSeleccionado);
     }
     if (tarjeta.bodegaId) params.set("bodegaId", tarjeta.bodegaId);
@@ -493,7 +498,7 @@ function ReportesAdmin() {
         Inventario: ${reporte.inventario.resumen.totalRegistros} registros ·
         Movimientos: ${reporte.movimientos.resumen.totalMovimientos}
       </p>
-      <h2>Inventario</h2>
+      <h2>Inventario actual</h2>
       ${construirTablaHtml(
         [
           "Código",
@@ -539,8 +544,11 @@ function ReportesAdmin() {
         `/reportes/general?${parametros.toString()}`,
       );
 
-      const nombreCustodio = usuarioCustodioSeleccionado?.nombre || "Custodio asignado";
+      const emitido = new Date();
+      const numeroReporte = crearNumeroReporte("REP", tarjeta.nombre, emitido);
       const soloAdministracion = tarjeta.tipo === "inventario";
+      const nombreCustodio = soloAdministracion
+        ? "Administración General" : usuarioCustodioSeleccionado?.nombre ?? "Todos los custodios";
       const pudoAbrir = imprimirDocumentoReporte(
         tarjeta.tipo === "inventario"
           ? "Reporte de Inventario General"
@@ -551,8 +559,12 @@ function ReportesAdmin() {
             : tipoBien === "consumible"
               ? "Consumibles"
               : "No consumibles"
-        } · Custodio: ${usuarioCustodioSeleccionado?.nombre || "Todos"}`,
-        construirContenidoReporte(data),
+        } · Custodio: ${nombreCustodio}`,
+        `<p><strong>N.º de reporte:</strong> ${escaparHtml(numeroReporte)} ·
+          <strong>Área:</strong> ${escaparHtml(tarjeta.nombre)} ·
+          <strong>Custodio consultado:</strong> ${escaparHtml(nombreCustodio)} ·
+          <strong>Emitido:</strong> ${escaparHtml(new Intl.DateTimeFormat("es-EC", { dateStyle: "short", timeStyle: "short", timeZone: "America/Guayaquil" }).format(emitido))}</p>
+          ${construirContenidoReporte(data)}`,
         nombreCustodio,
         soloAdministracion,
       );

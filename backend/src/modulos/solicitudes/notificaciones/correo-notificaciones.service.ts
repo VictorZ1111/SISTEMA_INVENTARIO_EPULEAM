@@ -1,3 +1,5 @@
+import { programarAvisosDelDia } from "./avisos-programados";
+import { obtenerResumenStockVisible } from "./resumen-stock";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createTransport } from "nodemailer";
@@ -11,6 +13,13 @@ interface AvisoPendiente {
   id: string;
   destinatario_id: string;
   solicitud_id: string | null;
+  producto_id: string | null;
+  prestamo_id: string | null;
+  detalle_aviso: string | null;
+  producto: string | null;
+  ubicacion: string | null;
+  unidad: string | null;
+  stock_actual: string | null;
   evento: EventoNotificacionSolicitud;
   correo_intentos: number;
   correo: string;
@@ -26,6 +35,7 @@ const asuntos: Record<EventoNotificacionSolicitud, string> = {
   parcial: "Solicitud atendida parcialmente",
   atendida: "Solicitud atendida",
   rechazada: "Solicitud rechazada",
+  solicitud_revertida: "Se revirtió la atención de tu solicitud",
   pendientes_rechazados: "Saldo pendiente de solicitud rechazado",
   abastecimiento: "Nuevo abastecimiento de bienes",
   codigo_actualizado: "Código de acceso actualizado",
@@ -35,6 +45,16 @@ const asuntos: Record<EventoNotificacionSolicitud, string> = {
   solicitudes_restringidas: "Solicitudes restringidas temporalmente",
   solicitudes_habilitadas: "Solicitudes habilitadas temporalmente",
   correo_actualizado: "Correo institucional actualizado",
+  stock_bajo: "Producto próximo a terminarse",
+  stock_critico: "Producto por terminarse",
+  stock_resumen_semanal: "Resumen semanal de stock bajo",
+  prestamo_entregado: "Préstamo registrado",
+  prestamo_devuelto_parcial: "Devolución parcial de préstamo",
+  prestamo_devuelto: "Préstamo devuelto",
+  prestamo_revertido: "Préstamo revertido",
+  prestamo_vence_hoy: "El préstamo vence hoy",
+  prestamo_vencido: "Préstamo vencido",
+  stock_agotado: "Alerta de producto agotado",
 };
 
 const INTENTOS_MAXIMOS = 5;
@@ -59,6 +79,10 @@ export class CorreoNotificacionesService {
     private readonly notificaciones: NotificacionesSolicitudesService,
   ) {}
 
+  generarProgramadas() {
+    return programarAvisosDelDia(this.db);
+  }
+
   async procesar(limite = 4): Promise<number> {
     if (!this.config.get<boolean>("CORREO_HABILITADO")) return 0;
 
@@ -66,7 +90,10 @@ export class CorreoNotificacionesService {
     const avisos = await this.db.query<AvisoPendiente[]>(`
       WITH disponibles AS (
         SELECT id FROM notificaciones_solicitudes
-        WHERE correo_proximo_intento <= now()
+        WHERE (correo_proximo_intento <= now() OR (
+          (bodega_id IS NOT NULL OR prestamo_id IS NOT NULL OR semana_stock IS NOT NULL)
+          AND correo_proximo_intento IS NULL AND correo_intentos = 0 AND correo_resultado IS NULL
+        ))
           AND correo_intentos < $1
         ORDER BY correo_proximo_intento, id
         LIMIT $2 FOR UPDATE SKIP LOCKED
@@ -76,10 +103,13 @@ export class CorreoNotificacionesService {
             correo_proximo_intento = now() + interval '2 minutes'
         FROM disponibles
         WHERE n.id = disponibles.id
-        RETURNING n.id, n.destinatario_id, n.solicitud_id, n.evento, n.correo_intentos
+        RETURNING n.id, n.destinatario_id, n.solicitud_id, n.producto_id, n.prestamo_id, n.detalle_aviso, n.bodega_id,
+          n.evento, n.correo_intentos, n.stock_actual
       )
-      SELECT lote.*, u.correo, u.rol, u.estado FROM lote
-      JOIN usuarios u ON u.id = lote.destinatario_id
+      SELECT lote.*, u.correo, u.rol, u.estado, p.nombre AS producto, p.unidad, b.nombre AS ubicacion
+      FROM lote JOIN usuarios u ON u.id = lote.destinatario_id
+      LEFT JOIN productos p ON p.id = lote.producto_id
+      LEFT JOIN bodegas b ON b.id = lote.bodega_id
     `, [INTENTOS_MAXIMOS, limite]);
 
     await Promise.all(avisos.map((aviso) => this.enviar(aviso)));
@@ -104,10 +134,38 @@ export class CorreoNotificacionesService {
     try {
       const frontend = this.config.getOrThrow<string>("FRONTEND_URL");
       const rol = aviso.rol === RolUsuario.ADMINISTRADOR ? "admin" : aviso.rol;
-      const enlace = new URL(aviso.solicitud_id ? `/${rol}/solicitudes` : `/${rol}`, frontend);
-      if (aviso.solicitud_id) enlace.searchParams.set("solicitud", aviso.solicitud_id);
+      const ruta = aviso.prestamo_id ? `/${rol}/prestamos`
+        : aviso.solicitud_id ? `/${rol}/solicitudes`
+        : aviso.producto_id && rol === "admin" ? "/admin/inventario"
+        : aviso.evento === "abastecimiento" ? "/supervisor/stock" : `/${rol}`;
+      const enlace = new URL(ruta, frontend);
+      if (aviso.prestamo_id) enlace.searchParams.set("prestamo", aviso.prestamo_id);
+      else if (aviso.solicitud_id) enlace.searchParams.set("solicitud", aviso.solicitud_id);
+      if (aviso.producto_id && rol === "admin") enlace.searchParams.set("producto", aviso.producto_id);
+
       const asunto = `EPULEAM — ${asuntos[aviso.evento]}`;
-      const texto = `${asuntos[aviso.evento]}.\n\nConsulta el aviso en el sistema con tu cuenta:\n${enlace.href}`;
+      let detalle = aviso.detalle_aviso ?? "";
+      if (aviso.producto && aviso.stock_actual !== null) {
+        detalle = `${aviso.producto} · ${aviso.ubicacion || "Inventario General"} · ${Number(aviso.stock_actual)} ${aviso.unidad ?? ""}`.trim();
+      }
+      if (aviso.evento === "stock_resumen_semanal") {
+        const lineas = await obtenerResumenStockVisible(this.db, aviso.id, aviso.destinatario_id);
+        if (!lineas.length) {
+          await this.finalizar(aviso, "omitido", null);
+          return;
+        }
+        const categorizar = (nivel: 1 | 2) => lineas.filter((linea) => linea.nivel === nivel)
+          .map(({ codigo, bien, ubicacion, cantidad, unidad }) => `- ${codigo} · ${bien} · ${ubicacion}: ${cantidad} ${unidad}`)
+          .join("\n");
+        const grupos = [{ nivel: 2, titulo: "Por terminarse (1 a 3)" },
+          { nivel: 1, titulo: "Próximos a terminarse (10 a 15)" }] as const;
+        detalle = grupos
+          .map(({ nivel, titulo }) => ({ titulo, listado: categorizar(nivel) }))
+          .filter(({ listado }) => Boolean(listado))
+          .map(({ titulo, listado }) => `${titulo}\n${listado}`).join("\n\n");
+      }
+      const texto = [asuntos[aviso.evento], detalle, `Consulta el aviso en el sistema con tu cuenta:\n${enlace.href}`]
+        .filter(Boolean).join("\n\n");
 
       if (proveedor === "resend") {
         await this.enviarPorResend(aviso.id, correo, asunto, texto);
@@ -207,8 +265,8 @@ export class CorreoNotificacionesService {
   private async finalizar(aviso: AvisoPendiente, resultado: string, proximo: Date | null) {
     await this.db.query(`
       UPDATE notificaciones_solicitudes
-      SET correo_proximo_intento = $3, correo_resultado = $4,
-          correo_aceptado_at = CASE WHEN $4 = 'aceptado' THEN now() ELSE NULL END
+      SET correo_proximo_intento = $3, correo_resultado = $4::varchar,
+          correo_aceptado_at = CASE WHEN $4::varchar = 'aceptado' THEN now() ELSE NULL END
       WHERE id = $1 AND correo_intentos = $2
     `, [aviso.id, aviso.correo_intentos, proximo, resultado]);
   }

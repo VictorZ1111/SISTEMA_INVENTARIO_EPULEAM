@@ -17,6 +17,10 @@ import { EstadoProducto } from "../enums/estado-producto.enum";
 import { TipoProducto } from "../enums/tipo-producto.enum";
 
 export class ActualizarProductoDto {
+  @IsString()
+  @MaxLength(128)
+  codigoAdministradorGeneral!: string;
+
   @IsOptional()
   @IsString()
   @MinLength(2, {
@@ -155,6 +159,13 @@ export class ActualizarProductoDto {
   @IsOptional()
   @IsUUID("4", { message: "La bodega del ajuste no es válida." })
   bodegaAjusteId?: string;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "El stock mínimo admite hasta tres decimales." })
+  @Min(0, {
+    message: "El stock mínimo no puede ser negativo.",
+  })
+  stockMinimo?: number | null;
 
   @IsOptional()
   @IsEnum(EstadoProducto, {

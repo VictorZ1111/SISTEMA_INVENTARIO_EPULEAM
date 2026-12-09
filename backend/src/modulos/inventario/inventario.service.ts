@@ -54,6 +54,8 @@ export interface ProductoInventarioPublico {
   unidad: string;
   observacion: string | null;
   estado: EstadoProducto;
+  stockMinimo: number | null;
+  alertaStockActiva: boolean;
   fechaRegistro: string;
 }
 
@@ -154,12 +156,15 @@ export class InventarioService {
           tipoNoConsumible: TipoProducto.NO_CONSUMIBLE,
         },
       )
-      .andWhere("producto.estado = :estadoProducto", {
-        estadoProducto: EstadoProducto.ACTIVO,
-      })
       .andWhere("producto.estadoBien <> :estadoBienBaja", {
         estadoBienBaja: EstadoBienProducto.BAJA,
       });
+
+    if (usuario.rol !== RolUsuario.ADMINISTRADOR) {
+      consulta.andWhere("producto.estado = :estadoProducto", {
+        estadoProducto: EstadoProducto.ACTIVO,
+      });
+    }
 
     await this.aplicarAlcancePorRol(consulta, usuario);
 
@@ -179,10 +184,19 @@ export class InventarioService {
   ): Promise<ExistenciaPublica[]> {
     await this.validarAccesoABodega(usuario, bodegaId);
 
-    const existencias = await this.crearConsultaBase()
+    const consulta = this.crearConsultaBase()
       .where("existencia.bodegaId = :bodegaId", { bodegaId })
-      .orderBy("producto.nombre", "ASC")
-      .getMany();
+      .andWhere("producto.estadoBien <> :estadoBienBaja", {
+        estadoBienBaja: EstadoBienProducto.BAJA,
+      });
+
+    if (usuario.rol !== RolUsuario.ADMINISTRADOR) {
+      consulta.andWhere("producto.estado = :estadoProducto", {
+        estadoProducto: EstadoProducto.ACTIVO,
+      });
+    }
+
+    const existencias = await consulta.orderBy("producto.nombre", "ASC").getMany();
 
     return existencias.map((existencia) =>
       this.convertirAPublica(existencia),
@@ -205,6 +219,12 @@ export class InventarioService {
     const existencias = await this.crearConsultaBase()
       .where("existencia.bodegaId IN (:...bodegaIds)", {
         bodegaIds,
+      })
+      .andWhere("producto.estado = :estadoProducto", {
+        estadoProducto: EstadoProducto.ACTIVO,
+      })
+      .andWhere("producto.estadoBien <> :estadoBienBaja", {
+        estadoBienBaja: EstadoBienProducto.BAJA,
       })
       .orderBy("bodega.nombre", "ASC")
       .addOrderBy("producto.nombre", "ASC")
@@ -314,9 +334,8 @@ export class InventarioService {
         },
         destinos: (() => {
           const sucursalesArea = sucursalesPorArea.get(area.id) || [];
-          const opciones = ["Bodega Limpieza", "Bodega Oficina"].includes(area.nombre)
-            ? [area, ...sucursalesArea]
-            : sucursalesArea.length > 0 ? sucursalesArea : [area];
+          const tasty = sucursalesArea.filter(({ nombre }) => /^Tasty [1-5]$/i.test(nombre));
+          const opciones = area.nombre.includes("Gastronom") && tasty.length > 0 ? tasty : [area];
           return opciones.map((destino) => ({ id: destino.id, nombre: destino.nombre }));
         })(),
         producto: this.convertirProductoInventario(existencia),
@@ -690,6 +709,8 @@ export class InventarioService {
       unidad: producto.unidad,
       observacion: producto.observacion,
       estado: producto.estado,
+      stockMinimo: producto.stockMinimo,
+      alertaStockActiva: producto.alertaStockActiva,
       fechaRegistro: producto.fechaRegistro,
     };
   }

@@ -10,7 +10,6 @@ export class CorreoNotificacionesController {
 
   @Get("procesar")
   async procesar(@Headers("authorization") autorizacion?: string) {
-    if (!this.config.get<boolean>("CORREO_HABILITADO")) return { procesadas: 0 };
     const secreto = this.config.get<string>("CRON_SECRET");
     if (!secreto || !autorizacion) throw new UnauthorizedException();
     const recibido = Buffer.from(autorizacion);
@@ -19,12 +18,13 @@ export class CorreoNotificacionesController {
       throw new UnauthorizedException();
     }
 
+    const generadas = await this.correo.generarProgramadas();
     let procesadas = 0;
     for (let lote = 0; lote < 3; lote += 1) {
       const cantidad = await this.correo.procesar(8);
       procesadas += cantidad;
       if (cantidad < 8) break;
     }
-    return { procesadas };
+    return { generadas, procesadas };
   }
 }

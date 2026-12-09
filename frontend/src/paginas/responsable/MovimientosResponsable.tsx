@@ -1,3 +1,4 @@
+import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
@@ -81,7 +82,7 @@ function MovimientosResponsable() {
   const [busqueda, setBusqueda] = useState("");
   const [tipoFiltro, setTipoFiltro] = useState<FiltroTipoMovimiento>("todos");
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
-  const [fechaFiltro, setFechaFiltro] = useState("");
+  const [fechaFiltro, setFechaFiltro] = useState(fechaCalendarioEcuador);
   const [orden, setOrden] = useState<OrdenMovimientos>("recientes");
   const [detalleMovimiento, setDetalleMovimiento] = useState<Movimiento | null>(
     null,
@@ -129,7 +130,7 @@ function MovimientosResponsable() {
         normalizarTexto(movimiento.origen) === normalizarTexto(bodegaFiltro) ||
         normalizarTexto(movimiento.destino) === normalizarTexto(bodegaFiltro);
       const coincideFecha =
-        fechaFiltro === "" || obtenerFechaIso(movimiento.fecha) === fechaFiltro;
+        fechaFiltro === "" || obtenerFechaIso(movimiento.createdAt || movimiento.fecha) === fechaFiltro;
 
       return coincideBusqueda && coincideTipo && coincideBodega && coincideFecha;
     });

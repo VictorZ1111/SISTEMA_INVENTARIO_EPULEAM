@@ -1,8 +1,10 @@
 import { clienteApi } from "./clienteApi";
 import { obtenerMovimientosApi } from "./movimientosApi";
 
+import { fechaPrestamoLocal, listarPrestamosApi, referenciaPrestamo } from "./prestamosApi";
+
 export type PeriodoActas = "dia" | "mes" | "anio" | "rango";
-export type CategoriaActa = "interna" | "recepcion" | "devolucion";
+export type CategoriaActa = "interna" | "recepcion" | "devolucion" | "prestamo";
 export type TipoBienActa = "todos" | "consumible" | "no_consumible";
 
 export interface FiltrosActas {
@@ -17,7 +19,9 @@ export interface FiltrosActas {
 
 export interface RegistroActa {
   id: string;
-  tipo: "entrada" | "transferencia" | "modificacion" | "baja" | "salida" | "ajuste" | "devolucion";
+  tipo: "entrada" | "transferencia" | "modificacion" | "baja" | "salida" | "ajuste" | "devolucion" | "prestamo" | "devolucion_prestamo";
+  fechaPrevista?: string;
+  receptorDevolucion?: string;
   codigo: string | null;
   producto: string;
   origen: string;
@@ -56,6 +60,8 @@ export async function consultarIdsRevertidos() {
 }
 
 export function categoriaDelRegistro(registro: RegistroActa): CategoriaActa | null {
+  if (registro.tipo === "prestamo") return "prestamo";
+  if (registro.tipo === "devolucion_prestamo") return "devolucion";
   const { tipoOrigen, tipoDestino, rolOperador } = registro.acta;
   if (registro.tipo === "entrada" && tipoDestino === "inventario_general" && rolOperador === "administrador") {
     return "interna";
@@ -68,8 +74,30 @@ export function categoriaDelRegistro(registro: RegistroActa): CategoriaActa | nu
   return null;
 }
 
+function coincidePeriodo(filtros: FiltrosActas, fechaRegistro: string) {
+  const fecha = fechaPrestamoLocal(fechaRegistro);
+  if (filtros.periodo === "rango") return fecha >= filtros.fechaInicio && fecha <= filtros.fechaFin;
+  return fecha.startsWith(filtros[filtros.periodo === "dia" ? "fecha" : filtros.periodo]);
+}
+
 /** Consulta de solo lectura. No crea actas ni movimientos. */
-export async function consultarRegistrosActas(filtros: FiltrosActas): Promise<RegistroActa[]> {
+export async function consultarRegistrosActas(filtros: FiltrosActas, categoria: CategoriaActa): Promise<RegistroActa[]> {
+  if (categoria === "prestamo") {
+    if (filtros.tipoProducto === "consumible") return [];
+    const prestamos = await listarPrestamosApi();
+    return prestamos.filter(({ creadoEn }) => coincidePeriodo(filtros, creadoEn)).map((prestamo) => ({
+      id: prestamo.id, tipo: "prestamo", fechaPrevista: prestamo.fechaPrevista, codigo: prestamo.codigo,
+      producto: prestamo.bien, origen: prestamo.origen, destino: prestamo.destino,
+      cantidad: prestamo.cantidad, unidad: prestamo.unidad, usuario: prestamo.entregante,
+      usuarioId: prestamo.administradorId, createdAt: prestamo.creadoEn,
+      observacion: prestamo.observacion, revertido: Boolean(prestamo.revertidoEn),
+      acta: {
+        rolOperador: "administrador", tipoOrigen: "inventario_general", tipoDestino: "principal",
+        custodioDestino: { id: prestamo.supervisorId, nombre: prestamo.receptor },
+        solicitudCodigo: referenciaPrestamo(prestamo.numero), atributos: prestamo.atributos,
+      },
+    }));
+  }
   const params = new URLSearchParams({ periodo: filtros.periodo });
   if (filtros.periodo === "dia") params.set("fecha", filtros.fecha);
   if (filtros.periodo === "mes") params.set("mes", filtros.mes);
@@ -80,12 +108,28 @@ export async function consultarRegistrosActas(filtros: FiltrosActas): Promise<Re
   }
   if (filtros.tipoProducto !== "todos") params.set("tipoProducto", filtros.tipoProducto);
 
-  const [reporte, idsRevertidos] = await Promise.all([
+  const [reporte, idsRevertidos, prestamos] = await Promise.all([
     clienteApi.get<ReporteMovimientosApi>(`/reportes/movimientos?${params}`),
     consultarIdsRevertidos(),
+    categoria === "devolucion" && filtros.tipoProducto !== "consumible" ? listarPrestamosApi() : [],
   ]);
 
-  return reporte.data.items
+  const registros: RegistroActa[] = reporte.data.items
+    .filter((item) => item.tipo !== "devolucion_prestamo")
     .map((item) => ({ ...item, revertido: idsRevertidos.has(item.id) }))
-    .filter((item) => categoriaDelRegistro(item) !== null);
+    .filter((item) => categoriaDelRegistro(item) === categoria);
+  for (const prestamo of prestamos) {
+    for (const devolucion of prestamo.devoluciones ?? []) {
+      if (!coincidePeriodo(filtros, devolucion.fecha)) continue;
+      registros.push({
+        id: devolucion.id, tipo: "devolucion_prestamo", codigo: prestamo.codigo, producto: prestamo.bien,
+        cantidad: devolucion.cantidad, unidad: prestamo.unidad, origen: prestamo.destino, destino: prestamo.origen,
+        usuario: prestamo.receptor, usuarioId: prestamo.supervisorId, receptorDevolucion: devolucion.administrador ?? undefined,
+        observacion: devolucion.observacion, createdAt: devolucion.fecha, revertido: false,
+        acta: { rolOperador: "supervisor", tipoOrigen: "principal", tipoDestino: "inventario_general",
+          custodioDestino: null, solicitudCodigo: referenciaPrestamo(prestamo.numero), atributos: prestamo.atributos },
+      });
+    }
+  }
+  return registros;
 }

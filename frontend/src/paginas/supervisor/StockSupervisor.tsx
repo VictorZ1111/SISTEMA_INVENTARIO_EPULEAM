@@ -1,3 +1,4 @@
+import { escucharCambiosInventario } from "../../utilidades/actualizacionInventario";
 import CampoCantidad from "../../componentes/CampoCantidad";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import { cantidadValida as validarCantidad } from "../../utilidades/cantidades";
@@ -114,13 +115,14 @@ function StockSupervisor() {
     null,
   );
 
-  const cargarStock = useCallback(async () => {
+  const cargarStock = useCallback(async (enSegundoPlano = false) => {
     try {
-      setCargando(true);
+      if (!enSegundoPlano) setCargando(true);
       setError("");
       const data = await obtenerMiStockSupervisorApi();
       setStock(data);
     } catch (errorCarga) {
+      setStock([]);
       setError(obtenerMensajeError(errorCarga));
     } finally {
       setCargando(false);
@@ -129,6 +131,7 @@ function StockSupervisor() {
 
   useEffect(() => {
     void cargarStock();
+    return escucharCambiosInventario(() => { void cargarStock(true); });
   }, [cargarStock]);
 
   const mostrarMensaje = (tipo: MensajeSistema["tipo"], texto: string) => {
@@ -429,6 +432,7 @@ function StockSupervisor() {
     <div className="pagina-admin pagina-supervisor-inicio pagina-stock-supervisor">
       <EncabezadoPagina
         titulo="Productos en stock"
+        alActualizar={cargarStock}
         descripcion="Productos entregados por el administrador que todavía no han sido distribuidos a una bodega final."
       />
 

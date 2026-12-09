@@ -5,6 +5,7 @@ import RutaProtegida from "./RutaProtegida";
 
 import { useAuth } from "../contexto/AuthContext";
 
+import Prestamos from "../paginas/Prestamos";
 import InicioSesion from "../paginas/autenticacion/InicioSesion";
 
 import PanelAdmin from "../paginas/admin/PanelAdmin";
@@ -131,6 +132,15 @@ function RutasAplicacion() {
       />
 
       <Route
+        path="/admin/prestamos"
+        element={
+          <RutaProtegida rolesPermitidos={["admin"]}>
+            <LayoutPrincipal><Prestamos /></LayoutPrincipal>
+          </RutaProtegida>
+        }
+      />
+
+      <Route
         path="/admin/movimientos"
         element={
           <RutaProtegida rolesPermitidos={["admin"]}>
@@ -252,6 +262,15 @@ function RutasAplicacion() {
             <LayoutPrincipal>
               <BodegasSupervisor />
             </LayoutPrincipal>
+          </RutaProtegida>
+        }
+      />
+
+      <Route
+        path="/supervisor/prestamos"
+        element={
+          <RutaProtegida rolesPermitidos={["supervisor"]}>
+            <LayoutPrincipal><Prestamos /></LayoutPrincipal>
           </RutaProtegida>
         }
       />

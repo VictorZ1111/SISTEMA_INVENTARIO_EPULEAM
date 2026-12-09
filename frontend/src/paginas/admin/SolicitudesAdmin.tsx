@@ -1,3 +1,5 @@
+import { fechaCalendarioEcuador } from "../../utilidades/fechas";
+import { fechaPrestamoLocal } from "../../api/prestamosApi";
 import { convertirSolicitudBackend } from "../../utilidades/mapeadoresInventario";
 import { separarObservacionSolicitud, tituloObservacionRespuesta } from "../../utilidades/observacionesSolicitud";
 import { PanelesFicha } from "../../componentes/FichaInformacion";
@@ -195,12 +197,13 @@ function SolicitudesAdmin() {
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
   const [estadoFiltro, setEstadoFiltro] =
     useState<FiltroEstadoSolicitud>("pendiente");
-  const [fechaFiltro, setFechaFiltro] = useState("");
+  const [fechaFiltro, setFechaFiltro] = useState(fechaCalendarioEcuador);
   const [ordenSolicitudes, setOrdenSolicitudes] =
     useState<OrdenSolicitudes>("asc");
   const [solicitudDetalle, setSolicitudDetalle] = useState<Solicitud | null>(
     null
   );
+  const [fechaPrevista, setFechaPrevista] = useState("");
   const [itemsRevision, setItemsRevision] = useState<ItemRevisionSolicitud[]>([]);
   const [borradoresCantidades, setBorradoresCantidades] = useState<Record<string, string>>({});
   const [mensajeSistema, setMensajeSistema] =
@@ -305,6 +308,7 @@ function SolicitudesAdmin() {
     };
   };
   const prepararRevisionSolicitud = (solicitud: Solicitud) => {
+    setFechaPrevista("");
     const manualesPendientes = Boolean(solicitud.productosNoCatalogados?.some(item => item.estado === "pendiente"));
     const items = obtenerItemsSolicitud(solicitud).filter(item => !item.noCatalogado).map((item) => {
       const pendiente = Math.max(
@@ -420,7 +424,8 @@ function SolicitudesAdmin() {
     const resultado = await atenderSolicitud(
       solicitudDetalle.id,
       entregas,
-      mostrarObservacionAdmin ? observacionAdmin.trim() : ""
+      mostrarObservacionAdmin ? observacionAdmin.trim() : "",
+      solicitudDetalle.modalidad === "prestamo" ? fechaPrevista || undefined : undefined,
     );
     if (!resultado.exito) {
       mostrarMensaje("error", resultado.mensaje);
@@ -432,6 +437,11 @@ function SolicitudesAdmin() {
   };
   const pedirConfirmacionAtencion = () => {
     if (!solicitudDetalle || !puedeAtenderDisponible) return;
+    if (solicitudDetalle.modalidad === "prestamo" && itemsRevision.some((item) => item.cantidadAEntregar > 0)
+      && (!fechaPrevista || fechaPrevista < fechaPrestamoLocal(new Date()))) {
+      mostrarMensaje("error", "Selecciona una fecha válida de devolución para el préstamo.");
+      return;
+    }
     setConfirmacionSolicitud({
       tipo: "atender",
       titulo: solicitudCompletaDisponible
@@ -718,6 +728,7 @@ function SolicitudesAdmin() {
             <div className="solicitud-atencion-contenido">
               <PanelesFicha secciones={[{ titulo: "Datos de la solicitud", campos: [
                 { etiqueta: "Solicitante", valor: solicitudDetalle.solicitante },
+                { etiqueta: "Modalidad", valor: solicitudDetalle.modalidad === "prestamo" ? "Préstamo" : "Definitiva" },
                 { etiqueta: "Bodega", valor: solicitudDetalle.bodega.replace("Bodega ", "") },
                 { etiqueta: "Fecha", valor: solicitudDetalle.fecha },
                 { etiqueta: "Código", valor: solicitudDetalle.codigo },
@@ -841,6 +852,14 @@ function SolicitudesAdmin() {
               </p>
             )}
             </GrupoBienesSolicitud>}
+            {solicitudDetalle.modalidad === "prestamo" &&
+              (solicitudDetalle.estado === "pendiente" || solicitudDetalle.estado === "parcial") && (
+              <div className="campo-formulario">
+                <label>Fecha de devolución *</label>
+                <SelectorFechaFiltro ariaLabel="Fecha de devolución" fechaMinima={fechaPrestamoLocal(new Date())}
+                  valor={fechaPrevista} alCambiar={setFechaPrevista} />
+              </div>
+            )}
             <BienesNoRegistradosSolicitud key={solicitudDetalle.id}
               items={solicitudDetalle.productosNoCatalogados ?? []} abreviarUnidad={abreviarUnidad}
               avisoPendiente="Vincula los bienes pendientes a productos del inventario para poder registrar la entrega."

@@ -5,6 +5,10 @@ import {
 } from "class-validator";
 
 export class DarBajaProductoDto {
+  @IsString()
+  @MaxLength(128)
+  codigoAdministradorGeneral!: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(255, {

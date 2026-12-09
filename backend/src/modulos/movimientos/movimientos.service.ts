@@ -22,6 +22,7 @@ import { Bodega } from "../bodegas/entities/bodega.entity";
 import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
 import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
+import { evaluarAlertaStockInventarioGeneral } from "../inventario/alertas-stock";
 import { Producto } from "../productos/entities/producto.entity";
 import { EstadoBienProducto } from "../productos/enums/estado-bien-producto.enum";
 import { EstadoProducto } from "../productos/enums/estado-producto.enum";
@@ -203,6 +204,9 @@ export class MovimientosService {
         });
 
         const guardado = await movimientos.save(movimiento);
+        if (destino.tipo === TipoBodega.INVENTARIO_GENERAL) {
+          await evaluarAlertaStockInventarioGeneral(administrador, dto.productoId);
+        }
         return guardado.id;
       },
     );
@@ -296,6 +300,12 @@ export class MovimientosService {
         const guardado = await movimientos.save(movimiento);
         if (usuario.rol === RolUsuario.ADMINISTRADOR && destino.tipo === TipoBodega.STOCK_SUPERVISOR && destino.supervisorId) {
           await registrarAvisoDeAbastecimiento(administrador, destino.supervisorId);
+        }
+        if (
+          origen.tipo === TipoBodega.INVENTARIO_GENERAL ||
+          destino.tipo === TipoBodega.INVENTARIO_GENERAL
+        ) {
+          await evaluarAlertaStockInventarioGeneral(administrador, dto.productoId);
         }
         return guardado.id;
       },
@@ -484,6 +494,7 @@ export class MovimientosService {
         });
 
         const guardado = await movimientos.save(movimiento);
+        await evaluarAlertaStockInventarioGeneral(administrador, dto.productoId);
         return guardado.id;
       },
     );
@@ -618,6 +629,7 @@ export class MovimientosService {
         cantidadNueva: null,
         observacion: this.normalizarObservacion(dto.observacion),
       }));
+      await evaluarAlertaStockInventarioGeneral(administrador, producto.id);
       return movimiento.id;
     });
     return this.buscarPorId(movimientoId);
@@ -683,6 +695,9 @@ export class MovimientosService {
         });
 
         const guardado = await movimientos.save(movimiento);
+        if (origen.tipo === TipoBodega.INVENTARIO_GENERAL) {
+          await evaluarAlertaStockInventarioGeneral(administrador, dto.productoId);
+        }
         return guardado.id;
       },
     );
@@ -730,6 +745,9 @@ export class MovimientosService {
         });
 
         const guardado = await movimientos.save(movimiento);
+        if (bodega.tipo === TipoBodega.INVENTARIO_GENERAL) {
+          await evaluarAlertaStockInventarioGeneral(administrador, dto.productoId);
+        }
         return guardado.id;
       },
     );
@@ -1118,16 +1136,8 @@ export class MovimientosService {
       },
     });
 
-    // Limpieza y Oficina son destinos físicos únicos; no distribuir hacia
-    // las sucursales auxiliares antiguas, que permanecen solo por historial.
-    const sucursalesOperativas = sucursales.filter((sucursal) =>
-      sucursal.nombre !== "Sucursal Limpieza" && sucursal.nombre !== "Sucursal Oficina"
-    );
-    if (["Bodega Limpieza", "Bodega Oficina"].includes(area.nombre)) {
-      return [area];
-    }
-
-    return sucursalesOperativas.length > 0 ? sucursalesOperativas : [area];
+    const tasty = sucursales.filter(({ nombre }) => /^Tasty [1-5]$/i.test(nombre));
+    return area.nombre.includes("Gastronom") && tasty.length > 0 ? tasty : [area];
   }
 
   private normalizarObservacion(

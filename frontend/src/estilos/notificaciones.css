@@ -4,6 +4,9 @@
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  padding-top: 7px;
+  padding-right: 7px;
+  overflow: visible;
 }
 
 .notificaciones-campana,
@@ -21,19 +24,25 @@
 
 .notificaciones-campana {
   position: relative;
+  overflow: visible;
 }
 
 .notificaciones-campana span {
   position: absolute;
   top: -6px;
   right: -6px;
-  min-width: 18px;
-  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
   color: #fff;
   background: #a82525;
-  border-radius: 12px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
+  line-height: 1;
 }
 
 .notificaciones-panel {
@@ -146,3 +155,8 @@
     gap: 12px;
   }
 }
+
+.notificacion-stock-grupo, .notificacion-stock-grupo > span {
+  display: block;
+}
+.notificacion-stock-grupo + .notificacion-stock-grupo { margin-top: .5rem; }

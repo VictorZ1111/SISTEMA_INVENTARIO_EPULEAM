@@ -13,7 +13,7 @@ export class CorreoNotificacionesInterceptor implements NestInterceptor {
   intercept(contexto: ExecutionContext, siguiente: CallHandler) {
     const solicitud = contexto.switchToHttp().getRequest<Request>();
     if (!["POST", "PATCH", "PUT"].includes(solicitud.method) ||
-        !/^\/api\/(solicitudes|usuarios|movimientos)(\/|$)/.test(solicitud.path)) {
+        !/^\/api\/(solicitudes|usuarios|movimientos|productos|inventario|prestamos)(\/|$)/.test(solicitud.path)) {
       return siguiente.handle();
     }
 

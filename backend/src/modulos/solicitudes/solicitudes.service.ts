@@ -1,3 +1,5 @@
+import { PrestamosService } from "../prestamos/prestamos.service";
+import { TipoProducto } from "../productos/enums/tipo-producto.enum";
 import { normalizarNombreBienSolicitado } from "./normalizar-nombre-bien";
 import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import { verificarSolicitudPorHorario } from "../usuarios/horarios-acceso";
@@ -27,9 +29,11 @@ import { Bodega } from "../bodegas/entities/bodega.entity";
 import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
 import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
+import { evaluarAlertaStockInventarioGeneral } from "../inventario/alertas-stock";
 import { Movimiento } from "../movimientos/entities/movimiento.entity";
 import { TipoMovimiento } from "../movimientos/enums/tipo-movimiento.enum";
 import { Producto } from "../productos/entities/producto.entity";
+import { EstadoBienProducto } from "../productos/enums/estado-bien-producto.enum";
 import { EstadoProducto } from "../productos/enums/estado-producto.enum";
 import { EstadoUsuario } from "../usuarios/enums/estado-usuario.enum";
 import { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
@@ -43,9 +47,9 @@ import { SolicitarAbastecimientoDto } from "./dto/solicitar-abastecimiento.dto";
 import { ReversaSolicitud } from "./entities/reversa-solicitud.entity";
 import { SolicitudDetalle } from "./entities/solicitud-detalle.entity";
 import { SolicitudProductoNoCatalogado } from "./entities/solicitud-producto-no-catalogado.entity";
-import { Solicitud } from "./entities/solicitud.entity";
+import { Solicitud, type ModalidadSolicitud } from "./entities/solicitud.entity";
 import { EstadoSolicitud } from "./enums/estado-solicitud.enum";
-import { registrarAvisoDeNuevaSolicitud, registrarAvisoDeRespuesta } from "./notificaciones/notificaciones-solicitudes.service";
+import { registrarAvisoDeNuevaSolicitud, registrarAvisoDeRespuesta, registrarAvisoDeReversion } from "./notificaciones/notificaciones-solicitudes.service";
 
 export interface SolicitudPublica {
   id: string;
@@ -53,6 +57,7 @@ export interface SolicitudPublica {
   estado: EstadoSolicitud;
   observacionSolicitante: string | null;
   solicitudOrigenId: string | null;
+  modalidad: ModalidadSolicitud;
   observacionAtencion: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -125,6 +130,7 @@ export class SolicitudesService {
     private readonly asignacionesRepository: Repository<UsuarioBodega>,
     private readonly dataSource: DataSource,
     private readonly usuariosService: UsuariosService,
+    private readonly prestamosService: PrestamosService,
   ) {}
 
   /** La franja se consulta en PostgreSQL y se valida de nuevo en servidor. */
@@ -156,8 +162,10 @@ export class SolicitudesService {
     await this.validarBodegaAsignada(usuario, bodega);
     this.validarBodegaSegunRol(usuario, bodega);
 
-    const noCatalogados = dto.productosNoCatalogados ?? [];
-    this.validarProductosNoCatalogados(dto.detalles.length, noCatalogados, usuario);
+    if (dto.productosNoCatalogados?.length) {
+      throw new ConflictException("Las solicitudes nuevas solo admiten bienes del inventario.");
+    }
+    this.validarProductosNoCatalogados(dto.detalles.length, [], usuario);
 
     const productoIds = dto.detalles.map(
       (detalle) => detalle.productoId,
@@ -191,13 +199,14 @@ export class SolicitudesService {
       );
     }
 
+    const modalidad = dto.modalidad ?? "transferencia";
+    this.validarModalidad(modalidad, usuario, productos, dto.detalles);
     const solicitudId = await this.dataSource.transaction(
       async (administrador) => {
         const supervisorReceptorId = usuario.rol === RolUsuario.RESPONSABLE
           ? await this.validarSupervisorReceptor(bodega, administrador)
           : null;
         for (const d of dto.detalles) await validarCantidadUnidad(administrador, productos.find(p => p.id === d.productoId)!.unidad, d.cantidadSolicitada);
-        for (const d of noCatalogados) await validarCantidadUnidad(administrador, d.unidad, d.cantidadSolicitada);
         let observacion = this.normalizarObservacion(dto.observacionSolicitante);
         if (dto.solicitudBaseId) {
           if (usuario.rol !== RolUsuario.SUPERVISOR) {
@@ -222,6 +231,7 @@ export class SolicitudesService {
           usuarioSolicitanteId: usuario.id,
           bodegaSolicitanteId: bodega.id,
           solicitudOrigenId: null,
+          modalidad,
           estado: EstadoSolicitud.PENDIENTE,
           observacionSolicitante: observacion,
           observacionAtencion: null,
@@ -244,18 +254,6 @@ export class SolicitudesService {
               }),
             ),
           );
-        }
-
-        if (noCatalogados.length > 0) {
-          const manuales = administrador.getRepository(SolicitudProductoNoCatalogado);
-          await manuales.save(noCatalogados.map((item) => manuales.create({
-            solicitudId: guardada.id,
-            nombreSolicitado: normalizarNombreBienSolicitado(item.nombreSolicitado),
-            unidad: item.unidad.trim().replace(/\s+/g, " "),
-            cantidadSolicitada: item.cantidadSolicitada,
-            observacion: item.observacion?.trim() || null,
-            estado: "pendiente",
-          })));
         }
 
         await registrarAvisoDeNuevaSolicitud(administrador, guardada, supervisorReceptorId);
@@ -298,6 +296,9 @@ export class SolicitudesService {
 
       const manualesAnteriores = solicitud.productosNoCatalogados;
       const manualesEditados = dto.productosNoCatalogados;
+      if (manualesEditados?.some((bien) => !bien.id)) {
+        throw new ConflictException("Ya no se pueden agregar bienes fuera del inventario.");
+      }
       this.validarProductosNoCatalogados(dto.detalles.length, manualesEditados ?? manualesAnteriores, usuario);
 
       if (manualesAnteriores.some((bien) => bien.estado !== "pendiente")) {
@@ -319,6 +320,12 @@ export class SolicitudesService {
         throw new ConflictException("No puedes solicitar bienes inactivos.");
       }
 
+      const modalidad = dto.modalidad ?? solicitud.modalidad ?? "transferencia";
+      const cambioModalidad = modalidad !== (solicitud.modalidad ?? "transferencia");
+      if (modalidad === "prestamo" && (solicitud.solicitudOrigenId || (manualesEditados ?? manualesAnteriores).length)) {
+        throw new ConflictException("El préstamo requiere una solicitud independiente con bienes del inventario.");
+      }
+      this.validarModalidad(modalidad, usuario, productos, dto.detalles);
       for (const d of dto.detalles) await validarCantidadUnidad(administrador, productos.find(p => p.id === d.productoId)!.unidad, d.cantidadSolicitada);
 
       // Un abastecimiento creado a partir del pedido de un Responsable no es
@@ -456,11 +463,7 @@ export class SolicitudesService {
             cantidadSolicitada: bien.cantidadSolicitada,
             observacion: this.normalizarObservacion(bien.observacion),
           };
-          if (bien.id) {
-            await repoManuales.update({ id: bien.id, solicitudId: solicitud.id }, datos);
-          } else {
-            await repoManuales.save(repoManuales.create({ ...datos, solicitudId: solicitud.id, estado: "pendiente" }));
-          }
+          await repoManuales.update({ id: bien.id!, solicitudId: solicitud.id }, datos);
         }
       }
 
@@ -471,6 +474,7 @@ export class SolicitudesService {
         : "";
 
       await administrador.getRepository(Solicitud).update(solicitud.id, {
+        ...(cambioModalidad ? { modalidad } : {}),
         observacionSolicitante: observacionEditada,
         updatedAt: new Date(),
       });
@@ -481,7 +485,7 @@ export class SolicitudesService {
         registroId: solicitud.id,
         descripcion: `Edición ${solicitud.codigo}.${cambioManuales} Antes ${resumenAnterior}. Después ${resumenNuevo}`.slice(0, 255),
       });
-      if (cambiaronBienes || cambiaronManuales || observacionEditada !== (solicitud.observacionSolicitante ?? null)) {
+      if (cambioModalidad || cambiaronBienes || cambiaronManuales || observacionEditada !== (solicitud.observacionSolicitante ?? null)) {
         await registrarAvisoDeNuevaSolicitud(administrador, solicitud, supervisorReceptorId, true);
       }
     });
@@ -733,16 +737,23 @@ export class SolicitudesService {
         }
 
         if (atencion.cantidadEntregada > 0) {
-          await this.transferirPorSolicitud(
-            administrador,
-            solicitud,
-            detalle,
-            rutaAtencion.origen,
-            rutaAtencion.destinoStock,
-            atencion.cantidadEntregada,
-            usuario.id,
-            dto.observacionAtencion,
-          );
+          if (solicitud.modalidad === "prestamo") {
+            if (usuario.rol !== RolUsuario.ADMINISTRADOR || !dto.fechaPrevista) {
+              throw new ConflictException("El Administrador debe indicar la fecha prevista de devolución del préstamo.");
+            }
+            await this.prestamosService.crearEnTransaccion(administrador, {
+              productoId: detalle.productoId,
+              bodegaId: solicitud.bodegaSolicitanteId,
+              cantidad: atencion.cantidadEntregada,
+              fechaPrevista: dto.fechaPrevista,
+              observacion: dto.observacionAtencion?.slice(0, 255),
+            }, usuario, { id: solicitud.id, detalleId: detalle.id, supervisorId: solicitud.usuarioSolicitanteId });
+          } else {
+            await this.transferirPorSolicitud(
+              administrador, solicitud, detalle, rutaAtencion.origen, rutaAtencion.destinoStock,
+              atencion.cantidadEntregada, usuario.id, dto.observacionAtencion,
+            );
+          }
         }
 
         detalle.cantidadEntregada = redondearCantidad(detalle.cantidadEntregada + (atencion.cantidadEntregada));
@@ -874,7 +885,9 @@ export class SolicitudesService {
       const eraRechazada =
         solicitud.estado === EstadoSolicitud.RECHAZADA;
 
-      if (!eraRechazada) {
+      if (!eraRechazada && solicitud.modalidad === "prestamo") {
+        await this.prestamosService.revertirPorSolicitud(administrador, solicitud.id, usuario, dto.motivo);
+      } else if (!eraRechazada) {
         for (const detalle of solicitud.detalles) {
           if (detalle.cantidadEntregada <= 0) {
             continue;
@@ -980,6 +993,7 @@ export class SolicitudesService {
       await administrador
         .getRepository(ReversaSolicitud)
         .save(reversa);
+      await registrarAvisoDeReversion(administrador, solicitud);
     });
 
     return this.buscarPorId(id, usuario);
@@ -1523,6 +1537,16 @@ export class SolicitudesService {
     usuarioId: string,
     observacion?: string,
   ): Promise<void> {
+    const producto = await administrador.getRepository(Producto).findOne({
+      where: { id: detalle.productoId },
+      lock: { mode: "pessimistic_read" },
+    });
+    if (!producto || producto.estado !== EstadoProducto.ACTIVO || producto.estadoBien === EstadoBienProducto.BAJA) {
+      throw new ConflictException(
+        `No se puede entregar "${detalle.producto.nombre}" porque el bien está inactivo o dado de baja. Puedes rechazar el saldo pendiente.`,
+      );
+    }
+
     const existencias = administrador.getRepository(Existencia);
 
     const existenciaOrigen = await existencias.findOne({
@@ -1594,6 +1618,13 @@ export class SolicitudesService {
     await administrador
       .getRepository(Movimiento)
       .save(movimiento);
+
+    if (
+      origen.tipo === TipoBodega.INVENTARIO_GENERAL ||
+      destino.tipo === TipoBodega.INVENTARIO_GENERAL
+    ) {
+      await evaluarAlertaStockInventarioGeneral(administrador, detalle.productoId);
+    }
   }
 
   private async revertirTransferenciaSolicitud(
@@ -1679,6 +1710,13 @@ export class SolicitudesService {
     await administrador
       .getRepository(Movimiento)
       .save(movimiento);
+
+    if (
+      origenReversa.tipo === TipoBodega.INVENTARIO_GENERAL ||
+      destinoReversa.tipo === TipoBodega.INVENTARIO_GENERAL
+    ) {
+      await evaluarAlertaStockInventarioGeneral(administrador, detalle.productoId);
+    }
   }
 
   private calcularEstado(
@@ -1865,6 +1903,18 @@ export class SolicitudesService {
     return valor ? valor : null;
   }
 
+  private validarModalidad(modalidad: ModalidadSolicitud, usuario: UsuarioAutenticado, productos: Producto[],
+    detalles: { cantidadSolicitada: number }[]) {
+    if (modalidad !== "prestamo") return;
+    if (usuario.rol !== RolUsuario.SUPERVISOR) {
+      throw new ForbiddenException("Solo un Supervisor puede solicitar un préstamo.");
+    }
+    if (productos.some(({ tipoProducto }) => tipoProducto !== TipoProducto.NO_CONSUMIBLE)
+      || detalles.some(({ cantidadSolicitada }) => !Number.isInteger(cantidadSolicitada) || cantidadSolicitada < 1)) {
+      throw new ConflictException("Solicita cantidades enteras de bienes no consumibles para préstamo.");
+    }
+  }
+
   private convertirAPublica(
     solicitud: Solicitud,
   ): SolicitudPublica {
@@ -1875,6 +1925,7 @@ export class SolicitudesService {
       observacionSolicitante:
         solicitud.observacionSolicitante,
       solicitudOrigenId: solicitud.solicitudOrigenId,
+      modalidad: solicitud.modalidad ?? "transferencia",
       observacionAtencion: solicitud.observacionAtencion,
       createdAt: solicitud.createdAt,
       updatedAt: solicitud.updatedAt,

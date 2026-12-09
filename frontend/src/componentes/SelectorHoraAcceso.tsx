@@ -32,12 +32,13 @@ export default function SelectorHoraAcceso({ valor, alCambiar, ariaLabel, deshab
     const rect = botonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const margen = 12;
+    const anchoEfectivo = Math.min(ANCHO_MENU, window.innerWidth - margen * 2);
     const espacioAbajo = window.innerHeight - rect.bottom;
     const abrirArriba = espacioAbajo < ALTO_MENU + margen && rect.top > espacioAbajo;
     const top = abrirArriba
       ? Math.max(margen, rect.top - ALTO_MENU - 6)
       : Math.min(rect.bottom + 6, window.innerHeight - ALTO_MENU - margen);
-    const left = Math.max(margen, Math.min(rect.left, window.innerWidth - ANCHO_MENU - margen));
+    const left = Math.max(margen, Math.min(rect.left, window.innerWidth - anchoEfectivo - margen));
     setPosicion({ top: Math.max(margen, top), left });
   };
 

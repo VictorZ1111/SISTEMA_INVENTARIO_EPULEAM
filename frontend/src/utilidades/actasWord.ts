@@ -131,6 +131,9 @@ function reemplazarTextosDocumentales(xml: string, datos: DatosActaWord): string
     reemplazarNodosTexto(parrafo, (texto) => { partes.push(texto); return undefined; });
     const texto = partes.join("").trim();
     if (texto.startsWith("ACTA DE ")) return escribirCelda(parrafo, titulo);
+    if (tipo === "prestamo" && referencia && /^No\.\s+_+-\d{4}$/.test(texto)) {
+      return escribirCelda(parrafo, `No. ${referencia}`);
+    }
     if (texto.startsWith("En la ciudad de Manta")) {
       return escribirCelda(parrafo, `En la ciudad de Manta, el ${fechaLarga(datos.fecha)}, comparecen a la firma de la presente acta.`);
     }
@@ -195,11 +198,12 @@ function rellenarFilasDeBienes(xml: string, datos: DatosActaWord): string {
       if (i > 1) return "";
       const atributos = datos.atributos;
       const cantidad = `${datos.cantidad} ${datos.unidad || ""}`.trim();
+      const bien = datos.tipo === "prestamo" && datos.codigo ? `${datos.bien} · ${datos.codigo}` : datos.bien;
       const columnas = detallada
         ? ["1", datos.codigo || "[Código por completar]", datos.bien, cantidad, atributos?.serie ?? "",
           atributos?.modelo ?? "", atributos?.marca ?? "", atributos?.material ?? "", atributos?.color ?? "",
           datos.destino, atributos?.procedencia ?? ""]
-        : ["1", datos.bien, cantidad];
+        : ["1", bien, cantidad];
       let columna = 0;
       return fila.replace(/<w:tc>[\s\S]*?<\/w:tc>/g, (celda) => escribirCelda(celda, columnas[columna++] ?? ""));
     });

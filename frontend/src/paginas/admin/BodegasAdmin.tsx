@@ -274,18 +274,18 @@ function BodegasAdmin() {
     const nombre = nombreBodega.toLowerCase();
 
     if (nombre.includes("tasty") || nombre.includes("gastronomía")) {
-      return { background: "#ffedd5", color: "#ea580c" };
+      return { background: "var(--area-gastronomia-bg)", color: "var(--area-gastronomia-texto)" };
     }
 
     if (nombre.includes("limpieza")) {
-      return { background: "#dbeafe", color: "#1d4ed8" };
+      return { background: "var(--area-limpieza-bg)", color: "var(--area-limpieza-texto)" };
     }
 
     if (nombre.includes("oficina")) {
-      return { background: "#dcfce7", color: "#15803d" };
+      return { background: "var(--area-oficina-bg)", color: "var(--area-oficina-texto)" };
     }
 
-    return { background: "#f3eadf", color: "#8b5e34" };
+    return { background: "var(--area-general-bg)", color: "var(--area-general-texto)" };
   };
 
   const navegarABodega = (bodega: Bodega) => {
@@ -336,6 +336,10 @@ function BodegasAdmin() {
   };
 
   const abrirModalEliminar = (bodega: Bodega) => {
+    if (bodega.esSistema) {
+      mostrarMensaje("error", "Esta bodega se encuentra protegida.");
+      return;
+    }
     setCodigoAutorizacion("");
     setCodigoVisible(false);
     setBodegaEliminando(bodega);
@@ -528,23 +532,7 @@ function BodegasAdmin() {
       <div className="pagina-admin">
         {mensajeSistema && (
           <div
-            style={{
-              position: "fixed",
-              top: "24px",
-              right: "28px",
-              zIndex: 150,
-              padding: "14px 18px",
-              borderRadius: "12px",
-              background:
-                mensajeSistema.tipo === "exito" ? "#dcfce7" : "#fee2e2",
-              color: mensajeSistema.tipo === "exito" ? "#15803d" : "#b91c1c",
-              border:
-                mensajeSistema.tipo === "exito"
-                  ? "1px solid #bbf7d0"
-                  : "1px solid #fecaca",
-              fontWeight: 700,
-              boxShadow: "0 14px 30px rgba(15, 23, 42, 0.14)",
-            }}
+            className={`toast-sistema-epuleam ${mensajeSistema.tipo === "exito" ? "toast-sistema-epuleam--exito" : "toast-sistema-epuleam--error"}`}
           >
             {mensajeSistema.texto}
           </div>
@@ -569,99 +557,31 @@ function BodegasAdmin() {
         />
 
         <section className="seccion-dashboard">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "16px",
-              padding: "18px",
-              border: "1px solid #e5e7eb",
-              borderRadius: "18px",
-              background: "#ffffff",
-              boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)",
-            }}
-          >
+          <div className="bodega-detalle-cabecera-card">
             <div
+              className="bodega-detalle-icono"
               style={{
-                width: "50px",
-                height: "50px",
-                borderRadius: "15px",
                 background: obtenerColorIconoBodega(bodegaSeleccionada.nombre).background,
                 color: obtenerColorIconoBodega(bodegaSeleccionada.nombre).color,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
               }}
             >
               {obtenerIconoBodega(bodegaSeleccionada)}
             </div>
 
-            <div style={{ flex: 1 }}>
-              <h2
-                style={{
-                  margin: "0 0 5px",
-                  color: "#111827",
-                  fontSize: "22px",
-                  fontWeight: 800,
-                }}
-              >
-                {bodegaSeleccionada.nombre}
-              </h2>
+            <div className="bodega-detalle-info">
+              <h2>{bodegaSeleccionada.nombre}</h2>
+              <p>{bodegaSeleccionada.descripcion}</p>
 
-              <p
-                style={{
-                  margin: "0 0 8px",
-                  color: "#64748b",
-                  fontSize: "15px",
-                  lineHeight: "1.45",
-                }}
-              >
-                {bodegaSeleccionada.descripcion}
-              </p>
-
-              <div style={{ display: "grid", gap: "4px" }}>
+              <div className="bodega-detalle-meta">
                 <div>
-                  <span
-                    style={{
-                      color: "#64748b",
-                      fontSize: "14px",
-                    }}
-                  >
-                    Supervisor:
-                  </span>
-
-                  <strong
-                    style={{
-                      marginLeft: "6px",
-                      color: "#111827",
-                      fontSize: "14px",
-                    }}
-                  >
-                    {obtenerTextoSupervisores(bodegaSeleccionada.nombre)}
-                  </strong>
+                  <span>Supervisor:</span>
+                  <strong>{obtenerTextoSupervisores(bodegaSeleccionada.nombre)}</strong>
                 </div>
 
                 {bodegaSeleccionada.tipo === "sucursal" && (
                   <div>
-                    <span
-                      style={{
-                        color: "#64748b",
-                        fontSize: "14px",
-                      }}
-                    >
-                      Responsable:
-                    </span>
-
-                    <strong
-                      style={{
-                        marginLeft: "6px",
-                        color: "#111827",
-                        fontSize: "14px",
-                      }}
-                    >
-                      {obtenerTextoResponsables(bodegaSeleccionada.nombre)}
-                    </strong>
+                    <span>Responsable:</span>
+                    <strong>{obtenerTextoResponsables(bodegaSeleccionada.nombre)}</strong>
                   </div>
                 )}
               </div>
@@ -751,23 +671,7 @@ function BodegasAdmin() {
                   ? "Orden ascendente"
                   : "Orden descendente"
               }
-              style={{
-                width: "54px",
-                height: "45px",
-                minWidth: "54px",
-                padding: 0,
-                margin: 0,
-                boxSizing: "border-box",
-                borderRadius: "10px",
-                border: "1px solid #e5e7eb",
-                background: "#ffffff",
-                color: "#6b7280",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                lineHeight: 0,
-              }}
+              className="boton-filtro-icono-epuleam"
             >
               {ordenInventario === "asc" ? (
                 <ArrowDownAZ size={19} />
@@ -781,24 +685,7 @@ function BodegasAdmin() {
               onClick={limpiarFiltrosInventario}
               disabled={!filtrosInventarioActivos}
               title="Limpiar filtros"
-              style={{
-                width: "54px",
-                height: "45px",
-                minWidth: "54px",
-                padding: 0,
-                margin: 0,
-                boxSizing: "border-box",
-                borderRadius: "10px",
-                border: "1px solid #e5e7eb",
-                background: "#ffffff",
-                color: "#6b7280",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: filtrosInventarioActivos ? 1 : 0.55,
-                cursor: filtrosInventarioActivos ? "pointer" : "not-allowed",
-                lineHeight: 0,
-              }}
+              className="boton-filtro-icono-epuleam"
             >
               <Paintbrush size={18} />
             </button>
@@ -888,73 +775,26 @@ function BodegasAdmin() {
               </div>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                gap: "14px",
-                alignItems: "stretch",
-              }}
-            >
+            <div className="grid-sucursales-admin">
               {sucursalesDelArea.map((sucursal) => (
                 <button
                   key={sucursal.id}
                   type="button"
                   onClick={() => navigate(`/admin/bodegas/${sucursal.id}`)}
-                  style={{
-                    border: "1px solid #e5e7eb",
-                    background: "#ffffff",
-                    borderRadius: "16px",
-                    padding: "15px",
-                    textAlign: "left",
-                    cursor: "pointer",
-                    boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)",
-                    minHeight: "145px",
-                    height: "100%",
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
+                  className="tarjeta-bodega-admin tarjeta-bodega-admin--sucursal"
                 >
                   <div
+                    className="tarjeta-bodega-admin__icono"
                     style={{
-                      width: "40px",
-                      height: "40px",
-                      borderRadius: "12px",
                       background: obtenerColorIconoBodega(sucursal.nombre).background,
                       color: obtenerColorIconoBodega(sucursal.nombre).color,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      marginBottom: "10px",
-                      flexShrink: 0,
                     }}
                   >
                     {obtenerIconoBodega(sucursal)}
                   </div>
 
-                  <h3
-                    style={{
-                      margin: "0 0 6px",
-                      color: "#111827",
-                      fontSize: "16px",
-                      fontWeight: 800,
-                    }}
-                  >
-                    {sucursal.nombre}
-                  </h3>
-
-                  <p
-                    style={{
-                      margin: "0 0 10px",
-                      color: "#64748b",
-                      fontSize: "13px",
-                      lineHeight: "1.35",
-                      flex: 1,
-                    }}
-                  >
-                    {sucursal.descripcion}
-                  </p>
-
+                  <h3>{sucursal.nombre}</h3>
+                  <p>{sucursal.descripcion}</p>
                 </button>
               ))}
             </div>
@@ -1134,23 +974,7 @@ function BodegasAdmin() {
 
       {mensajeSistema && (
         <div
-          style={{
-            position: "fixed",
-            top: "24px",
-            right: "28px",
-            zIndex: 150,
-            padding: "14px 18px",
-            borderRadius: "12px",
-            background:
-              mensajeSistema.tipo === "exito" ? "#dcfce7" : "#fee2e2",
-            color: mensajeSistema.tipo === "exito" ? "#15803d" : "#b91c1c",
-            border:
-              mensajeSistema.tipo === "exito"
-                ? "1px solid #bbf7d0"
-                : "1px solid #fecaca",
-            fontWeight: 700,
-            boxShadow: "0 14px 30px rgba(15, 23, 42, 0.14)",
-          }}
+          className={`toast-sistema-epuleam ${mensajeSistema.tipo === "exito" ? "toast-sistema-epuleam--exito" : "toast-sistema-epuleam--error"}`}
         >
           {mensajeSistema.texto}
         </div>
@@ -1185,14 +1009,7 @@ function BodegasAdmin() {
           </div>
         </div>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-            gap: "14px",
-            alignItems: "stretch",
-          }}
-        >
+        <div className="grid-bodegas-admin">
           {bodegasFiltradas.map((bodega) => {
             return (
               <div
@@ -1202,61 +1019,20 @@ function BodegasAdmin() {
                 aria-label={`Abrir inventario de ${bodega.nombre}`}
                 onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); navegarABodega(bodega); } }}
                 onClick={() => navegarABodega(bodega)}
-                style={{
-                  width: "100%",
-                  border: "1px solid #e5e7eb",
-                  background: "#ffffff",
-                  borderRadius: "16px",
-                  padding: "16px",
-                  textAlign: "left",
-                  cursor: "pointer",
-                  boxShadow: "0 2px 8px rgba(15, 23, 42, 0.04)",
-                  minHeight: "150px",
-                  height: "100%",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
+                className="tarjeta-bodega-admin"
               >
                 <div
+                  className="tarjeta-bodega-admin__icono"
                   style={{
-                    width: "42px",
-                    height: "42px",
-                    borderRadius: "13px",
                     background: obtenerColorIconoBodega(bodega.nombre).background,
                     color: obtenerColorIconoBodega(bodega.nombre).color,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    flexShrink: 0,
-                    marginBottom: "11px",
                   }}
                 >
                   {obtenerIconoBodega(bodega)}
                 </div>
 
-                <h3
-                  style={{
-                    margin: "0 0 7px",
-                    color: "#111827",
-                    fontSize: "17px",
-                    fontWeight: 800,
-                  }}
-                >
-                  {bodega.nombre}
-                </h3>
-
-                <p
-                  style={{
-                    margin: "0 0 11px",
-                    color: "#64748b",
-                    fontSize: "13.5px",
-                    lineHeight: "1.35",
-                    flex: 1,
-                  }}
-                >
-                  {bodega.descripcion}
-                </p>
-
+                <h3>{bodega.nombre}</h3>
+                <p>{bodega.descripcion}</p>
               </div>
             );
           })}

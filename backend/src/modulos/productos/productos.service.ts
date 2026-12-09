@@ -1,3 +1,5 @@
+import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
+import type { EntityManager } from "typeorm";
 import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
@@ -18,8 +20,10 @@ import { Bodega } from "../bodegas/entities/bodega.entity";
 import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
 import { EstadoCategoria } from "../categorias/enums/estado-categoria.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
+import { evaluarAlertaStockInventarioGeneral } from "../inventario/alertas-stock";
 import { Movimiento } from "../movimientos/entities/movimiento.entity";
 import { TipoMovimiento } from "../movimientos/enums/tipo-movimiento.enum";
+import { RolUsuario } from "../usuarios/enums/rol-usuario.enum";
 import { ActualizarProductoDto } from "./dto/actualizar-producto.dto";
 import { CrearProductoDto } from "./dto/crear-producto.dto";
 import { DarBajaProductoDto } from "./dto/dar-baja-producto.dto";
@@ -61,6 +65,8 @@ export interface ProductoPublico {
   fechaRegistro: string;
   cantidad: number;
   estado: EstadoProducto;
+  stockMinimo: number | null;
+  alertaStockActiva: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -74,15 +80,15 @@ export class ProductosService {
     private readonly categoriasRepository: Repository<Categoria>,
     @InjectRepository(Existencia)
     private readonly existenciasRepository: Repository<Existencia>,
-    @InjectRepository(Movimiento)
-    private readonly movimientosRepository: Repository<Movimiento>,
     private readonly dataSource: DataSource,
   ) {}
 
   async listar(
     filtros: FiltrarProductosDto,
+    usuario: UsuarioAutenticado,
   ): Promise<ProductoPublico[]> {
     const consulta = this.crearConsultaBase();
+    const esAdmin = !usuario || usuario.rol === RolUsuario.ADMINISTRADOR;
 
     if (filtros.buscar?.trim()) {
       const buscar = `%${filtros.buscar.trim().toLowerCase()}%`;
@@ -115,6 +121,12 @@ export class ProductosService {
           tipoProducto: filtros.tipoProducto,
         },
       );
+    }
+
+    if (usuario.rol !== RolUsuario.ADMINISTRADOR) {
+      consulta
+        .andWhere("producto.estado = :visible", { visible: EstadoProducto.ACTIVO })
+        .andWhere("producto.estadoBien <> :baja", { baja: EstadoBienProducto.BAJA });
     }
 
     if (filtros.estado) {
@@ -153,8 +165,12 @@ export class ProductosService {
     );
   }
 
-  async buscarPorId(id: string): Promise<ProductoPublico> {
+  async buscarPorId(id: string, usuario?: UsuarioAutenticado): Promise<ProductoPublico> {
     const producto = await this.obtenerPorId(id);
+    if (usuario && usuario.rol !== RolUsuario.ADMINISTRADOR &&
+        (producto.estado !== EstadoProducto.ACTIVO || producto.estadoBien === EstadoBienProducto.BAJA)) {
+      throw new NotFoundException("El producto solicitado no existe.");
+    }
     return this.convertirAPublico(producto);
   }
 
@@ -208,6 +224,11 @@ export class ProductosService {
       observacion: this.normalizarTextoOpcional(dto.observacion),
       fechaRegistro:
         dto.fechaRegistro ?? this.obtenerFechaActualISO(),
+      stockMinimo:
+        dto.stockMinimo === undefined || dto.stockMinimo === null
+          ? null
+          : redondearCantidad(dto.stockMinimo),
+      alertaStockActiva: false,
     });
 
     const cantidadInicial = dto.cantidad ?? 0;
@@ -220,9 +241,12 @@ export class ProductosService {
         const movimientos = administrador.getRepository(Movimiento);
 
         await validarCantidadUnidad(administrador, producto.unidad, cantidadInicial);
+        if (producto.stockMinimo !== null) {
+          await validarCantidadUnidad(administrador, producto.unidad, producto.stockMinimo);
+        }
         const guardado = await productos.save(producto);
 
-        if (cantidadInicial > 0) {
+        if (cantidadInicial > 0 || producto.stockMinimo !== null || producto.estado === EstadoProducto.INACTIVO) {
           const inventarioGeneral = await bodegas.findOne({
             where: {
               nombre: "Inventario General",
@@ -249,26 +273,30 @@ export class ProductosService {
 
           await existencias.save(existencia);
 
-          await movimientos.save(
-            movimientos.create({
-              tipo: TipoMovimiento.ENTRADA,
-              productoId: guardado.id,
-              bodegaOrigenId: null,
-              bodegaDestinoId: inventarioGeneral.id,
-              usuarioId: actor.id,
-              solicitudId: null,
-              solicitudDetalleId: null,
-              movimientoOriginalId: null,
-              cantidad: cantidadInicial,
-              cantidadAnterior: 0,
-              cantidadNueva: cantidadInicial,
-              observacion: `Registro inicial del producto ${guardado.codigo} - ${guardado.nombre}.`,
-              modulo: "productos",
-              accion: "entrada_inicial",
-              registroId: guardado.id,
-            }),
-          );
+          if (cantidadInicial > 0) {
+            await movimientos.save(
+              movimientos.create({
+                tipo: TipoMovimiento.ENTRADA,
+                productoId: guardado.id,
+                bodegaOrigenId: null,
+                bodegaDestinoId: inventarioGeneral.id,
+                usuarioId: actor.id,
+                solicitudId: null,
+                solicitudDetalleId: null,
+                movimientoOriginalId: null,
+                cantidad: cantidadInicial,
+                cantidadAnterior: 0,
+                cantidadNueva: cantidadInicial,
+                observacion: `Registro inicial del producto ${guardado.codigo} - ${guardado.nombre}.`,
+                modulo: "productos",
+                accion: "entrada_inicial",
+                registroId: guardado.id,
+              }),
+            );
+          }
         }
+
+        await evaluarAlertaStockInventarioGeneral(administrador, guardado.id);
 
         return guardado.id;
       },
@@ -295,6 +323,9 @@ export class ProductosService {
       }
 
       this.validarProductoEditable(producto);
+      if (producto.estado === EstadoProducto.INACTIVO && dto.cantidad !== undefined) {
+        throw new ConflictException("Activa el bien antes de modificar sus existencias.");
+      }
 
       if (dto.estadoBien === EstadoBienProducto.BAJA) {
         throw new ConflictException(
@@ -331,6 +362,9 @@ export class ProductosService {
       }
 
       const tipoFinal = dto.tipoProducto ?? producto.tipoProducto;
+      if (tipoFinal !== producto.tipoProducto) {
+        await this.validarSinPrestamosPendientes(administrador, producto.id);
+      }
       const atributoFinal =
         dto.empresa !== undefined
           ? dto.empresa
@@ -402,11 +436,41 @@ export class ProductosService {
         producto.fechaRegistro = dto.fechaRegistro;
       }
 
-      if (dto.estado !== undefined) {
+      if (dto.estado !== undefined && dto.estado !== producto.estado) {
+        if (dto.estado === EstadoProducto.ACTIVO) {
+          await this.validarCategoriaActiva(producto.categoriaId);
+        }
         producto.estado = dto.estado;
       }
 
+      if (dto.stockMinimo !== undefined) {
+        if (dto.stockMinimo === null) {
+          producto.stockMinimo = null;
+          producto.alertaStockActiva = false;
+        } else {
+          await validarCantidadUnidad(administrador, producto.unidad, dto.stockMinimo);
+          const nuevoMinimo = redondearCantidad(dto.stockMinimo);
+          if (producto.stockMinimo !== nuevoMinimo) {
+            producto.alertaStockActiva = false;
+          }
+          producto.stockMinimo = nuevoMinimo;
+        }
+      } else if (producto.stockMinimo !== null) {
+        await validarCantidadUnidad(administrador, producto.unidad, producto.stockMinimo);
+      }
+
     await productos.save(producto);
+
+    if (dto.stockMinimo !== undefined && producto.stockMinimo !== null) {
+      const general = await administrador.getRepository(Bodega).findOneBy({
+        tipo: TipoBodega.INVENTARIO_GENERAL, estado: EstadoBodega.ACTIVA,
+      });
+      if (general) {
+        await existencias.createQueryBuilder().insert().values({
+          productoId: producto.id, bodegaId: general.id, cantidad: 0,
+        }).orIgnore().execute();
+      }
+    }
 
     if (dto.cantidad !== undefined) {
       if (!dto.bodegaAjusteId) {
@@ -463,6 +527,7 @@ export class ProductosService {
         registroId: producto.id,
       }));
     }
+    await evaluarAlertaStockInventarioGeneral(administrador, producto.id);
     return producto.id;
     });
 
@@ -474,33 +539,48 @@ export class ProductosService {
     estado: EstadoProducto,
     actor: UsuarioAutenticado,
   ): Promise<ProductoPublico> {
-    const producto = await this.obtenerPorId(id);
+    await this.dataSource.transaction(async (administrador) => {
+      const productos = administrador.getRepository(Producto);
+      const producto = await productos.findOne({
+        where: { id },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!producto) {
+        throw new NotFoundException("El producto solicitado no existe.");
+      }
+      if (producto.estadoBien === EstadoBienProducto.BAJA) {
+        throw new ConflictException(
+          "Los productos dados de baja no pueden activarse o inactivarse manualmente. Para recuperarlos, revierta el movimiento de baja dentro del tiempo permitido.",
+        );
+      }
+      if (producto.estado === estado) return;
+      if (estado === EstadoProducto.ACTIVO) {
+        await this.validarCategoriaActiva(producto.categoriaId);
+      }
 
-    if (producto.estadoBien === EstadoBienProducto.BAJA) {
-      throw new ConflictException(
-        "Los productos dados de baja no pueden activarse o inactivarse manualmente. Para recuperarlos, revierta el movimiento de baja dentro del tiempo permitido.",
-      );
-    }
+      producto.estado = estado;
+      await productos.save(producto);
 
-    if (estado === EstadoProducto.ACTIVO) {
-      await this.validarCategoriaActiva(producto.categoriaId);
-    }
-
-    producto.estado = estado;
-    await this.productosRepository.save(producto);
-    await this.registrarModificacionProducto({
-      usuarioId: actor.id,
-      modulo: "productos",
-      accion:
-        estado === EstadoProducto.ACTIVO
-          ? "activar"
-          : "inactivar",
-      registroId: producto.id,
-      descripcion: `${
-        estado === EstadoProducto.ACTIVO
-          ? "Activación"
-          : "Inactivación"
-      } del producto ${producto.codigo} - ${producto.nombre}.`,
+      const movimientos = administrador.getRepository(Movimiento);
+      const activar = estado === EstadoProducto.ACTIVO;
+      await movimientos.save(movimientos.create({
+        tipo: TipoMovimiento.MODIFICACION,
+        productoId: producto.id,
+        bodegaOrigenId: null,
+        bodegaDestinoId: null,
+        usuarioId: actor.id,
+        solicitudId: null,
+        solicitudDetalleId: null,
+        movimientoOriginalId: null,
+        cantidad: 0,
+        cantidadAnterior: null,
+        cantidadNueva: null,
+        observacion: `${activar ? "Activación" : "Inactivación"} del producto ${producto.codigo} - ${producto.nombre}.`,
+        modulo: "productos",
+        accion: activar ? "activar" : "inactivar",
+        registroId: producto.id,
+      }));
+      if (activar) await evaluarAlertaStockInventarioGeneral(administrador, producto.id);
     });
 
     return this.buscarPorId(id);
@@ -533,6 +613,8 @@ export class ProductosService {
           "El producto ya fue dado de baja anteriormente.",
         );
       }
+
+      await this.validarSinPrestamosPendientes(administrador, producto.id);
 
       const motivo =
         this.normalizarTextoOpcional(dto.observacion) ??
@@ -575,6 +657,7 @@ export class ProductosService {
 
       producto.estado = EstadoProducto.INACTIVO;
       producto.estadoBien = EstadoBienProducto.BAJA;
+      producto.alertaStockActiva = false;
       producto.observacion = motivo;
       await productos.save(producto);
     });
@@ -585,32 +668,12 @@ export class ProductosService {
     };
   }
 
-  private async registrarModificacionProducto(dto: {
-    usuarioId: string;
-    modulo: string;
-    accion: string;
-    registroId: string;
-    descripcion: string;
-  }): Promise<void> {
-    const movimiento = this.movimientosRepository.create({
-      tipo: TipoMovimiento.MODIFICACION,
-      productoId: dto.registroId,
-      bodegaOrigenId: null,
-      bodegaDestinoId: null,
-      usuarioId: dto.usuarioId,
-      solicitudId: null,
-      solicitudDetalleId: null,
-      movimientoOriginalId: null,
-      cantidad: 0,
-      cantidadAnterior: null,
-      cantidadNueva: null,
-      observacion: dto.descripcion,
-      modulo: dto.modulo,
-      accion: dto.accion,
-      registroId: dto.registroId,
-    });
-
-    await this.movimientosRepository.save(movimiento);
+  private async validarSinPrestamosPendientes(administrador: EntityManager, productoId: string): Promise<void> {
+    const [pendiente] = await administrador.query(
+      "SELECT 1 FROM prestamos WHERE producto_id = $1 AND revertido_en IS NULL AND devuelto < cantidad LIMIT 1",
+      [productoId],
+    );
+    if (pendiente) throw new ConflictException("Cierra los préstamos pendientes antes de cambiar el tipo o dar de baja el bien.");
   }
 
   private crearConsultaBase(): SelectQueryBuilder<Producto> {
@@ -634,12 +697,9 @@ export class ProductosService {
   }
 
   private validarProductoEditable(producto: Producto): void {
-    if (
-      producto.estado !== EstadoProducto.ACTIVO ||
-      producto.estadoBien === EstadoBienProducto.BAJA
-    ) {
+    if (producto.estadoBien === EstadoBienProducto.BAJA) {
       throw new ConflictException(
-        "No se puede editar un producto inactivo o dado de baja. Para recuperar un producto dado de baja, revierta el movimiento de baja dentro del tiempo permitido.",
+        "No se puede editar un producto dado de baja. Para recuperarlo, revierta el movimiento de baja dentro del tiempo permitido.",
       );
     }
   }
@@ -843,6 +903,8 @@ export class ProductosService {
       fechaRegistro: producto.fechaRegistro,
       cantidad,
       estado: producto.estado,
+      stockMinimo: producto.stockMinimo,
+      alertaStockActiva: producto.alertaStockActiva,
       createdAt: producto.createdAt,
       updatedAt: producto.updatedAt,
     };
