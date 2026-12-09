@@ -5,5 +5,7 @@ export enum TipoMovimiento {
   BAJA = "baja",
   SALIDA = "salida",
   AJUSTE = "ajuste",
+  PRESTAMO = "prestamo",
+  DEVOLUCION_PRESTAMO = "devolucion_prestamo",
   DEVOLUCION = "devolucion",
 }

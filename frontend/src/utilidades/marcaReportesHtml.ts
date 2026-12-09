@@ -1,3 +1,4 @@
+import { fechaCalendarioEcuador } from "./fechas";
 /**
  * Presentación común de los informes imprimibles de EPULEAM.
  * Solo afecta a la salida documental, nunca a los datos ni a los filtros.
@@ -13,6 +14,14 @@ export function escaparHtmlReporte(valor: string | number | null | undefined): s
     .replace(/>/g, "&gt;")
     .replace(/\"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function crearNumeroReporte(prefijo: string, area: string, emitido = new Date()) {
+  const sigla = area.normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/gi)
+    ?.slice(0, 4).map((palabra) => palabra[0]).join("").toUpperCase() ?? "EP";
+  const fecha = fechaCalendarioEcuador(emitido).replaceAll("-", "");
+  const sufijo = globalThis.crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(7, "0");
+  return `${prefijo}-${sigla}-${fecha}-${sufijo}`;
 }
 
 interface OpcionesImpresionInstitucional {

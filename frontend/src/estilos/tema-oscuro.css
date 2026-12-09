@@ -1,0 +1,1524 @@
+/* ==========================================================================
+   CLASES COMPARTIDAS CON TOKENS (MODO CLARO Y OSCURO)
+   ========================================================================== */
+
+.boton-tema {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--borde-input);
+  background: var(--bg-superficie-alt);
+  color: var(--texto-titular);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.boton-tema:hover {
+  background: var(--bg-hover);
+  border-color: var(--borde-fuerte);
+}
+
+.boton-tema:focus-visible {
+  outline: 2px solid var(--acento-azul-claro);
+  outline-offset: 2px;
+}
+
+.login-boton-tema {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 42px;
+  height: 42px;
+  z-index: 10;
+  box-shadow: var(--sombra-suave);
+}
+
+.toast-sistema-epuleam {
+  position: fixed;
+  top: 24px;
+  right: 28px;
+  z-index: 1500;
+  padding: 14px 18px;
+  border-radius: 12px;
+  font-weight: 700;
+  box-shadow: var(--sombra-media);
+  max-width: min(440px, calc(100vw - 24px));
+}
+
+.toast-sistema-epuleam--exito {
+  background: var(--exito-bg);
+  color: var(--exito-texto);
+  border: 1px solid var(--exito-borde);
+}
+
+.toast-sistema-epuleam--error {
+  background: var(--error-bg);
+  color: var(--error-texto);
+  border: 1px solid var(--error-borde);
+}
+
+.boton-filtro-icono-epuleam {
+  width: 54px;
+  height: 44px;
+  min-width: 54px;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--borde);
+  background: var(--bg-superficie);
+  color: var(--texto-sutil);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  line-height: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.boton-filtro-icono-epuleam:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--texto-titular);
+  border-color: var(--borde-fuerte);
+}
+
+.boton-filtro-icono-epuleam:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.modal-peligro-bloque {
+  padding: 20px 28px 8px;
+}
+
+.modal-peligro-caja {
+  border: 1px solid var(--error-borde);
+  background: var(--error-bg-suave);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.modal-peligro-texto {
+  margin: 0 0 8px;
+  color: var(--texto-secundario);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.modal-peligro-titulo {
+  display: block;
+  color: var(--error-texto-fuerte);
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.modal-peligro-subtexto {
+  display: block;
+  margin-top: 6px;
+  color: var(--texto-suave);
+  font-size: 14px;
+}
+
+.bodega-detalle-cabecera-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--borde);
+  border-radius: 18px;
+  background: var(--bg-superficie);
+  box-shadow: var(--sombra-suave);
+}
+
+.bodega-detalle-icono {
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bodega-detalle-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.bodega-detalle-info h2 {
+  margin: 0 0 5px;
+  color: var(--texto-titular);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.bodega-detalle-info p {
+  margin: 0 0 8px;
+  color: var(--texto-suave);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.bodega-detalle-meta {
+  display: grid;
+  gap: 4px;
+}
+
+.bodega-detalle-meta span {
+  color: var(--texto-suave);
+  font-size: 14px;
+}
+
+.bodega-detalle-meta strong {
+  margin-left: 6px;
+  color: var(--texto-titular);
+  font-size: 14px;
+}
+
+.grid-bodegas-admin {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.grid-sucursales-admin {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.tarjeta-bodega-admin {
+  width: 100%;
+  border: 1px solid var(--borde);
+  background: var(--bg-superficie);
+  border-radius: 16px;
+  padding: 16px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--sombra-suave);
+  min-height: 150px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tarjeta-bodega-admin:hover {
+  border-color: var(--borde-fuerte);
+  box-shadow: var(--sombra-media);
+  transform: translateY(-1px);
+}
+
+.tarjeta-bodega-admin--sucursal {
+  padding: 15px;
+  min-height: 145px;
+}
+
+.tarjeta-bodega-admin__icono {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 11px;
+}
+
+.tarjeta-bodega-admin--sucursal .tarjeta-bodega-admin__icono {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+
+.tarjeta-bodega-admin h3 {
+  margin: 0 0 7px;
+  color: var(--texto-titular);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.tarjeta-bodega-admin--sucursal h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.tarjeta-bodega-admin p {
+  margin: 0 0 11px;
+  color: var(--texto-suave);
+  font-size: 13.5px;
+  line-height: 1.35;
+  flex: 1;
+}
+
+.panel-cambio-codigo-usuario {
+  padding: 16px;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  background: var(--bg-superficie-alt);
+  box-shadow: var(--sombra-suave);
+}
+
+.grid-cambio-codigo-usuario {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.modal-acciones-usuario-fijo {
+  flex-shrink: 0;
+  background: var(--bg-superficie);
+  border-top: 1px solid var(--borde);
+  position: relative;
+  z-index: 2;
+}
+
+/* Botón de tema en la barra junto a notificaciones (igual al botón campana) */
+.notificaciones-barra .boton-tema.notificaciones-campana {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   MODO OSCURO MONOCROMÁTICO NEGRO Y BLANCO (html[data-tema="oscuro"])
+   Acentos azul, rojo y verde únicamente en logos, áreas y estados semánticos.
+   ========================================================================== */
+
+html[data-tema="oscuro"] {
+  background: var(--bg-app);
+  color: var(--texto-principal);
+}
+
+html[data-tema="oscuro"] ::selection {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* ---------- Scrollbars ---------- */
+html[data-tema="oscuro"] * {
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+html[data-tema="oscuro"] ::-webkit-scrollbar-track {
+  background: var(--scroll-track) !important;
+}
+
+html[data-tema="oscuro"] ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb) !important;
+  border-color: var(--scroll-track) !important;
+}
+
+html[data-tema="oscuro"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover) !important;
+}
+
+/* ---------- Login ---------- */
+html[data-tema="oscuro"] .pantalla-login {
+  background: var(--bg-app);
+}
+
+html[data-tema="oscuro"] .login-panel-formulario {
+  background: var(--bg-superficie);
+  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55);
+}
+
+html[data-tema="oscuro"] .login-texto h1 {
+  color: var(--texto-titular);
+}
+
+html[data-tema="oscuro"] .login-texto p {
+  color: var(--texto-suave);
+}
+
+html[data-tema="oscuro"] .grupo-campo label {
+  color: var(--texto-secundario);
+}
+
+html[data-tema="oscuro"] .login-input {
+  background: var(--bg-input);
+  border-color: var(--borde-input);
+  color: var(--texto-titular);
+}
+
+html[data-tema="oscuro"] .login-input::placeholder {
+  color: var(--texto-placeholder);
+}
+
+html[data-tema="oscuro"] .login-input:focus {
+  background: var(--bg-superficie-alt);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+
+html[data-tema="oscuro"] .login-visibilidad-codigo {
+  color: var(--texto-suave);
+}
+
+html[data-tema="oscuro"] .login-visibilidad-codigo:hover:not(:disabled),
+html[data-tema="oscuro"] .login-visibilidad-codigo:focus-visible {
+  color: var(--texto-titular);
+  background: var(--bg-hover);
+}
+
+html[data-tema="oscuro"] .mensaje-error-login {
+  background: var(--error-bg);
+  color: var(--error-texto-fuerte);
+  border: 1px solid var(--error-borde);
+}
+
+/* ---------- Loader ULEAM ---------- */
+html[data-tema="oscuro"] .uleam-apartado-cargando,
+html[data-tema="oscuro"] .uleam-apartado-cargando--pantalla-completa,
+html[data-tema="oscuro"] .uleam-loader-fondo {
+  background-color: var(--bg-app) !important;
+}
+
+html[data-tema="oscuro"] .uleam-apartado-cargando::before {
+  opacity: 0.95;
+  filter: brightness(0) invert(1);
+}
+
+html[data-tema="oscuro"] .uleam-loader-texto,
+html[data-tema="oscuro"] .uleam-loader__texto {
+  color: var(--texto-secundario) !important;
+}
+
+html[data-tema="oscuro"] .sidebar-logo-icono,
+html[data-tema="oscuro"] .barra-movil-logo {
+  filter: drop-shadow(0 1px 4px rgba(255, 255, 255, 0.14));
+}
+
+/* ---------- Encabezados y tipografía ---------- */
+html[data-tema="oscuro"] .encabezado-pagina h1,
+html[data-tema="oscuro"] .seccion-dashboard-header h2,
+html[data-tema="oscuro"] .tabla-card-header h2,
+html[data-tema="oscuro"] .tabla-card-header h3,
+html[data-tema="oscuro"] .bloque-reportes-titulo-linea h2,
+html[data-tema="oscuro"] .bloque-reportes-titulo-linea h3,
+html[data-tema="oscuro"] .pagina-reportes-compacta .bloque-reportes-compacto h3,
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-toolbar h3,
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-toolbar h2,
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-toolbar p,
+html[data-tema="oscuro"] .reportes-toolbar label,
+html[data-tema="oscuro"] .reportes-toolbar label span,
+html[data-tema="oscuro"] .pagina-reportes-compacta label,
+html[data-tema="oscuro"] .pagina-reportes-compacta label span,
+html[data-tema="oscuro"] .stock-supervisor-encabezado h1,
+html[data-tema="oscuro"] .stock-supervisor-encabezado h2,
+html[data-tema="oscuro"] .actas-listado-encabezado h2,
+html[data-tema="oscuro"] .actas-modal-cabecera h2,
+html[data-tema="oscuro"] .modal-header h2,
+html[data-tema="oscuro"] .ficha-informacion h2,
+html[data-tema="oscuro"] .ficha-informacion h3,
+html[data-tema="oscuro"] .ficha-informacion-resumen h3,
+html[data-tema="oscuro"] .ficha-informacion-panel > h3,
+html[data-tema="oscuro"] .usuario-detalle-modal h2,
+html[data-tema="oscuro"] .usuario-detalle-modal h3,
+html[data-tema="oscuro"] .usuario-detalle-presentacion h3,
+html[data-tema="oscuro"] .usuario-detalle-panel h3,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-form-columna > h3,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-asignaciones-panel > h3,
+html[data-tema="oscuro"] .consumo-modal h2,
+html[data-tema="oscuro"] .actas-modal h2,
+html[data-tema="oscuro"] .inventario-detalle-modal h2,
+html[data-tema="oscuro"] .inventario-detalle-resumen h3,
+html[data-tema="oscuro"] .inventario-detalle-panel > h3,
+html[data-tema="oscuro"] .inventario-entrada-resumen strong,
+html[data-tema="oscuro"] .inventario-confirmacion-contenido strong,
+html[data-tema="oscuro"] .modal-distribucion-compacto .resumen-bien-distribucion-admin strong,
+html[data-tema="oscuro"] .stock-supervisor-resumen-texto h3,
+html[data-tema="oscuro"] .stock-supervisor-accion-resumen strong,
+html[data-tema="oscuro"] .stock-supervisor-detalle-grid strong,
+html[data-tema="oscuro"] .stock-supervisor-detalle-grid p,
+html[data-tema="oscuro"] .stock-supervisor-destino-fijo strong,
+html[data-tema="oscuro"] .stock-supervisor-destino-opcion strong,
+html[data-tema="oscuro"] .stock-supervisor-reparto strong,
+html[data-tema="oscuro"] .usuarios-confirmacion-cuerpo strong,
+html[data-tema="oscuro"] .horario-usuario-encabezado strong,
+html[data-tema="oscuro"] .titulo-con-icono-inventario,
+html[data-tema="oscuro"] .titulo-seccion-con-icono,
+html[data-tema="oscuro"] .grupo-formulario-titulo,
+html[data-tema="oscuro"] .grupo-formulario-titulo h3,
+html[data-tema="oscuro"] .grupo-formulario-titulo h4,
+html[data-tema="oscuro"] .solicitud-panel-cabecera h3,
+html[data-tema="oscuro"] .solicitud-manual-cabecera h3,
+html[data-tema="oscuro"] .solicitud-manual-cabecera strong,
+html[data-tema="oscuro"] .solicitud-manual-pendiente strong,
+html[data-tema="oscuro"] .solicitud-aviso-manual strong,
+html[data-tema="oscuro"] .solicitud-detalle-grupo > h3,
+html[data-tema="oscuro"] .solicitud-grupo-unidades h4,
+html[data-tema="oscuro"] .sucursal-header h2,
+html[data-tema="oscuro"] .sucursal-header h3,
+html[data-tema="oscuro"] .resumen-logica-bodega h3,
+html[data-tema="oscuro"] .resumen-logica-grid strong,
+html[data-tema="oscuro"] .resumen-logica-grid p,
+html[data-tema="oscuro"] .bodega-responsables-resumen strong,
+html[data-tema="oscuro"] .mensaje-distribucion strong,
+html[data-tema="oscuro"] .mensaje-panel h3,
+html[data-tema="oscuro"] .mensaje-panel strong,
+html[data-tema="oscuro"] .tarjeta-solicitud-referencia strong,
+html[data-tema="oscuro"] .responsable-card-bodega-admin strong,
+html[data-tema="oscuro"] .inventario-info h3,
+html[data-tema="oscuro"] .detalle-bodega strong,
+html[data-tema="oscuro"] .detalle-sucursal strong,
+html[data-tema="oscuro"] .reporte-datos strong,
+html[data-tema="oscuro"] .tarjeta-resumen h3,
+html[data-tema="oscuro"] .tarjeta-bodega-contenido strong,
+html[data-tema="oscuro"] .tarjeta-reporte h3,
+html[data-tema="oscuro"] .tarjeta-reporte-simple h3,
+html[data-tema="oscuro"] .tarjeta-configuracion h3,
+html[data-tema="oscuro"] .tarjeta-regla-sistema h3,
+html[data-tema="oscuro"] .tarjeta-inventario-general h3,
+html[data-tema="oscuro"] .tarjeta-mini-responsable strong,
+html[data-tema="oscuro"] .detalle-producto-resumen h3,
+html[data-tema="oscuro"] .usuario-tabla strong,
+html[data-tema="oscuro"] .celda-producto strong {
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .encabezado-pagina p,
+html[data-tema="oscuro"] .seccion-dashboard-header p,
+html[data-tema="oscuro"] .tabla-card-header p,
+html[data-tema="oscuro"] .actas-listado-encabezado p,
+html[data-tema="oscuro"] .actas-aclaracion,
+html[data-tema="oscuro"] .actas-nota,
+html[data-tema="oscuro"] .actas-modal > p,
+html[data-tema="oscuro"] .modal-header p,
+html[data-tema="oscuro"] .ficha-informacion p,
+html[data-tema="oscuro"] .ficha-informacion-codigo,
+html[data-tema="oscuro"] .usuario-detalle-modal p,
+html[data-tema="oscuro"] .usuario-detalle-presentacion p,
+html[data-tema="oscuro"] .usuario-detalle-horario-libre,
+html[data-tema="oscuro"] .usuario-detalle-sin-asignaciones,
+html[data-tema="oscuro"] .usuarios-tabla-scroll .usuario-tabla-correo,
+html[data-tema="oscuro"] .usuario-acceso-temporal-estado,
+html[data-tema="oscuro"] .usuario-codigo-revelado > small,
+html[data-tema="oscuro"] .consumo-modal p,
+html[data-tema="oscuro"] .consumo-aviso,
+html[data-tema="oscuro"] .inventario-detalle-resumen p,
+html[data-tema="oscuro"] .inventario-entrada-resumen span,
+html[data-tema="oscuro"] .inventario-entrada-confirmacion,
+html[data-tema="oscuro"] .inventario-confirmacion-contenido span,
+html[data-tema="oscuro"] .modal-distribucion-compacto .resumen-bien-distribucion-admin span,
+html[data-tema="oscuro"] .stock-disponible-asignacion span,
+html[data-tema="oscuro"] .stock-supervisor-accion-resumen span,
+html[data-tema="oscuro"] .stock-supervisor-detalle-grid span,
+html[data-tema="oscuro"] .resumen-logica-grid span,
+html[data-tema="oscuro"] .tarjeta-solicitud-referencia p,
+html[data-tema="oscuro"] .inventario-detalles span,
+html[data-tema="oscuro"] .reportes-toolbar span,
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-toolbar span,
+html[data-tema="oscuro"] .modal-unidad-medida .unidad-precision p,
+html[data-tema="oscuro"] .tarjeta-bodega-descripcion,
+html[data-tema="oscuro"] .tarjeta-resumen-descripcion,
+html[data-tema="oscuro"] .tarjeta-resumen-titulo,
+html[data-tema="oscuro"] .tarjeta-reporte p,
+html[data-tema="oscuro"] .tarjeta-reporte-simple p,
+html[data-tema="oscuro"] .tarjeta-configuracion p,
+html[data-tema="oscuro"] .tarjeta-regla-sistema p,
+html[data-tema="oscuro"] .texto-muted,
+html[data-tema="oscuro"] .texto-sin-bodegas,
+html[data-tema="oscuro"] .ayuda-campo-usuario,
+html[data-tema="oscuro"] .destino-ayuda,
+html[data-tema="oscuro"] .codigo-bodega-aclaracion,
+html[data-tema="oscuro"] .stock-supervisor-resumen-texto,
+html[data-tema="oscuro"] .tabla-vacia,
+html[data-tema="oscuro"] .actas-sin-registros,
+html[data-tema="oscuro"] .solicitud-catalogo-vacio,
+html[data-tema="oscuro"] .responsable-bodega-vacia,
+html[data-tema="oscuro"] .stock-areas-vacio {
+  color: var(--texto-suave) !important;
+}
+
+html[data-tema="oscuro"] .etiqueta-encabezado,
+html[data-tema="oscuro"] .actas-contador,
+html[data-tema="oscuro"] .solicitud-items-contador,
+html[data-tema="oscuro"] .periodo-reporte-activo,
+html[data-tema="oscuro"] .responsable-fecha-reciente,
+html[data-tema="oscuro"] .lista-reglas span {
+  background: var(--bg-superficie-alt) !important;
+  color: var(--texto-secundario) !important;
+  border: 1px solid var(--borde) !important;
+}
+
+/* ---------- Tarjetas, paneles y bloques principales ---------- */
+html[data-tema="oscuro"] .tabla-card,
+html[data-tema="oscuro"] .tarjeta-resumen,
+html[data-tema="oscuro"] .tarjeta-bodega-admin,
+html[data-tema="oscuro"] .tarjeta-sucursal-admin,
+html[data-tema="oscuro"] .tarjeta-inventario-general,
+html[data-tema="oscuro"] .tarjeta-reporte,
+html[data-tema="oscuro"] .tarjeta-reporte-simple,
+html[data-tema="oscuro"] .pagina-reportes-compacta .tarjeta-reporte-simple,
+html[data-tema="oscuro"] .tarjeta-configuracion,
+html[data-tema="oscuro"] .tarjeta-regla-sistema,
+html[data-tema="oscuro"] .tarjeta-mini-responsable,
+html[data-tema="oscuro"] .tarjeta-solicitud-referencia,
+html[data-tema="oscuro"] .responsable-card-bodega-admin,
+html[data-tema="oscuro"] .responsable-bodega-card,
+html[data-tema="oscuro"] .responsable-bodega-card-admin,
+html[data-tema="oscuro"] .responsable-bodega-vacia,
+html[data-tema="oscuro"] .reportes-toolbar,
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-inventario-fila .reportes-toolbar,
+html[data-tema="oscuro"] .reportes-toolbar-compacta,
+html[data-tema="oscuro"] .solicitud-catalogo-panel,
+html[data-tema="oscuro"] .solicitud-formulario-panel,
+html[data-tema="oscuro"] .solicitud-manual-bloque,
+html[data-tema="oscuro"] .solicitud-manual-formulario,
+html[data-tema="oscuro"] .stock-areas-vacio,
+html[data-tema="oscuro"] .resumen-logica-bodega,
+html[data-tema="oscuro"] .bodega-responsables-resumen,
+html[data-tema="oscuro"] .abastecimiento-vinculado-resumen,
+html[data-tema="oscuro"] .configuracion-unidades,
+html[data-tema="oscuro"] .unidades-medida-panel,
+html[data-tema="oscuro"] .actas-panel,
+html[data-tema="oscuro"] .actas-panel-filtros,
+html[data-tema="oscuro"] .actas-tabla-scroll {
+  background: var(--bg-superficie) !important;
+  border-color: var(--borde) !important;
+  color: var(--texto-principal) !important;
+  box-shadow: var(--sombra-suave) !important;
+}
+
+html[data-tema="oscuro"] .actas-filtros {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-tema="oscuro"] .tabla-inventario-scroll .tabla-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-tema="oscuro"] .tarjeta-bodega-admin:hover,
+html[data-tema="oscuro"] .responsable-card-bodega-admin:hover,
+html[data-tema="oscuro"] .tarjeta-clickable:hover,
+html[data-tema="oscuro"] .tarjeta-sucursal-admin:hover,
+html[data-tema="oscuro"] .tarjeta-inventario-general:hover {
+  background: var(--bg-superficie-alt) !important;
+  border-color: var(--borde-fuerte) !important;
+}
+
+/* ---------- Paneles internos de formularios y fichas de detalle ---------- */
+html[data-tema="oscuro"] .grupo-formulario-producto,
+html[data-tema="oscuro"] .grupo-formulario-producto-completo,
+html[data-tema="oscuro"] .grupo-formulario-observacion,
+html[data-tema="oscuro"] .inventario-formulario-panel,
+html[data-tema="oscuro"] .inventario-formulario-observacion,
+html[data-tema="oscuro"] .inventario-detalle-panel,
+html[data-tema="oscuro"] .inventario-detalle-resumen,
+html[data-tema="oscuro"] .inventario-detalle-item,
+html[data-tema="oscuro"] .inventario-detalle-campos .detalle-producto-item,
+html[data-tema="oscuro"] .inventario-entrada-resumen,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-form-datos,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-form-horarios,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-form-asignaciones,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-asignacion-opcion:not(.seleccionada),
+html[data-tema="oscuro"] .usuario-detalle-presentacion,
+html[data-tema="oscuro"] .usuario-detalle-panel,
+html[data-tema="oscuro"] .usuario-detalle-campos .detalle-usuario-card,
+html[data-tema="oscuro"] .usuario-detalle-horario,
+html[data-tema="oscuro"] .usuario-confirmacion-nombre,
+html[data-tema="oscuro"] .ficha-informacion-resumen,
+html[data-tema="oscuro"] .ficha-informacion-panel,
+html[data-tema="oscuro"] .ficha-informacion-campo,
+html[data-tema="oscuro"] .ficha-observacion-lateral > p,
+html[data-tema="oscuro"] .ficha-informacion:has(.solicitud-detalle-grupos) .ficha-informacion-observacion > p,
+html[data-tema="oscuro"] .ficha-atencion-info .detalle-solicitud-grid-mejorada > div,
+html[data-tema="oscuro"] .detalle-producto-resumen,
+html[data-tema="oscuro"] .modal-stock-supervisor-detalle .detalle-producto-resumen,
+html[data-tema="oscuro"] .detalle-producto-item,
+html[data-tema="oscuro"] .detalle-producto-grid > div,
+html[data-tema="oscuro"] .stock-disponible-asignacion,
+html[data-tema="oscuro"] .detalle-usuario-card,
+html[data-tema="oscuro"] .detalle-usuario-card-bodegas,
+html[data-tema="oscuro"] .detalle-movimiento-grid > div,
+html[data-tema="oscuro"] .detalle-reversion-grid > div,
+html[data-tema="oscuro"] .detalle-solicitud-grid > div,
+html[data-tema="oscuro"] .detalle-solicitud-grid-mejorada > div,
+html[data-tema="oscuro"] .detalle-solicitud-grid-gestion > div,
+html[data-tema="oscuro"] .detalle-observacion-admin,
+html[data-tema="oscuro"] .detalle-observacion-solicitud,
+html[data-tema="oscuro"] .detalle-justificacion-compacta,
+html[data-tema="oscuro"] .modal-distribucion-compacto .resumen-bien-distribucion-admin > div,
+html[data-tema="oscuro"] .resumen-logica-grid > div,
+html[data-tema="oscuro"] .stock-supervisor-accion-resumen,
+html[data-tema="oscuro"] .stock-supervisor-accion-resumen > div,
+html[data-tema="oscuro"] .stock-supervisor-detalle-grid > div,
+html[data-tema="oscuro"] .stock-supervisor-destino-fijo,
+html[data-tema="oscuro"] .stock-supervisor-destino-opcion,
+html[data-tema="oscuro"] .stock-supervisor-reparto,
+html[data-tema="oscuro"] .consumo-resumen > div,
+html[data-tema="oscuro"] .actas-modal dl > div,
+html[data-tema="oscuro"] .horario-usuario-panel,
+html[data-tema="oscuro"] .horario-usuario-dia,
+html[data-tema="oscuro"] .bloque-observacion-admin-solicitud,
+html[data-tema="oscuro"] .solicitud-aviso-manual,
+html[data-tema="oscuro"] .solicitud-manual-pendiente,
+html[data-tema="oscuro"] .solicitud-bienes-bloqueados,
+html[data-tema="oscuro"] .mensaje-distribucion,
+html[data-tema="oscuro"] .mensaje-flotante,
+html[data-tema="oscuro"] .mensaje-gastronomia-usuario,
+html[data-tema="oscuro"] .mensaje-panel,
+html[data-tema="oscuro"] .modal-solicitud-catalogo .solicitud-catalogo-acciones {
+  background: var(--bg-superficie-alt) !important;
+  border-color: var(--borde) !important;
+  color: var(--texto-principal) !important;
+}
+
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-form-horarios .horario-usuario-panel {
+  background: transparent !important;
+  border: 0 !important;
+}
+
+html[data-tema="oscuro"] .detalle-movimiento-grid span,
+html[data-tema="oscuro"] .detalle-reversion-grid span,
+html[data-tema="oscuro"] .detalle-producto-grid span,
+html[data-tema="oscuro"] .detalle-producto-item span,
+html[data-tema="oscuro"] .detalle-solicitud-grid span,
+html[data-tema="oscuro"] .detalle-solicitud-grid-mejorada span,
+html[data-tema="oscuro"] .ficha-atencion-info .detalle-solicitud-grid-mejorada span,
+html[data-tema="oscuro"] .detalle-solicitud-grid-gestion span,
+html[data-tema="oscuro"] .detalle-usuario-card span,
+html[data-tema="oscuro"] .ficha-informacion-campo span,
+html[data-tema="oscuro"] .ficha-informacion-codigo strong,
+html[data-tema="oscuro"] .usuario-detalle-horario span,
+html[data-tema="oscuro"] .actas-modal dt,
+html[data-tema="oscuro"] .consumo-resumen span,
+html[data-tema="oscuro"] .consumo-campo {
+  color: var(--texto-suave) !important;
+}
+
+html[data-tema="oscuro"] .detalle-movimiento-grid strong,
+html[data-tema="oscuro"] .detalle-movimiento-grid p,
+html[data-tema="oscuro"] .detalle-reversion-grid strong,
+html[data-tema="oscuro"] .detalle-reversion-grid p,
+html[data-tema="oscuro"] .detalle-producto-grid strong,
+html[data-tema="oscuro"] .detalle-producto-grid p,
+html[data-tema="oscuro"] .detalle-producto-item strong,
+html[data-tema="oscuro"] .detalle-producto-item p,
+html[data-tema="oscuro"] .detalle-observacion-admin strong,
+html[data-tema="oscuro"] .detalle-observacion-solicitud strong,
+html[data-tema="oscuro"] .detalle-justificacion-compacta strong,
+html[data-tema="oscuro"] .detalle-solicitud-grid strong,
+html[data-tema="oscuro"] .detalle-solicitud-grid p,
+html[data-tema="oscuro"] .detalle-solicitud-grid-mejorada strong,
+html[data-tema="oscuro"] .ficha-atencion-info .detalle-solicitud-grid-mejorada strong,
+html[data-tema="oscuro"] .detalle-solicitud-grid-gestion strong,
+html[data-tema="oscuro"] .detalle-solicitud-grid-gestion p,
+html[data-tema="oscuro"] .detalle-usuario-card strong,
+html[data-tema="oscuro"] .detalle-usuario-card p,
+html[data-tema="oscuro"] .ficha-informacion-campo p,
+html[data-tema="oscuro"] .ficha-informacion-observacion > p,
+html[data-tema="oscuro"] .inventario-detalle-observacion p,
+html[data-tema="oscuro"] .usuario-detalle-horario strong,
+html[data-tema="oscuro"] .usuario-confirmacion-nombre,
+html[data-tema="oscuro"] .actas-modal dd,
+html[data-tema="oscuro"] .consumo-resumen strong,
+html[data-tema="oscuro"] .unidades-configuracion .unidad-exito {
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .usuario-detalle-avatar {
+  background: #ffffff !important;
+  color: #09090b !important;
+}
+
+html[data-tema="oscuro"] .usuario-detalle-horario .usuario-horario-sin-acceso,
+html[data-tema="oscuro"] .usuario-codigo-error,
+html[data-tema="oscuro"] .actas-error,
+html[data-tema="oscuro"] .unidad-error {
+  color: var(--error-texto) !important;
+}
+
+/* ---------- Tablas ---------- */
+html[data-tema="oscuro"] .tabla-contenedor,
+html[data-tema="oscuro"] .tabla-scroll-adaptable,
+html[data-tema="oscuro"] .solicitudes-tabla-scroll,
+html[data-tema="oscuro"] .movimientos-tabla-scroll,
+html[data-tema="oscuro"] .movimientos-tabla-rol-scroll,
+html[data-tema="oscuro"] .usuarios-tabla-scroll,
+html[data-tema="oscuro"] .stock-supervisor-tabla-scroll,
+html[data-tema="oscuro"] .configuracion-categorias-tabla-scroll,
+html[data-tema="oscuro"] .solicitud-catalogo-tabla-contenedor,
+html[data-tema="oscuro"] .solicitud-formulario-tabla-contenedor,
+html[data-tema="oscuro"] .tabla-solicitud-items,
+html[data-tema="oscuro"] .tabla-solicitud-items-detalle {
+  background: var(--bg-superficie) !important;
+  border-color: var(--borde) !important;
+}
+
+html[data-tema="oscuro"] table {
+  color: var(--texto-principal) !important;
+  background: var(--bg-superficie) !important;
+}
+
+html[data-tema="oscuro"] table thead,
+html[data-tema="oscuro"] table thead tr,
+html[data-tema="oscuro"] table thead th,
+html[data-tema="oscuro"] .tabla-card table thead th,
+html[data-tema="oscuro"] .tabla-card .tabla-contenedor thead th,
+html[data-tema="oscuro"] .pagina-actas .actas-tabla thead th,
+html[data-tema="oscuro"] .pagina-responsable .tabla-contenedor table thead th,
+html[data-tema="oscuro"] .pagina-responsable .responsable-inventario-tabla thead th,
+html[data-tema="oscuro"] .pagina-responsable .responsable-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .pagina-responsable .responsable-tabla-scroll .tabla-contenedor:has(tbody tr:nth-child(6)) thead th,
+html[data-tema="oscuro"] .pagina-responsable .solicitudes-rol-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .movimientos-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .movimientos-tabla-rol-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .stock-supervisor-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .solicitudes-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .usuarios-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .configuracion-categorias-tabla-scroll .tabla-contenedor thead th,
+html[data-tema="oscuro"] .seccion-inventario-bodega .tabla-contenedor thead th,
+html[data-tema="oscuro"] .inventario-bodega-tabla-ajustada .tabla-contenedor thead th,
+html[data-tema="oscuro"] .modal-solicitud-atencion .tabla-solicitud-atencion thead th,
+html[data-tema="oscuro"] .modal-responsable-solicitud-amplio .tabla-solicitud-items thead th,
+html[data-tema="oscuro"] .tabla-solicitud-items-detalle thead th,
+html[data-tema="oscuro"] .solicitud-detalle-grupo .tabla-contenedor thead th,
+html[data-tema="oscuro"] .solicitud-catalogo-tabla th,
+html[data-tema="oscuro"] .tabla-solicitud-items thead th {
+  background: var(--bg-superficie-alt) !important;
+  color: var(--texto-secundario) !important;
+  border-bottom-color: var(--borde) !important;
+  box-shadow: 0 1px 0 var(--borde) !important;
+}
+
+html[data-tema="oscuro"] table tbody td,
+html[data-tema="oscuro"] .pagina-actas .actas-tabla tbody td,
+html[data-tema="oscuro"] .solicitud-grupo-unidades .solicitud-manual-fila,
+html[data-tema="oscuro"] .solicitud-manual-fila {
+  background: var(--bg-superficie) !important;
+  color: var(--texto-principal) !important;
+  border-bottom-color: var(--borde-suave) !important;
+}
+
+html[data-tema="oscuro"] table tbody tr:hover > td,
+html[data-tema="oscuro"] .pagina-actas .actas-tabla tbody tr:hover,
+html[data-tema="oscuro"] .pagina-actas .actas-tabla tbody tr:hover > td {
+  background-color: var(--bg-hover) !important;
+}
+
+html[data-tema="oscuro"] table tbody td strong,
+html[data-tema="oscuro"] .actas-tabla td:nth-child(2),
+html[data-tema="oscuro"] .actas-tabla td.actas-cantidad {
+  color: var(--texto-titular) !important;
+}
+
+/* ---------- Inputs, buscadores y formularios ---------- */
+html[data-tema="oscuro"] .buscador-input-contenedor,
+html[data-tema="oscuro"] .solicitudes-buscador,
+html[data-tema="oscuro"] .solicitudes-rol-buscador,
+html[data-tema="oscuro"] .pagina-responsable .solicitudes-rol-filtros .solicitudes-rol-buscador,
+html[data-tema="oscuro"] .responsable-buscador,
+html[data-tema="oscuro"] .configuracion-categorias-buscador,
+html[data-tema="oscuro"] .solicitud-catalogo-busqueda,
+html[data-tema="oscuro"] .filtro-select-contenedor,
+html[data-tema="oscuro"] .movimientos-fecha-filtro,
+html[data-tema="oscuro"] .correo-institucional-compacto {
+  background: var(--bg-input) !important;
+  border-color: var(--borde-input) !important;
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .buscador-input-contenedor:focus-within,
+html[data-tema="oscuro"] .solicitudes-buscador:focus-within,
+html[data-tema="oscuro"] .solicitudes-rol-buscador:focus-within,
+html[data-tema="oscuro"] .pagina-responsable .solicitudes-rol-filtros .solicitudes-rol-buscador:focus-within,
+html[data-tema="oscuro"] .responsable-buscador:focus-within,
+html[data-tema="oscuro"] .movimientos-fecha-filtro--abierto,
+html[data-tema="oscuro"] .movimientos-fecha-filtro:focus-within {
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12) !important;
+}
+
+html[data-tema="oscuro"] .buscador-input-contenedor svg,
+html[data-tema="oscuro"] .solicitudes-rol-buscador svg,
+html[data-tema="oscuro"] .filtro-select-contenedor svg,
+html[data-tema="oscuro"] .campo-desplegable__icono,
+html[data-tema="oscuro"] .campo-desplegable__flecha,
+html[data-tema="oscuro"] .selector-periodo-filtro__icono,
+html[data-tema="oscuro"] .selector-periodo-filtro__flecha,
+html[data-tema="oscuro"] .movimientos-fecha-filtro__calendario > svg,
+html[data-tema="oscuro"] .selector-hora-epuleam__boton svg {
+  color: var(--texto-suave) !important;
+}
+
+html[data-tema="oscuro"] .movimientos-fecha-filtro__calendario {
+  background: transparent !important;
+  color: var(--texto-suave) !important;
+  border: 0 !important;
+}
+
+html[data-tema="oscuro"] .movimientos-fecha-filtro__calendario:hover {
+  background: var(--bg-hover) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .movimientos-fecha-filtro__calendario:hover > svg {
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-toolbar input,
+html[data-tema="oscuro"] .pagina-reportes-compacta .reportes-inventario-fila .reportes-toolbar input,
+html[data-tema="oscuro"] select,
+html[data-tema="oscuro"] textarea {
+  background: var(--bg-input) !important;
+  color: var(--texto-titular) !important;
+  border-color: var(--borde-input) !important;
+}
+
+html[data-tema="oscuro"] .buscador-input-contenedor input,
+html[data-tema="oscuro"] .solicitudes-rol-buscador input,
+html[data-tema="oscuro"] .pagina-responsable .solicitudes-rol-filtros .solicitudes-rol-buscador input,
+html[data-tema="oscuro"] .solicitudes-buscador input,
+html[data-tema="oscuro"] .responsable-buscador input,
+html[data-tema="oscuro"] .configuracion-categorias-buscador input,
+html[data-tema="oscuro"] .solicitud-catalogo-busqueda input,
+html[data-tema="oscuro"] .movimientos-fecha-filtro input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--texto-titular) !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+html[data-tema="oscuro"] .correo-institucional-compacto span,
+html[data-tema="oscuro"] .codigo-bodega-contenedor button {
+  background: var(--bg-superficie-alt) !important;
+  color: var(--texto-secundario) !important;
+  border-color: var(--borde) !important;
+}
+
+html[data-tema="oscuro"] input::placeholder,
+html[data-tema="oscuro"] textarea::placeholder {
+  color: var(--texto-placeholder) !important;
+}
+
+html[data-tema="oscuro"] input:disabled,
+html[data-tema="oscuro"] select:disabled,
+html[data-tema="oscuro"] textarea:disabled {
+  background: var(--bg-input-disabled) !important;
+  color: var(--texto-suave) !important;
+}
+
+html[data-tema="oscuro"] .campo-formulario label,
+html[data-tema="oscuro"] .campo-observacion-admin-solicitud label,
+html[data-tema="oscuro"] .solicitud-manual-campos label,
+html[data-tema="oscuro"] .horario-usuario-dia-nombre,
+html[data-tema="oscuro"] .unidades-medida label,
+html[data-tema="oscuro"] .configuracion-unidades label,
+html[data-tema="oscuro"] .usuario-codigo-consulta > label {
+  color: var(--texto-secundario) !important;
+}
+
+html[data-tema="oscuro"] .filtro-estado-flecha,
+html[data-tema="oscuro"] .reportes-periodo-selector__flecha {
+  color: var(--texto-suave) !important;
+}
+
+html[data-tema="oscuro"] .campo-cantidad button {
+  color: #a1a1aa !important;
+}
+
+html[data-tema="oscuro"] .campo-cantidad button:hover:not(:disabled) {
+  background: var(--bg-hover) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .consumo-error {
+  background: var(--error-bg) !important;
+  border-color: var(--error-borde) !important;
+  color: var(--error-texto-fuerte) !important;
+}
+
+/* ---------- Desplegables y selectores (fecha / periodo / hora) ---------- */
+html[data-tema="oscuro"] .campo-desplegable__boton,
+html[data-tema="oscuro"] .campo-desplegable-boton,
+html[data-tema="oscuro"] .filtro-estado-boton,
+html[data-tema="oscuro"] .reportes-periodo-selector__boton,
+html[data-tema="oscuro"] button.selector-periodo-filtro__boton,
+html[data-tema="oscuro"] .selector-hora-epuleam__boton,
+html[data-tema="oscuro"] .modal-usuario-compacto .usuario-form-horarios .horario-usuario-rango .selector-hora-epuleam__boton,
+html[data-tema="oscuro"] .solicitudes-fecha-selector button:not(.movimientos-calendario__dia):not(.movimientos-calendario__navegacion),
+html[data-tema="oscuro"] .solicitudes-rol-fecha-selector button:not(.movimientos-calendario__dia):not(.movimientos-calendario__navegacion) {
+  background: var(--bg-input) !important;
+  border-color: var(--borde-input) !important;
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .campo-desplegable__texto,
+html[data-tema="oscuro"] .selector-periodo-filtro__valor {
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .selector-periodo-filtro__valor--vacio {
+  color: var(--texto-placeholder) !important;
+}
+
+html[data-tema="oscuro"] .campo-desplegable__boton:hover:not(:disabled),
+html[data-tema="oscuro"] button.selector-periodo-filtro__boton:hover:not(:disabled),
+html[data-tema="oscuro"] .selector-hora-epuleam__boton:hover:not(:disabled) {
+  background: var(--bg-superficie-alt) !important;
+  border-color: var(--borde-fuerte) !important;
+}
+
+html[data-tema="oscuro"] .campo-desplegable__menu,
+html[data-tema="oscuro"] .campo-desplegable-menu,
+html[data-tema="oscuro"] .filtro-estado-menu,
+html[data-tema="oscuro"] .movimientos-calendario,
+html[data-tema="oscuro"] .reportes-periodo-calendario,
+html[data-tema="oscuro"] .selector-periodo-filtro__panel,
+html[data-tema="oscuro"] .selector-hora-epuleam__menu {
+  background: var(--bg-elevado) !important;
+  border: 1px solid var(--borde-fuerte) !important;
+  color: var(--texto-principal) !important;
+  box-shadow: var(--sombra-modal) !important;
+}
+
+/* Calendario de fecha (SelectorFechaFiltro) */
+html[data-tema="oscuro"] .movimientos-calendario__cabecera strong,
+html[data-tema="oscuro"] .selector-periodo-filtro__cabecera strong {
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__navegacion,
+html[data-tema="oscuro"] button.selector-periodo-filtro__navegacion {
+  background: transparent !important;
+  color: #e4e4e7 !important;
+  border-color: transparent !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__navegacion:hover,
+html[data-tema="oscuro"] button.selector-periodo-filtro__navegacion:hover {
+  background: var(--bg-hover) !important;
+  border-color: var(--borde) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__semana span {
+  color: var(--texto-suave) !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__dia {
+  background: transparent !important;
+  color: #f4f4f5 !important;
+  border-color: transparent !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__dia:hover {
+  background: var(--bg-hover) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__dia--hoy {
+  border: 1px solid #ffffff !important;
+  color: #ffffff !important;
+  font-weight: 800;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__dia--seleccionado,
+html[data-tema="oscuro"] .movimientos-calendario__dia--seleccionado:hover {
+  background: #ffffff !important;
+  color: #09090b !important;
+  border-color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__pie,
+html[data-tema="oscuro"] .selector-periodo-filtro__pie {
+  border-top-color: var(--borde) !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__pie button {
+  background: var(--bg-superficie-alt) !important;
+  border: 1px solid var(--borde-input) !important;
+  color: #f4f4f5 !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__pie button:hover:not(:disabled) {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #09090b !important;
+}
+
+html[data-tema="oscuro"] .movimientos-calendario__pie button:disabled {
+  opacity: 0.4 !important;
+}
+
+html[data-tema="oscuro"] .selector-periodo-filtro__pie button {
+  color: #60a5fa !important;
+  background: transparent !important;
+}
+
+html[data-tema="oscuro"] .campo-desplegable__opcion,
+html[data-tema="oscuro"] .filtro-estado-opcion,
+html[data-tema="oscuro"] .reportes-periodo-calendario__opcion,
+html[data-tema="oscuro"] button.selector-periodo-filtro__opcion,
+html[data-tema="oscuro"] .selector-hora-epuleam__opciones button {
+  color: var(--texto-secundario) !important;
+  background: transparent !important;
+}
+
+html[data-tema="oscuro"] .campo-desplegable__opcion:hover:not(:disabled),
+html[data-tema="oscuro"] .filtro-estado-opcion:hover:not(:disabled),
+html[data-tema="oscuro"] .reportes-periodo-calendario__opcion:hover,
+html[data-tema="oscuro"] button.selector-periodo-filtro__opcion:hover,
+html[data-tema="oscuro"] .selector-hora-epuleam__opciones button:hover {
+  background: var(--bg-hover) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .campo-desplegable__opcion--activa,
+html[data-tema="oscuro"] .reportes-periodo-calendario__opcion--seleccionada,
+html[data-tema="oscuro"] button.selector-periodo-filtro__opcion--seleccionada,
+html[data-tema="oscuro"] button.selector-periodo-filtro__opcion--seleccionada:hover,
+html[data-tema="oscuro"] .selector-hora-epuleam__opciones button.seleccionado,
+html[data-tema="oscuro"] .selector-hora-epuleam__opciones button.seleccionado:hover {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #09090b !important;
+  font-weight: 800 !important;
+}
+
+html[data-tema="oscuro"] .selector-hora-epuleam__encabezado,
+html[data-tema="oscuro"] .selector-hora-epuleam__pie,
+html[data-tema="oscuro"] .selector-periodo-filtro__cabecera {
+  border-color: var(--borde) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .selector-hora-epuleam__encabezado button {
+  background: var(--bg-superficie) !important;
+  border: 1px solid var(--borde) !important;
+  color: #f4f4f5 !important;
+}
+
+html[data-tema="oscuro"] .selector-hora-epuleam__pie button {
+  background: #ffffff !important;
+  color: #09090b !important;
+}
+
+/* ---------- Botones (Negro y Blanco puro) ---------- */
+html[data-tema="oscuro"] .boton-principal,
+html[data-tema="oscuro"] .tarjeta-reporte-simple .boton-secundario,
+html[data-tema="oscuro"] .stock-area-pestana-activa,
+html[data-tema="oscuro"] .solicitudes-bandeja-tabs button.activo,
+html[data-tema="oscuro"] .actas-pestanas button.activa,
+html[data-tema="oscuro"] .actas-pestanas button.activa:hover,
+html[data-tema="oscuro"] .actas-boton-aplicar,
+html[data-tema="oscuro"] .actas-cerrar,
+html[data-tema="oscuro"] .boton-filtro.activo,
+html[data-tema="oscuro"] .usuario-codigo-consulta-acciones .boton-principal:not(:disabled) {
+  background: #ffffff !important;
+  background-image: none !important;
+  border-color: #ffffff !important;
+  color: #071121 !important;
+}
+
+html[data-tema="oscuro"] .boton-principal svg,
+html[data-tema="oscuro"] .tarjeta-reporte-simple .boton-secundario svg {
+  color: #071121 !important;
+  stroke: #071121 !important;
+}
+
+html[data-tema="oscuro"] .boton-principal:hover:not(:disabled),
+html[data-tema="oscuro"] .tarjeta-reporte-simple .boton-secundario:hover:not(:disabled),
+html[data-tema="oscuro"] .actas-boton-aplicar:hover:not(:disabled),
+html[data-tema="oscuro"] .usuario-codigo-consulta-acciones .boton-principal:not(:disabled):hover {
+  background: #e4e4e7 !important;
+  border-color: #e4e4e7 !important;
+  color: #09090b !important;
+}
+
+html[data-tema="oscuro"] .boton-secundario,
+html[data-tema="oscuro"] .boton-filtro,
+html[data-tema="oscuro"] .pagina-responsable .solicitudes-bandeja-tabs .boton-filtro[aria-pressed="false"],
+html[data-tema="oscuro"] .boton-filtro-icono,
+html[data-tema="oscuro"] .boton-filtro-limpiar,
+html[data-tema="oscuro"] .boton-icono-tabla,
+html[data-tema="oscuro"] .boton-detalle,
+html[data-tema="oscuro"] .boton-editar-solicitud,
+html[data-tema="oscuro"] .boton-gestion-bodega,
+html[data-tema="oscuro"] .boton-agregar-bodega-usuario,
+html[data-tema="oscuro"] .boton-agregar-observacion-solicitud,
+html[data-tema="oscuro"] .boton-cancelar-observacion-solicitud,
+html[data-tema="oscuro"] .boton-reporte-inventario-responsable,
+html[data-tema="oscuro"] .stock-area-pestana,
+html[data-tema="oscuro"] .solicitudes-bandeja-tabs button,
+html[data-tema="oscuro"] .actas-pestanas button,
+html[data-tema="oscuro"] .actas-boton-limpiar,
+html[data-tema="oscuro"] .actas-ver,
+html[data-tema="oscuro"] .actas-generar-pdf,
+html[data-tema="oscuro"] .stock-supervisor-accion-botones button,
+html[data-tema="oscuro"] .horario-usuario-seleccionar-todos,
+html[data-tema="oscuro"] .usuario-ver-codigo-boton,
+html[data-tema="oscuro"] .modal-cerrar,
+html[data-tema="oscuro"] .actas-modal-cabecera button,
+html[data-tema="oscuro"] .horario-usuario-alternar {
+  background: var(--bg-superficie-alt) !important;
+  border-color: var(--borde-input) !important;
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .boton-secundario:hover:not(:disabled),
+html[data-tema="oscuro"] .boton-filtro:hover:not(:disabled),
+html[data-tema="oscuro"] .boton-filtro-icono:hover:not(:disabled),
+html[data-tema="oscuro"] .boton-filtro-limpiar:hover:not(:disabled),
+html[data-tema="oscuro"] .boton-icono-tabla:hover:not(:disabled),
+html[data-tema="oscuro"] .boton-detalle:hover:not(:disabled),
+html[data-tema="oscuro"] .boton-gestion-bodega:hover:not(:disabled),
+html[data-tema="oscuro"] .stock-area-pestana:hover:not(:disabled),
+html[data-tema="oscuro"] .actas-pestanas button:hover,
+html[data-tema="oscuro"] .actas-boton-limpiar:hover,
+html[data-tema="oscuro"] .actas-ver:hover,
+html[data-tema="oscuro"] .horario-usuario-seleccionar-todos:hover,
+html[data-tema="oscuro"] .modal-cerrar:hover:not(:disabled),
+html[data-tema="oscuro"] .actas-modal-cabecera button:hover {
+  background: var(--bg-hover) !important;
+  border-color: var(--borde-fuerte) !important;
+  color: #ffffff !important;
+}
+
+html[data-tema="oscuro"] .actas-generar-pdf:hover,
+html[data-tema="oscuro"] .usuario-ver-codigo-boton:not(:disabled):hover {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #09090b !important;
+}
+
+html[data-tema="oscuro"] .boton-icono-peligro,
+html[data-tema="oscuro"] .boton-confirmar-rechazo,
+html[data-tema="oscuro"] .boton-gestion-bodega--eliminar:hover {
+  background: var(--error-bg) !important;
+  border-color: var(--error-borde) !important;
+  color: var(--error-texto-fuerte) !important;
+}
+
+html[data-tema="oscuro"] .boton-icono-aprobar,
+html[data-tema="oscuro"] .boton-icono-exito {
+  background: var(--exito-bg) !important;
+  border-color: var(--exito-borde) !important;
+  color: var(--exito-texto) !important;
+}
+
+html[data-tema="oscuro"] .boton-icono-reversar:disabled,
+html[data-tema="oscuro"] .solicitud-catalogo-agregar:disabled,
+html[data-tema="oscuro"] .usuario-codigo-consulta-acciones .boton-principal:disabled {
+  background: var(--bg-input-disabled) !important;
+  border-color: var(--borde) !important;
+  color: var(--texto-placeholder) !important;
+}
+
+html[data-tema="oscuro"] .boton-volver {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--texto-secundario) !important;
+}
+
+html[data-tema="oscuro"] .boton-volver:hover:not(:disabled) {
+  background: transparent !important;
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .boton-link-tabla,
+html[data-tema="oscuro"] .notificaciones-enlace,
+html[data-tema="oscuro"] .solicitud-manual-enlace {
+  color: #60a5fa !important;
+  background: transparent !important;
+}
+
+html[data-tema="oscuro"] .solicitud-manual-enlace:hover {
+  background: var(--bg-hover) !important;
+  border-color: var(--borde-fuerte) !important;
+}
+
+/* ---------- Modales ---------- */
+html[data-tema="oscuro"] .modal-fondo,
+html[data-tema="oscuro"] .actas-modal-fondo,
+html[data-tema="oscuro"] .consumo-modal-fondo {
+  background: var(--overlay-modal) !important;
+}
+
+html[data-tema="oscuro"] .modal-contenedor,
+html[data-tema="oscuro"] .ficha-informacion,
+html[data-tema="oscuro"] .usuario-detalle-modal,
+html[data-tema="oscuro"] .consumo-modal,
+html[data-tema="oscuro"] .actas-modal,
+html[data-tema="oscuro"] .inventario-detalle-modal,
+html[data-tema="oscuro"] .modal-producto-compacto,
+html[data-tema="oscuro"] .modal-distribucion-compacto,
+html[data-tema="oscuro"] .modal-usuario-compacto {
+  background: var(--bg-superficie) !important;
+  border: 1px solid var(--borde) !important;
+  color: var(--texto-principal) !important;
+  box-shadow: var(--sombra-modal) !important;
+}
+
+html[data-tema="oscuro"] .modal-header,
+html[data-tema="oscuro"] .modal-acciones,
+html[data-tema="oscuro"] .consumo-acciones,
+html[data-tema="oscuro"] .ficha-informacion-header {
+  background: var(--bg-superficie) !important;
+  border-color: var(--borde) !important;
+}
+
+/* ---------- Notificaciones y botón de tema en cabecera ---------- */
+html[data-tema="oscuro"] .notificaciones-campana,
+html[data-tema="oscuro"] .notificaciones-titulo button {
+  background: var(--bg-superficie-alt) !important;
+  border-color: var(--borde-input) !important;
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-campana:hover,
+html[data-tema="oscuro"] .notificaciones-titulo button:hover {
+  background: var(--bg-hover) !important;
+  border-color: var(--borde-fuerte) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-panel {
+  background: var(--bg-elevado) !important;
+  border-color: var(--borde-fuerte) !important;
+  box-shadow: var(--sombra-modal) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-titulo {
+  border-bottom-color: var(--borde) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-titulo h2 {
+  color: var(--texto-titular) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-lista button {
+  background: var(--bg-elevado) !important;
+  border-bottom-color: var(--borde-suave) !important;
+  color: var(--texto-principal) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-lista button:hover,
+html[data-tema="oscuro"] .notificaciones-lista button:focus-visible,
+html[data-tema="oscuro"] .notificaciones-lista .notificaciones-sin-leer {
+  background: var(--bg-hover) !important;
+}
+
+html[data-tema="oscuro"] .notificaciones-lista time,
+html[data-tema="oscuro"] .notificaciones-mensaje {
+  color: var(--texto-suave) !important;
+}
+
+/* ---------- Badges, chips y acentos (mismos colores que modo claro, tono legible en oscuro) ---------- */
+/* Verde: activo, bueno, atendida, aprobada, entrada, registrada, habilitado, stock suficiente */
+html[data-tema="oscuro"] .badge-estado-activo,
+html[data-tema="oscuro"] .badge-estado-activa,
+html[data-tema="oscuro"] .badge-bien-bueno,
+html[data-tema="oscuro"] .badge-solicitud-atendida,
+html[data-tema="oscuro"] .badge-solicitud-aprobada,
+html[data-tema="oscuro"] .badge-movimiento-entrada,
+html[data-tema="oscuro"] .actas-estado.registrada,
+html[data-tema="oscuro"] .usuario-badge-solicitudes--habilitado,
+html[data-tema="oscuro"] .solicitud-stock-aviso-suficiente,
+html[data-tema="oscuro"] .modal-solicitud-recibida-supervisor .solicitud-stock-aviso-suficiente,
+html[data-tema="oscuro"] .modal-solicitud-atencion-admin .solicitud-stock-aviso-suficiente,
+html[data-tema="oscuro"] .mensaje-flotante-exito,
+html[data-tema="oscuro"] .estado-entrega-item.cumple {
+  background: var(--exito-bg) !important;
+  color: var(--exito-texto) !important;
+  border-color: var(--exito-borde) !important;
+}
+
+html[data-tema="oscuro"] .tarjeta-mini-responsable.exito strong {
+  color: var(--exito-texto) !important;
+}
+
+html[data-tema="oscuro"] .tarjeta-mini-responsable.parcial strong {
+  color: var(--celeste-texto) !important;
+}
+
+/* Rojo: inactivo, malo, rechazada, baja, salida, restringido, sin stock */
+html[data-tema="oscuro"] .badge-estado-inactivo,
+html[data-tema="oscuro"] .badge-estado-inactiva,
+html[data-tema="oscuro"] .badge-bien-malo,
+html[data-tema="oscuro"] .badge-solicitud-rechazada,
+html[data-tema="oscuro"] .badge-movimiento-baja,
+html[data-tema="oscuro"] .badge-movimiento-salida,
+html[data-tema="oscuro"] .usuario-badge-solicitudes--restringido,
+html[data-tema="oscuro"] .usuarios-tabla-scroll .usuario-boton-horario--restringido:not(:disabled),
+html[data-tema="oscuro"] .solicitud-stock-aviso-sin,
+html[data-tema="oscuro"] .modal-solicitud-recibida-supervisor .solicitud-stock-aviso-sin,
+html[data-tema="oscuro"] .modal-solicitud-atencion-admin .solicitud-stock-aviso-sin,
+html[data-tema="oscuro"] .advertencia-eliminar-categoria {
+  background: var(--error-bg) !important;
+  color: var(--error-texto-fuerte) !important;
+  border-color: var(--error-borde) !important;
+}
+
+/* Ámbar: supervisor, consumible, regular/medio, pendiente, revertida, insuficiente */
+html[data-tema="oscuro"] .badge-rol-supervisor,
+html[data-tema="oscuro"] .badge-tipo-consumible,
+html[data-tema="oscuro"] .badge-bien-regular,
+html[data-tema="oscuro"] .badge-solicitud-pendiente,
+html[data-tema="oscuro"] .actas-estado.revertida,
+html[data-tema="oscuro"] .solicitud-stock-aviso-insuficiente,
+html[data-tema="oscuro"] .modal-solicitud-recibida-supervisor .solicitud-stock-aviso-insuficiente,
+html[data-tema="oscuro"] .modal-solicitud-atencion-admin .solicitud-stock-aviso-insuficiente {
+  background: var(--aviso-bg) !important;
+  color: var(--aviso-texto) !important;
+  border-color: var(--aviso-borde) !important;
+}
+
+/* Azul: responsable, no consumible, transferencia, acceso temporal, chips de bodega usuario */
+html[data-tema="oscuro"] .badge-rol-responsable,
+html[data-tema="oscuro"] .badge-tipo-no_consumible,
+html[data-tema="oscuro"] .badge-movimiento-transferencia,
+html[data-tema="oscuro"] .usuario-badge-solicitudes--temporal,
+html[data-tema="oscuro"] .usuarios-tabla-scroll .usuario-boton-horario--temporal:not(:disabled),
+html[data-tema="oscuro"] .chip-bodega-usuario,
+html[data-tema="oscuro"] .chip-bodega-detalle {
+  background: var(--info-bg) !important;
+  color: var(--info-texto) !important;
+  border-color: var(--info-borde) !important;
+}
+
+html[data-tema="oscuro"] .chip-bodega-usuario button {
+  background: rgba(96, 165, 250, 0.25) !important;
+  color: #dbeafe !important;
+}
+
+/* Celeste: solicitud parcial */
+html[data-tema="oscuro"] .badge-solicitud-parcial {
+  background: var(--celeste-bg) !important;
+  color: var(--celeste-texto) !important;
+  border-color: var(--celeste-borde) !important;
+}
+
+/* Morado: administrador, devolución y aviso de devolución */
+html[data-tema="oscuro"] .badge-rol-admin,
+html[data-tema="oscuro"] .badge-movimiento-devolucion,
+html[data-tema="oscuro"] .stock-supervisor-aviso-devolucion {
+  background: var(--morado-bg) !important;
+  color: var(--morado-texto) !important;
+  border-color: var(--morado-borde) !important;
+}
+
+/* Naranja: ajuste y modificación */
+html[data-tema="oscuro"] .badge-movimiento-ajuste,
+html[data-tema="oscuro"] .badge-movimiento-modificacion {
+  background: var(--naranja-bg) !important;
+  color: var(--naranja-texto) !important;
+  border-color: var(--naranja-borde) !important;
+}
+
+/* Badges neutros */
+html[data-tema="oscuro"] .badge-stock,
+html[data-tema="oscuro"] .stock-area-contador,
+html[data-tema="oscuro"] .icono-bodega-generica,
+html[data-tema="oscuro"] .tarjeta-resumen-gris .tarjeta-resumen-icono {
+  background: var(--bg-superficie-sutil) !important;
+  color: var(--texto-principal) !important;
+  border: 1px solid var(--borde-input) !important;
+}
+
+html[data-tema="oscuro"] .stock-area-pestana-activa .stock-area-contador {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+html[data-tema="oscuro"] .tarjeta-sucursal-etiqueta {
+  background: transparent !important;
+  border: 0 !important;
+  border-top: 1px solid var(--borde) !important;
+  color: var(--texto-suave) !important;
+}
+
+/* Áreas institucionales (Inventario General: beige/café, Limpieza: azul, Oficina: verde, Gastronomía/Tasty: naranja) */
+html[data-tema="oscuro"] .chip-bodega-inventario,
+html[data-tema="oscuro"] .icono-bodega.inventario-general,
+html[data-tema="oscuro"] .icono-bodega.general,
+html[data-tema="oscuro"] .icono-bodega-inventario,
+html[data-tema="oscuro"] .icono-inventario,
+html[data-tema="oscuro"] .reporte-icono-inventario,
+html[data-tema="oscuro"] .pagina-reportes-compacta .icono-reporte-simple.icono-bodega-inventario {
+  background: var(--area-general-bg) !important;
+  color: var(--area-general-texto) !important;
+  border-color: var(--area-general-borde) !important;
+}
+
+html[data-tema="oscuro"] .chip-bodega-limpieza,
+html[data-tema="oscuro"] .icono-bodega.limpieza,
+html[data-tema="oscuro"] .icono-bodega-limpieza,
+html[data-tema="oscuro"] .icono-limpieza,
+html[data-tema="oscuro"] .reporte-icono-limpieza,
+html[data-tema="oscuro"] .pagina-reportes-compacta .icono-reporte-simple.icono-bodega-limpieza {
+  background: var(--area-limpieza-bg) !important;
+  color: var(--area-limpieza-texto) !important;
+  border-color: var(--area-limpieza-borde) !important;
+}
+
+html[data-tema="oscuro"] .chip-bodega-oficina,
+html[data-tema="oscuro"] .icono-bodega.oficina,
+html[data-tema="oscuro"] .icono-bodega-oficina,
+html[data-tema="oscuro"] .icono-oficina,
+html[data-tema="oscuro"] .reporte-icono-oficina,
+html[data-tema="oscuro"] .pagina-reportes-compacta .icono-reporte-simple.icono-bodega-oficina {
+  background: var(--area-oficina-bg) !important;
+  color: var(--area-oficina-texto) !important;
+  border-color: var(--area-oficina-borde) !important;
+}
+
+html[data-tema="oscuro"] .chip-bodega-gastronomia,
+html[data-tema="oscuro"] .icono-bodega.gastronomia,
+html[data-tema="oscuro"] .icono-bodega.tasty,
+html[data-tema="oscuro"] .icono-bodega-gastronomia,
+html[data-tema="oscuro"] .pagina-reportes-compacta .icono-reporte-simple.icono-bodega-gastronomia {
+  background: var(--area-gastronomia-bg) !important;
+  color: var(--area-gastronomia-texto) !important;
+  border-color: var(--area-gastronomia-borde) !important;
+}
+
+html[data-tema="oscuro"] .avatar-tabla {
+  background: #ffffff !important;
+  color: #09090b !important;
+}
+
+html[data-tema="oscuro"] .boton-info-bien {
+  color: var(--texto-titular) !important;
+}
+
+/* Impresión siempre clara para documentos/reportes */
+@media print {
+  html[data-tema="oscuro"] {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
+
+html[data-tema="oscuro"] .stock-disponible-asignacion strong {
+  background: transparent;
+  color: var(--texto-principal);
+  padding-inline: 0;
+}
+
+html[data-tema="oscuro"] .solicitud-panel-cabecera p {
+  color: var(--texto-suave);
+}
+
+html[data-tema="oscuro"] .solicitud-formulario-tabla-contenedor .tabla-vacia {
+  background: var(--bg-superficie) !important;
+  color: var(--texto-suave);
+}

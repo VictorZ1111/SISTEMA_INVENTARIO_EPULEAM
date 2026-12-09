@@ -1,3 +1,4 @@
+import { crearNumeroReporte, escaparHtmlReporte, imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
@@ -256,73 +257,37 @@ function BodegasSupervisor() {
     bodegaSeleccionada !== "" && esBodegaGastronomiaAgrupada(bodegaSeleccionada);
 
   const exportarBodega = () => {
-    const ventana = window.open("", "_blank");
-
-    if (!ventana) return;
-
-    const fechaActual = new Date();
-    const mesActual = fechaActual.toLocaleDateString("es-EC", {
-      month: "long",
-      year: "numeric",
-    });
-
+    const ahora = new Date();
+    const bodega = limpiarNombreBodega(bodegaSeleccionada);
+    const custodio = usuarioActual?.nombre || "Supervisor";
+    const numero = crearNumeroReporte("REP-SUP", bodega, ahora);
+    const emitido = new Intl.DateTimeFormat("es-EC", {
+      dateStyle: "medium", timeStyle: "short", timeZone: "America/Guayaquil",
+    }).format(ahora);
     const inventarioReporte = [...inventarioUsuario].sort((a, b) =>
-      a.descripcion.localeCompare(b.descripcion, "es", { sensitivity: "base" })
+      a.descripcion.localeCompare(b.descripcion, "es", { sensitivity: "base" }),
     );
-
-    const filas = inventarioReporte
-      .map((item) => {
-        const estadoBien = obtenerEstadoBien(item, productos);
-
-        return `
-          <tr>
-            <td>${item.codigo}</td>
-            <td>${item.descripcion}</td>
-            <td>${item.categoria}</td>
-            <td>${item.cantidad} ${abreviarUnidad(item.unidad).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</td>
-            <td>${obtenerTextoEstadoBien(estadoBien)}</td>
-            <td>${limpiarNombreBodega(item.bodega)}</td>
-            <td>${item.fechaAsignacion}</td>
-          </tr>`;
-      })
-      .join("");
-
-    ventana.document.write(`
-      <html>
-        <head>
-          <title>Reporte de inventario ${limpiarNombreBodega(bodegaSeleccionada)}</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 32px; color: #111827; }
-            h1 { margin-bottom: 4px; }
-            p { color: #475569; }
-            table { width: 100%; border-collapse: collapse; margin-top: 24px; }
-            th, td { border: 1px solid #d1d5db; padding: 10px; text-align: left; }
-            th { background: #f3f4f6; }
-          </style>
-        </head>
-        <body>
-          <h1>Reporte de inventario</h1>
-          <p>Bodega: ${limpiarNombreBodega(bodegaSeleccionada)}</p>
-          <p>Periodo: ${mesActual}</p>
-          <table>
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Bien</th>
-                <th>Categoría</th>
-                <th>Cantidad</th>
-                <th>Estado</th>
-                <th>Bodega</th>
-                <th>Fecha asignación</th>
-              </tr>
-            </thead>
-            <tbody>${filas || "<tr><td colspan='7'>Sin bienes registrados</td></tr>"}</tbody>
-          </table>
-        </body>
-      </html>
-    `);
-    ventana.document.close();
-    ventana.print();
+    const encabezados = ["Código", "Bien", "Categoría", "Cantidad", "Estado", "Bodega", "Fecha asignación"];
+    const filas = inventarioReporte.map((item) => {
+      const valores = [
+        item.codigo, item.descripcion, item.categoria, `${item.cantidad} ${abreviarUnidad(item.unidad)}`,
+        obtenerTextoEstadoBien(obtenerEstadoBien(item, productos)), limpiarNombreBodega(item.bodega), item.fechaAsignacion,
+      ];
+      return `<tr>${valores.map((valor) => `<td>${escaparHtmlReporte(valor)}</td>`).join("")}</tr>`;
+    }).join("");
+    imprimirReporteInstitucional({
+      titulo: "Reporte de inventario del Supervisor",
+      periodo: `Inventario actual · ${bodega} · Emitido el ${emitido}`,
+      firmas: [custodio],
+      contenido: `<p><strong>N.º de reporte:</strong> ${escaparHtmlReporte(numero)} ·
+        <strong>Bodega:</strong> ${escaparHtmlReporte(bodega)} · <strong>Custodio:</strong> ${escaparHtmlReporte(custodio)}</p>
+        <p class="resumen">Bienes registrados: ${inventarioReporte.length}</p>
+        <h2>Inventario actual</h2>
+        <table class="tabla-inventario">
+          <thead><tr>${encabezados.map((etiqueta) => `<th>${escaparHtmlReporte(etiqueta)}</th>`).join("")}</tr></thead>
+          <tbody>${filas || '<tr><td colspan="7">Sin bienes registrados</td></tr>'}</tbody>
+        </table>`,
+    });
   };
 
   return (

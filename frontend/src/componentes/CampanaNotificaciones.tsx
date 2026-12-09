@@ -6,6 +6,7 @@ import {
   marcarAvisoSolicitudLeido, marcarTodosLosAvisosLeidos, obtenerAvisosSolicitudes, type AvisoSolicitud,
 } from "../api/notificacionesSolicitudesApi";
 import { CargaApartadoContext } from "../contexto/CargaApartadoContext";
+import BotonTema from "./BotonTema";
 import "../estilos/notificaciones.css";
 
 const mensajes: Record<AvisoSolicitud["evento"], [titulo: string, cuerpo: string]> = {
@@ -16,6 +17,7 @@ const mensajes: Record<AvisoSolicitud["evento"], [titulo: string, cuerpo: string
   parcial: ["Solicitud atendida parcialmente", "Tu solicitud ha sido atendida parcialmente."],
   atendida: ["Solicitud atendida", "Tu solicitud ha sido atendida."],
   rechazada: ["Solicitud rechazada", "Tu solicitud ha sido rechazada."],
+  solicitud_revertida: ["Solicitud revertida", "Tu solicitud volvió al estado pendiente."],
   pendientes_rechazados: ["Saldo pendiente rechazado", "Se rechazó el saldo pendiente de tu solicitud."],
   abastecimiento: ["Abastecimiento de bienes", "Has recibido nuevos bienes."],
   codigo_actualizado: ["Código actualizado", "Tu código de acceso ha sido actualizado."],
@@ -25,10 +27,29 @@ const mensajes: Record<AvisoSolicitud["evento"], [titulo: string, cuerpo: string
   solicitudes_restringidas: ["Solicitudes restringidas temporalmente", "Tus solicitudes han sido restringidas temporalmente."],
   solicitudes_habilitadas: ["Solicitudes habilitadas temporalmente", "Tus solicitudes han sido habilitadas temporalmente."],
   correo_actualizado: ["Correo institucional actualizado", "Tu correo institucional ha sido actualizado."],
+  stock_bajo: ["Producto próximo a terminarse", ""],
+  stock_critico: ["Producto por terminarse", ""],
+  stock_resumen_semanal: ["Resumen semanal de stock bajo", ""],
+  prestamo_entregado: ["Préstamo registrado", ""],
+  prestamo_devuelto_parcial: ["Devolución parcial de préstamo", ""],
+  prestamo_devuelto: ["Préstamo devuelto", ""],
+  prestamo_revertido: ["Préstamo revertido", ""],
+  prestamo_vence_hoy: ["El préstamo vence hoy", ""],
+  prestamo_vencido: ["Préstamo vencido", ""],
+  stock_agotado: ["Producto agotado", ""],
 };
 
 function cuerpoAviso(aviso: AvisoSolicitud) {
   const [, cuerpo] = mensajes[aviso.evento];
+  if (aviso.detalleAviso) return aviso.detalleAviso;
+  if (aviso.evento === "stock_bajo" || aviso.evento === "stock_critico" || aviso.evento === "stock_agotado") {
+    const nombre = aviso.productoNombre || "Un producto";
+    const actual = aviso.stockActual ?? 0;
+    const unidad = aviso.productoUnidad ? ` ${aviso.productoUnidad}` : "";
+    const ubicacion = aviso.bodegaNombre || "Inventario General";
+    const saldo = aviso.evento === "stock_agotado" ? "se agotó" : `tiene ${actual}${unidad}`;
+    return `${nombre} ${saldo} en ${ubicacion}.`;
+  }
   if (aviso.evento === "nueva_responsable" || aviso.evento === "nueva_supervisor") {
     return aviso.solicitante ? `${cuerpo} ${aviso.solicitante}.` : "Tienes una solicitud pendiente.";
   }
@@ -42,9 +63,10 @@ const fechaAviso = new Intl.DateTimeFormat("es-EC", {
   dateStyle: "short", timeStyle: "short", timeZone: "America/Guayaquil",
 });
 
-export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
+export default function CampanaNotificaciones({ rol, actualizarAcceso, alActualizar }: {
   rol: "admin" | "supervisor" | "responsable";
   actualizarAcceso: () => Promise<void>;
+  alActualizar?: () => Promise<void>;
 }) {
   const navegar = useNavigate();
   const ejecutarConCargaApartado = useContext(CargaApartadoContext);
@@ -133,11 +155,17 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
     setAbriendo(true);
     try {
       if (!aviso.leidaAt) await marcarAvisoSolicitudLeido(aviso.id);
-      if (aviso.solicitudId || aviso.evento === "abastecimiento") {
+      if (aviso.prestamoId || aviso.solicitudId || aviso.evento === "abastecimiento" || (aviso.productoId && rol === "admin")) {
         setAbierta(false);
-        navegar(aviso.solicitudId
-          ? `/${rol}/solicitudes?solicitud=${encodeURIComponent(aviso.solicitudId)}`
-          : "/supervisor/stock");
+        if (aviso.prestamoId) {
+          navegar(`/${rol}/prestamos?prestamo=${encodeURIComponent(aviso.prestamoId)}`);
+        } else if (aviso.solicitudId) {
+          navegar(`/${rol}/solicitudes?solicitud=${encodeURIComponent(aviso.solicitudId)}`);
+        } else if (aviso.productoId && rol === "admin") {
+          navegar(`/admin/inventario?producto=${encodeURIComponent(aviso.productoId)}`);
+        } else {
+          navegar("/supervisor/stock");
+        }
       }
       void recargar();
     } catch {
@@ -167,11 +195,11 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
     setEstadoActualizacion("");
 
     try {
-      const [avisos, acceso] = await ejecutarConCargaApartado(() =>
-        Promise.allSettled([recargar(), actualizarAcceso()]),
+      const [avisos, acceso, apartado] = await ejecutarConCargaApartado(() =>
+        Promise.allSettled([recargar(), actualizarAcceso(), alActualizar?.()]),
       );
-      setEstadoActualizacion(avisos.status === "fulfilled" && avisos.value && acceso.status === "fulfilled"
-        ? "Notificaciones y acceso actualizados." : "No se pudo completar la actualización. Vuelve a intentarlo.");
+      setEstadoActualizacion(avisos.status === "fulfilled" && avisos.value && acceso.status === "fulfilled" && apartado.status === "fulfilled"
+        ? alActualizar ? "Apartado actualizado." : "Notificaciones y acceso actualizados." : "No se pudo completar la actualización. Vuelve a intentarlo.");
     } finally {
       actualizacionManual.current = false;
       setActualizando(false);
@@ -180,6 +208,7 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
 
   return (
     <div className="notificaciones-barra" ref={contenedor}>
+      <BotonTema className="notificaciones-campana" />
       <button
         ref={botonCampana}
         className="notificaciones-campana"
@@ -199,7 +228,8 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
         {datos.noLeidas > 0 && <span aria-hidden="true">{datos.noLeidas > 99 ? "99+" : datos.noLeidas}</span>}
       </button>
       <button className="notificaciones-campana" type="button"
-        title="Actualizar notificaciones y acceso" aria-label="Actualizar notificaciones y acceso"
+        title={alActualizar ? "Actualizar apartado" : "Actualizar notificaciones y acceso"}
+        aria-label={alActualizar ? "Actualizar apartado" : "Actualizar notificaciones y acceso"}
         disabled={actualizando} onClick={() => void actualizar()}>
         <RefreshCw size={19} aria-hidden="true" />
       </button>
@@ -228,7 +258,15 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso }: {
                 <button className={!aviso.leidaAt ? "notificaciones-sin-leer" : undefined}
                   type="button" disabled={abriendo} onClick={() => void abrirAviso(aviso)}>
                   <strong>{mensajes[aviso.evento][0]}</strong>
-                  <span>{cuerpoAviso(aviso)}</span>
+                  {aviso.resumenStock ? [2, 1].map((nivel) => {
+                    const productos = aviso.resumenStock?.filter((item) => item.nivel === nivel) ?? [];
+                    return productos.length > 0 && <span key={nivel} className="notificacion-stock-grupo">
+                      <strong>{nivel === 2 ? "Por terminarse" : "Próximos a terminarse"}</strong>
+                      {productos.map((item) => <span key={`${item.codigo}-${item.ubicacion}`}>
+                        {item.bien} · {item.ubicacion}: {item.cantidad} {item.unidad}
+                      </span>)}
+                    </span>;
+                  }) : <span>{cuerpoAviso(aviso)}</span>}
                   {aviso.codigo && <small>{aviso.codigo}</small>}
                   <time dateTime={aviso.createdAt}>{fechaAviso.format(new Date(aviso.createdAt))}</time>
                 </button>

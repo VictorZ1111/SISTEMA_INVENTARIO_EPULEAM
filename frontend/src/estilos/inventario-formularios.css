@@ -114,3 +114,17 @@
 .tabla-inventario-scroll table.tabla-con-acciones :is(th, td):last-child:not([colspan]) {
   padding-inline: 8px;
 }
+
+.pagina-inventario-fija .barra-filtros-inventario { flex-wrap: wrap; }
+.pagina-inventario-fija .filtro-visibilidad { min-width: 145px; }
+.pagina-inventario-fija .fila-bien-oculto td:not(:last-child) { background: #f8fafc; }
+.pagina-inventario-fija .badge-visibilidad-oculta {
+  align-self: flex-start;
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+  padding-inline: 7px;
+  background: var(--bg-superficie-sutil);
+  color: var(--texto-secundario);
+}
+.modal-contenedor.inventario-modal-visibilidad { max-width: 580px; }

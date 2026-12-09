@@ -1,3 +1,4 @@
+import { UsuariosService } from "../usuarios/usuarios.service";
 import {
   Body,
   Controller,
@@ -32,6 +33,7 @@ import {
 export class ProductosController {
   constructor(
     private readonly productosService: ProductosService,
+    private readonly usuariosService: UsuariosService,
   ) {}
 
   @Get()
@@ -42,8 +44,9 @@ export class ProductosController {
   )
   listar(
     @Query() filtros: FiltrarProductosDto,
+    @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<ProductoPublico[]> {
-    return this.productosService.listar(filtros);
+    return this.productosService.listar(filtros, usuario);
   }
 
   @Get("activos")
@@ -64,8 +67,9 @@ export class ProductosController {
   )
   buscarPorId(
     @Param("id", new ParseUUIDPipe()) id: string,
+    @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<ProductoPublico> {
-    return this.productosService.buscarPorId(id);
+    return this.productosService.buscarPorId(id, usuario);
   }
 
   @Post()
@@ -79,11 +83,12 @@ export class ProductosController {
 
   @Patch(":id")
   @Roles(RolUsuario.ADMINISTRADOR)
-  actualizar(
+  async actualizar(
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body() dto: ActualizarProductoDto,
     @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<ProductoPublico> {
+    await this.usuariosService.autorizarCodigoAdministradorGeneral(dto.codigoAdministradorGeneral);
     return this.productosService.actualizar(id, dto, usuario);
   }
 
@@ -99,11 +104,12 @@ export class ProductosController {
 
   @Delete(":id")
   @Roles(RolUsuario.ADMINISTRADOR)
-  eliminar(
+  async eliminar(
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body() dto: DarBajaProductoDto,
     @UsuarioActual() usuario: UsuarioAutenticado,
   ): Promise<{ message: string }> {
+    await this.usuariosService.autorizarCodigoAdministradorGeneral(dto.codigoAdministradorGeneral);
     return this.productosService.eliminar(id, dto, usuario);
   }
 }

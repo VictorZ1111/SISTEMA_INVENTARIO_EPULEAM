@@ -15,6 +15,7 @@ import { Bodega } from "../bodegas/entities/bodega.entity";
 import { EstadoBodega } from "../bodegas/enums/estado-bodega.enum";
 import { TipoBodega } from "../bodegas/enums/tipo-bodega.enum";
 import { Existencia } from "../inventario/entities/existencia.entity";
+import { evaluarAlertaStockInventarioGeneral } from "../inventario/alertas-stock";
 import { Producto } from "../productos/entities/producto.entity";
 import { EstadoBienProducto } from "../productos/enums/estado-bien-producto.enum";
 import { EstadoProducto } from "../productos/enums/estado-producto.enum";
@@ -263,6 +264,7 @@ export class ReversionesMovimientosService {
       }),
     );
 
+    await evaluarAlertaStockInventarioGeneral(administrador, productoId);
     return reversa.id;
   }
 
@@ -346,6 +348,7 @@ export class ReversionesMovimientosService {
       }),
     );
 
+    await evaluarAlertaStockInventarioGeneral(administrador, movimiento.productoId);
     return reversa.id;
   }
 

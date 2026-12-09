@@ -9,7 +9,7 @@ export const DIAS_HORARIO = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes
 export function horarioPorDefecto(): HorarioDia[] {
   return DIAS_HORARIO.map((_, indice) => ({
     dia: indice + 1,
-    activo: true,
+    activo: false,
     desde: "08:00",
     hasta: "18:00",
   }));

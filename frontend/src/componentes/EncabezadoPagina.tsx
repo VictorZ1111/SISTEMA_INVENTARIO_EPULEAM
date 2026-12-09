@@ -4,9 +4,10 @@ interface Props {
   titulo: string;
   descripcion?: string;
   etiqueta?: string;
+  alActualizar?: () => Promise<void>;
 }
 
-function EncabezadoPagina({ titulo, descripcion, etiqueta }: Props) {
+function EncabezadoPagina({ titulo, descripcion, etiqueta, alActualizar }: Props) {
   return (
     <div className="encabezado-pagina">
       <div>
@@ -19,7 +20,7 @@ function EncabezadoPagina({ titulo, descripcion, etiqueta }: Props) {
 
       <div className="encabezado-acciones">
         {etiqueta && <span className="etiqueta-encabezado">{etiqueta}</span>}
-        <AccionesNotificaciones />
+        <AccionesNotificaciones alActualizar={alActualizar} />
       </div>
     </div>
   );

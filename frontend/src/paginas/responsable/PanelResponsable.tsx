@@ -305,10 +305,7 @@ function PanelResponsable() {
           </div>
         </div>
 
-        <div
-          className="responsable-bodegas-admin-grid"
-          style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}
-        >
+        <div className="responsable-bodegas-admin-grid">
           {bodegasPrincipales.length > 0 ? (
             bodegasPrincipales.map((bodega) => {
               const IconoBodega = obtenerIconoBodega(bodega);
@@ -346,10 +343,7 @@ function PanelResponsable() {
         </div>
 
         {sucursalesTasty.length > 0 ? (
-          <div
-            className="responsable-bodegas-admin-grid responsable-sucursales-grid"
-            style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}
-          >
+          <div className="responsable-bodegas-admin-grid responsable-sucursales-grid">
             {sucursalesTasty.map((bodega) => {
               const IconoBodega = obtenerIconoBodega(bodega);
 

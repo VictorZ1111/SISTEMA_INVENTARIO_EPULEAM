@@ -18,6 +18,8 @@ import { ReversaSolicitud } from "./reversa-solicitud.entity";
 import { SolicitudDetalle } from "./solicitud-detalle.entity";
 import { SolicitudProductoNoCatalogado } from "./solicitud-producto-no-catalogado.entity";
 
+export type ModalidadSolicitud = "transferencia" | "prestamo";
+
 @Entity({ name: "solicitudes" })
 @Index("IDX_SOLICITUDES_USUARIO", ["usuarioSolicitanteId"])
 @Index("IDX_SOLICITUDES_BODEGA", ["bodegaSolicitanteId"])
@@ -78,6 +80,9 @@ export class Solicitud {
   @ManyToOne(() => Solicitud, { nullable: true, onDelete: "RESTRICT" })
   @JoinColumn({ name: "solicitud_origen_id" })
   solicitudOrigen!: Solicitud | null;
+
+  @Column({ type: "varchar", length: 20, default: "transferencia" })
+  modalidad!: ModalidadSolicitud;
 
   @Column({
     type: "enum",

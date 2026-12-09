@@ -1,3 +1,4 @@
+import { PrestamosModule } from "./modulos/prestamos/prestamos.module";
 import { UnidadesModule } from "./modulos/unidades/unidades.module";
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
@@ -116,6 +117,7 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
     ReportesModule,
     SolicitudesModule,
     AuthModule,
+    PrestamosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

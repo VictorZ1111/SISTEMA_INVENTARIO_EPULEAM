@@ -15,7 +15,7 @@
   overflow-x: auto;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 .usuarios-tabla-scroll table { width: 100%; min-width: 1060px; table-layout: fixed; }
 .usuarios-tabla-scroll th:nth-child(1) { width: 31%; }

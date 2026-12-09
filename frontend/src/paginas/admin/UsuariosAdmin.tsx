@@ -815,23 +815,7 @@ function UsuariosAdmin() {
 
       {mensajeSistema && (
         <div
-          style={{
-            position: "fixed",
-            top: "24px",
-            right: "28px",
-            zIndex: 150,
-            padding: "14px 18px",
-            borderRadius: "12px",
-            background:
-              mensajeSistema.tipo === "exito" ? "#dcfce7" : "#fee2e2",
-            color: mensajeSistema.tipo === "exito" ? "#15803d" : "#b91c1c",
-            border:
-              mensajeSistema.tipo === "exito"
-                ? "1px solid #bbf7d0"
-                : "1px solid #fecaca",
-            fontWeight: 700,
-            boxShadow: "0 14px 30px rgba(15, 23, 42, 0.14)",
-          }}
+          className={`toast-sistema-epuleam ${mensajeSistema.tipo === "exito" ? "toast-sistema-epuleam--exito" : "toast-sistema-epuleam--error"}`}
         >
           {mensajeSistema.texto}
         </div>
@@ -899,6 +883,7 @@ function UsuariosAdmin() {
 
           <button
             type="button"
+            className="boton-filtro-icono-epuleam"
             onClick={() =>
               setOrdenUsuarios((ordenActual) =>
                 ordenActual === "asc" ? "desc" : "asc"
@@ -909,23 +894,6 @@ function UsuariosAdmin() {
                 ? "Ordenar de Z a A"
                 : "Ordenar de A a Z"
             }
-            style={{
-              width: "54px",
-              height: "44px",
-              minWidth: "54px",
-              padding: 0,
-              margin: 0,
-              boxSizing: "border-box",
-              borderRadius: "10px",
-              border: "1px solid #e5e7eb",
-              background: "#ffffff",
-              color: "#111827",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              lineHeight: 0,
-            }}
           >
             {ordenUsuarios === "asc" ? (
               <ArrowDownAZ size={18} />
@@ -936,27 +904,10 @@ function UsuariosAdmin() {
 
           <button
             type="button"
+            className="boton-filtro-icono-epuleam"
             onClick={limpiarFiltros}
             disabled={!filtrosActivos}
             title="Limpiar filtros"
-            style={{
-              width: "54px",
-              height: "44px",
-              minWidth: "54px",
-              padding: 0,
-              margin: 0,
-              boxSizing: "border-box",
-              borderRadius: "10px",
-              border: "1px solid #e5e7eb",
-              background: "#ffffff",
-              color: "#6b7280",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: filtrosActivos ? 1 : 0.55,
-              cursor: filtrosActivos ? "pointer" : "not-allowed",
-              lineHeight: 0,
-            }}
           >
             <Paintbrush size={18} />
           </button>
@@ -1295,23 +1246,8 @@ function UsuariosAdmin() {
                 {usuarioEditando &&
                   !esAdministradorGeneral(usuarioEditando) &&
                   formulario.cambiarCodigoAcceso && (
-                    <div
-                      className="campo-formulario usuario-datos-ancho"
-                      style={{
-                        padding: "16px",
-                        border: "1px solid #dfe5ec",
-                        borderRadius: "16px",
-                        background: "#f8fafc",
-                        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                          gap: "14px",
-                        }}
-                      >
+                    <div className="campo-formulario usuario-datos-ancho panel-cambio-codigo-usuario">
+                      <div className="grid-cambio-codigo-usuario">
                         <div className="campo-formulario">
                           <label>Nuevo código de acceso *</label>
                           <div
@@ -1557,16 +1493,7 @@ function UsuariosAdmin() {
                 )}
               </div>
 
-              <div
-                className="modal-acciones modal-acciones-usuario"
-                style={{
-                  flexShrink: 0,
-                  background: "#fff",
-                  borderTop: "1px solid #e5e7eb",
-                  position: "relative",
-                  zIndex: 2,
-                }}
-              >
+              <div className="modal-acciones modal-acciones-usuario modal-acciones-usuario-fijo">
                 <button
                   className="boton-secundario"
                   type="button"
@@ -1752,45 +1679,17 @@ function UsuariosAdmin() {
               </button>
             </div>
 
-            <div style={{ padding: "24px 28px 10px" }}>
-              <div
-                style={{
-                  border: "1px solid #fecaca",
-                  background: "#fef2f2",
-                  borderRadius: "14px",
-                  padding: "16px",
-                }}
-              >
-                <p
-                  style={{
-                    margin: "0 0 8px",
-                    color: "#374151",
-                    fontSize: "15px",
-                    lineHeight: "1.5",
-                  }}
-                >
+            <div className="modal-peligro-bloque">
+              <div className="modal-peligro-caja">
+                <p className="modal-peligro-texto">
                   ¿Seguro que deseas eliminar este usuario?
                 </p>
 
-                <strong
-                  style={{
-                    display: "block",
-                    color: "#991b1b",
-                    fontSize: "17px",
-                    lineHeight: "1.4",
-                  }}
-                >
+                <strong className="modal-peligro-titulo">
                   {confirmacion.usuario.nombre}
                 </strong>
 
-                <span
-                  style={{
-                    display: "block",
-                    marginTop: "6px",
-                    color: "#6b7280",
-                    fontSize: "14px",
-                  }}
-                >
+                <span className="modal-peligro-subtexto">
                   {confirmacion.usuario.correo}
                 </span>
               </div>

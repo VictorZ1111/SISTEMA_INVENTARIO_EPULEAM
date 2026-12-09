@@ -1,9 +1,13 @@
+import { useTema } from "../../contexto/temaContexto";
+import logoEpuleamBlanco from "../../assets/logos/EPULEAM-blanco.png";
+import logoUleamBlanco from "../../assets/logos/ULEAM-blanco.png";
 import { Eye, EyeOff } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../contexto/AuthContext";
 import type { RolUsuario } from "../../tipos/usuario";
+import BotonTema from "../../componentes/BotonTema";
 import UleamLoader from "../../componentes/UleamLoader";
 
 import imagenFondo from "../../assets/imagenes/EP.png";
@@ -17,6 +21,7 @@ const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TIEMPO_MINIMO_LOADER_INGRESO_MS = 1650;
 
 function InicioSesion() {
+  const { esOscuro } = useTema();
   const navigate = useNavigate();
   const { state } = useLocation();
   const volverA: unknown = state?.volverA;
@@ -112,15 +117,16 @@ function InicioSesion() {
   return (
     <div className="pantalla-login">
       <section className="login-panel-formulario">
+        <BotonTema className="login-boton-tema" />
         <div className="login-contenido">
           <div className="login-logos">
             <img
-              src={logoEpuleam}
+              src={esOscuro ? logoEpuleamBlanco : logoEpuleam}
               alt="Logo EPULEAM"
               className="logo-epuleam"
             />
 
-            <img src={logoUleam} alt="Logo ULEAM" className="logo-uleam" />
+            <img src={esOscuro ? logoUleamBlanco : logoUleam} alt="Logo ULEAM" className="logo-uleam" />
           </div>
 
           <div className="login-texto">

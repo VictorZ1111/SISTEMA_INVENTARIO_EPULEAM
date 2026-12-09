@@ -1,9 +1,14 @@
+import { nivelStock } from "../../utilidades/nivelesStock";
+import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
+import { crearPrestamoApi, fechaPrestamoLocal, referenciaPrestamo } from "../../api/prestamosApi";
 import AccionesNotificaciones from "../../componentes/AccionesNotificaciones";
 import CampoCantidad from "../../componentes/CampoCantidad";
 import {
   ArrowDownAZ,
   ArrowUpAZ,
   Edit,
+  Eye,
+  EyeOff,
   Plus,
   Paintbrush,
   Search,
@@ -12,10 +17,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import TablaInventarioGeneral from "../../componentes/TablaInventarioGeneral";
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import "../../estilos/inventario-formularios.css";
+import "../../estilos/inventario-admin.css";
 
 import { cantidadValida, opcionesUnidad } from "../../utilidades/cantidades";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
@@ -31,6 +38,7 @@ import { useInventario } from "../../contexto/InventarioContext";
 import type { Bodega } from "../../tipos/bodega";
 import type {
   EstadoBien,
+  EstadoProducto,
   EmpresaBien,
   Producto,
   TipoProducto,
@@ -64,6 +72,8 @@ function convertirBodegaInventario(bodega: BodegaBackendInventario): Bodega {
 }
 
 interface FormularioDistribucion {
+  modalidad: "transferencia" | "prestamo";
+  fechaPrevista: string;
   cantidad: string;
   destino: string;
   destinosMultiples: string[];
@@ -99,6 +109,7 @@ interface MensajeSistema {
 type OrdenInventario = "asc" | "desc";
 type FiltroTipo = "todos" | TipoProducto;
 type FiltroEstadoBien = "todos" | EstadoBien;
+type FiltroVisibilidad = "todos" | "activos" | "inactivos" | "stock_bajo";
 
 interface ItemInventarioGeneral {
   unidad: string;
@@ -111,6 +122,7 @@ interface ItemInventarioGeneral {
   ubicacion: string;
   custodioActual: string;
   estadoBien: EstadoBien;
+  estado: EstadoProducto;
   tipoProducto: TipoProducto;
   empresa: EmpresaBien | "";
   serie: string;
@@ -128,6 +140,8 @@ interface ItemInventarioGeneral {
 }
 
 const formularioDistribucionInicial: FormularioDistribucion = {
+  modalidad: "transferencia",
+  fechaPrevista: "",
   cantidad: "1",
   destino: "",
   destinosMultiples: [],
@@ -177,6 +191,7 @@ function obtenerItemDesdeProducto(producto: Producto): ItemInventarioGeneral {
     ubicacion: producto.ubicacion,
     custodioActual: producto.custodioActual,
     estadoBien: producto.estadoBien,
+    estado: producto.estado,
     tipoProducto: producto.tipoProducto,
     empresa: producto.empresa || "",
     serie: producto.serie,
@@ -199,12 +214,14 @@ function InventarioAdmin() {
     productos,
     agregarProducto,
     editarProducto,
+    cambiarEstadoProducto,
     recargarDatosInventario,
     eliminarProducto,
     distribuirProducto,
     distribuirAutomaticamenteConsumible,
   } = useInventario();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const { categoriasActivas, unidades, permiteDecimales, abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
 
@@ -214,6 +231,14 @@ function InventarioAdmin() {
   const [productoEditar, setProductoEditar] = useState<Producto | null>(null);
   const [productoDistribuir, setProductoDistribuir] =
     useState<Producto | null>(null);
+  const [productoCambiarEstado, setProductoCambiarEstado] = useState<Producto | null>(null);
+  const [guardandoVisibilidad, setGuardandoVisibilidad] = useState(false);
+  const guardandoVisibilidadRef = useRef(false);
+  const [codigoAdmin, setCodigoAdmin] = useState("");
+  const [confirmandoBaja, setConfirmandoBaja] = useState(false);
+  const [validandoCodigo, setValidandoCodigo] = useState(false);
+  const [errorCodigoAdmin, setErrorCodigoAdmin] = useState("");
+  const operacionCodigoPendiente = useRef(false);
   const [productoBaja, setProductoBaja] = useState<Producto | null>(null);
   const [observacionBaja, setObservacionBaja] = useState("");
   const [productoEntrada, setProductoEntrada] = useState<Producto | null>(null);
@@ -229,6 +254,8 @@ function InventarioAdmin() {
   const [tipoFiltro, setTipoFiltro] = useState<FiltroTipo>("todos");
   const [estadoFiltro, setEstadoFiltro] =
     useState<FiltroEstadoBien>("todos");
+  const [visibilidadFiltro, setVisibilidadFiltro] =
+    useState<FiltroVisibilidad>("todos");
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
   const [ordenInventario, setOrdenInventario] =
     useState<OrdenInventario>("asc");
@@ -298,11 +325,26 @@ function InventarioAdmin() {
     }));
   }, [productos, usuarios]);
 
+  useEffect(() => {
+    const productoIdUrl = searchParams.get("producto");
+    if (!productoIdUrl || itemsInventarioGeneral.length === 0) return;
+    const encontrado = itemsInventarioGeneral.find(
+      (item) => String(item.productoId) === productoIdUrl,
+    );
+    if (encontrado) {
+      setProductoDetalle(encontrado);
+      const nuevos = new URLSearchParams(searchParams);
+      nuevos.delete("producto");
+      setSearchParams(nuevos, { replace: true });
+    }
+  }, [searchParams, setSearchParams, itemsInventarioGeneral]);
+
   const filtrosActivos =
     busqueda.trim() !== "" ||
     categoriaFiltro !== "todas" ||
     tipoFiltro !== "todos" ||
     estadoFiltro !== "todos" ||
+    visibilidadFiltro !== "todos" ||
     bodegaFiltro !== "todas" ||
     ordenInventario !== "asc";
 
@@ -319,6 +361,7 @@ function InventarioAdmin() {
     setCategoriaFiltro("todas");
     setTipoFiltro("todos");
     setEstadoFiltro("todos");
+    setVisibilidadFiltro("todos");
     setBodegaFiltro("todas");
     setOrdenInventario("asc");
   };
@@ -373,11 +416,22 @@ function InventarioAdmin() {
           ? true
           : obtenerBodegaAsignada(item) === bodegaFiltro;
 
+      const coincideVisibilidad =
+        visibilidadFiltro === "todos"
+          ? true
+          : visibilidadFiltro === "activos"
+            ? item.estado === "activo"
+            : visibilidadFiltro === "inactivos"
+              ? item.estado === "inactivo"
+              : item.estado === "activo" && item.ubicacion === "Inventario General" &&
+                item.tipoProducto === "consumible" && nivelStock(item.cantidad) !== null;
+
       return (
         coincideBusqueda &&
         coincideCategoria &&
         coincideTipo &&
         coincideEstado &&
+        coincideVisibilidad &&
         coincideBodega
       );
     });
@@ -395,6 +449,7 @@ function InventarioAdmin() {
     categoriaFiltro,
     tipoFiltro,
     estadoFiltro,
+    visibilidadFiltro,
     bodegaFiltro,
     ordenInventario,
   ]);
@@ -456,6 +511,7 @@ function InventarioAdmin() {
       mostrarMensaje("error", "La cantidad debe ser válida.");
       return;
     }
+
 
     const codigoExiste = productos.some(
       (producto) =>
@@ -571,51 +627,51 @@ function InventarioAdmin() {
     }
 
 
+
+    setCodigoAdmin("");
+    setErrorCodigoAdmin("");
     setConfirmandoEdicion(true);
   };
 
   const confirmarGuardarEdicion = async () => {
     if (!productoEditar || guardandoEdicionRef.current) return;
     guardandoEdicionRef.current = true;
-    setConfirmandoEdicion(false);
     try {
       const editado = await editarProducto(productoEditar.id, {
-      codigo: formularioProducto.codigo.trim(),
-      descripcion: formularioProducto.descripcion.trim(),
-      cantidad: productoEditar.cantidad,
-      tipoProducto: formularioProducto.tipoProducto,
-      empresa:
-        formularioProducto.tipoProducto === "no_consumible"
-          ? (formularioProducto.empresa as EmpresaBien)
-          : undefined,
-      serie: formularioProducto.serie.trim() || "S/N",
-      modelo: formularioProducto.modelo.trim() || "No especificado",
-      marca: formularioProducto.marca.trim() || "No especificada",
-      material: formularioProducto.material.trim() || "No especificado",
-      color: formularioProducto.color.trim() || "No especificado",
-      dimensiones:
-        formularioProducto.dimensiones.trim() || "No especificadas",
-      estadoBien: formularioProducto.estadoBien,
-      ubicacion: productoEditar.ubicacion,
-      custodioActual: obtenerCustodioAutomatico(productoEditar.ubicacion),
-      procedencia: formularioProducto.procedencia.trim() || "No especificada",
-      codigoUleam:
-        formularioProducto.codigoUleam.trim() ||
-        formularioProducto.codigo.trim(),
-      categoria: formularioProducto.categoria,
-      unidad: formularioProducto.unidad,
-      observacion: formularioProducto.observacion.trim(),
-      estado: productoEditar.estado,
-    }, { sinAjusteCantidad: true });
+        codigo: formularioProducto.codigo.trim(),
+        descripcion: formularioProducto.descripcion.trim(),
+        cantidad: productoEditar.cantidad,
+        tipoProducto: formularioProducto.tipoProducto,
+        empresa:
+          formularioProducto.tipoProducto === "no_consumible"
+            ? (formularioProducto.empresa as EmpresaBien)
+            : undefined,
+        serie: formularioProducto.serie.trim() || "S/N",
+        modelo: formularioProducto.modelo.trim() || "No especificado",
+        marca: formularioProducto.marca.trim() || "No especificada",
+        material: formularioProducto.material.trim() || "No especificado",
+        color: formularioProducto.color.trim() || "No especificado",
+        dimensiones:
+          formularioProducto.dimensiones.trim() || "No especificadas",
+        estadoBien: formularioProducto.estadoBien,
+        ubicacion: productoEditar.ubicacion,
+        custodioActual: obtenerCustodioAutomatico(productoEditar.ubicacion),
+        procedencia: formularioProducto.procedencia.trim() || "No especificada",
+        codigoUleam:
+          formularioProducto.codigoUleam.trim() ||
+          formularioProducto.codigo.trim(),
+        categoria: formularioProducto.categoria,
+        unidad: formularioProducto.unidad,
+        observacion: formularioProducto.observacion.trim(),
+        estado: productoEditar.estado,
+      }, { sinAjusteCantidad: true, codigoAdministradorGeneral: codigoAdmin.trim() });
 
-    if (!editado.ok) {
-      mostrarMensaje(
-        "error",
-        editado.mensaje || "No se pudo actualizar el bien. Revisa los datos ingresados."
-      );
-      return;
-    }
+      if (!editado.ok) {
+        setErrorCodigoAdmin(editado.mensaje || "No se pudo actualizar el bien. Revisa los datos ingresados.");
+        return;
+      }
 
+      setConfirmandoEdicion(false);
       cerrarModalEditar();
       mostrarMensaje("exito", "Bien actualizado correctamente.");
     } catch {
@@ -633,6 +689,7 @@ function InventarioAdmin() {
     const destinoInicial = bodegasDestino[0]?.nombre || "";
 
     setFormularioDistribucion({
+      ...formularioDistribucionInicial,
       cantidad: cantidadInicial,
       destino: destinoInicial,
       destinosMultiples: [],
@@ -640,7 +697,11 @@ function InventarioAdmin() {
     });
   };
 
+  const prestamoEnCurso = useRef(false);
+  const [guardandoPrestamo, setGuardandoPrestamo] = useState(false);
+
   const cerrarModalDistribuir = () => {
+    if (prestamoEnCurso.current) return;
     setProductoDistribuir(null);
     setFormularioDistribucion(formularioDistribucionInicial);
   };
@@ -822,6 +883,33 @@ function InventarioAdmin() {
       return;
     }
 
+    if (formularioDistribucion.modalidad === "prestamo") {
+      if (prestamoEnCurso.current) return;
+      const bodega = bodegasDestino.find(({ nombre, tipo }) => nombre === formularioDistribucion.destino && tipo === "principal");
+      if (!bodega || !formularioDistribucion.fechaPrevista || !Number.isInteger(cantidad)) {
+        mostrarMensaje("error", "Selecciona un área y una fecha de devolución e ingresa una cantidad entera.");
+        return;
+      }
+      prestamoEnCurso.current = true;
+      setGuardandoPrestamo(true);
+      try {
+        const prestamo = await crearPrestamoApi({
+          productoId: String(productoDistribuir.id), bodegaId: String(bodega.id), cantidad,
+          fechaPrevista: formularioDistribucion.fechaPrevista, observacion: formularioDistribucion.observacion,
+        });
+        setProductoDistribuir(null);
+        setFormularioDistribucion(formularioDistribucionInicial);
+        mostrarMensaje("exito", `Se registró el préstamo ${referenciaPrestamo(prestamo.numero)}.`);
+        await recargarDatosInventario().catch(() => undefined);
+      } catch (fallo) {
+        mostrarMensaje("error", fallo instanceof Error ? fallo.message : "No se pudo registrar el préstamo.");
+      } finally {
+        prestamoEnCurso.current = false;
+        setGuardandoPrestamo(false);
+      }
+      return;
+    }
+
     if (productoDistribuir.tipoProducto === "consumible") {
       if (formularioDistribucion.destinosMultiples.some((destino) => !destino)) {
         mostrarMensaje("error", "Selecciona una bodega para cada destino adicional o quita el que no usarás.");
@@ -922,15 +1010,7 @@ function InventarioAdmin() {
     );
   };
 
-  const puedeAsignarse = (producto: Producto) => {
-    if (producto.estado === "inactivo") return false;
-
-    if (producto.tipoProducto === "consumible") {
-      return producto.cantidad > 0;
-    }
-
-    return true;
-  };
+  const puedeAsignarse = (producto: Producto) => producto.estado === "activo" && producto.cantidad > 0;
 
   const abrirModalEntrada = (producto: Producto) => {
     setProductoEntrada(producto);
@@ -993,12 +1073,32 @@ function InventarioAdmin() {
     }
   };
 
+  const confirmarVisibilidad = async () => {
+    if (!productoCambiarEstado || guardandoVisibilidadRef.current) return;
+    const estado = productoCambiarEstado.estado === "activo" ? "inactivo" : "activo";
+    guardandoVisibilidadRef.current = true;
+    setGuardandoVisibilidad(true);
+
+    try {
+      const resultado = await cambiarEstadoProducto(productoCambiarEstado.id, estado);
+      if (!resultado.ok) {
+        mostrarMensaje("error", resultado.mensaje || "No se pudo cambiar la visibilidad del bien.");
+        return;
+      }
+      setProductoCambiarEstado(null);
+      mostrarMensaje("exito", resultado.mensaje || (estado === "activo" ? "Bien activado." : "Bien ocultado."));
+    } finally {
+      guardandoVisibilidadRef.current = false;
+      setGuardandoVisibilidad(false);
+    }
+  };
+
   const confirmarBajaProducto = async () => {
     if (!productoBaja) return;
 
     const datosBaja = {
       id: productoBaja.id,
-      usuario: "Administrador General",
+      codigoAdministradorGeneral: codigoAdmin.trim(),
       observacion:
         observacionBaja.trim() ||
         "Producto dado de baja desde Inventario General.",
@@ -1006,11 +1106,12 @@ function InventarioAdmin() {
 
     const productoEliminado = await eliminarProducto(datosBaja);
 
-    if (!productoEliminado) {
-      mostrarMensaje("error", "No se pudo dar de baja el bien.");
+    if (!productoEliminado.ok) {
+      setErrorCodigoAdmin(productoEliminado.mensaje || "No se pudo dar de baja el bien.");
       return;
     }
 
+    setConfirmandoBaja(false);
     setProductoBaja(null);
     setObservacionBaja("");
     mostrarMensaje("exito", "Bien dado de baja correctamente. El registro quedó en movimientos.");
@@ -1018,478 +1119,28 @@ function InventarioAdmin() {
 
   return (
     <div className="pagina-admin pagina-inventario-fija">
-      <style>
-        {`
-          html,
-          body,
-          #root {
-            height: 100%;
-            overflow: hidden;
-          }
-
-          body:has(.pagina-inventario-fija) {
-            overflow: hidden !important;
-          }
-
-          .contenido-principal:has(.pagina-inventario-fija),
-          .contenido-dashboard:has(.pagina-inventario-fija),
-          .layout-contenido:has(.pagina-inventario-fija),
-          .main-content:has(.pagina-inventario-fija) {
-            overflow: hidden !important;
-          }
-
-          .pagina-inventario-fija {
-            height: calc(100vh - 34px);
-            max-height: calc(100vh - 34px);
-            overflow: hidden !important;
-            display: flex;
-            flex-direction: column;
-            box-sizing: border-box;
-            padding-bottom: 0 !important;
-          }
-
-          .encabezado-inventario-personalizado {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 24px;
-            margin-bottom: 22px;
-            flex-shrink: 0;
-          }
-
-          .encabezado-inventario-personalizado h1 {
-            margin: 0 0 6px;
-            font-size: 40px;
-            line-height: 1.08;
-            color: #020617;
-            font-weight: 900;
-            letter-spacing: 0.08em;
-          }
-
-          .encabezado-inventario-personalizado p {
-            margin: 0;
-            color: #64748b;
-            font-size: 20px;
-            line-height: 1.35;
-          }
-
-          .inventario-boton-agregar {
-            align-self: flex-start;
-            position: relative;
-            top: 86px;
-            margin-top: 0;
-            margin-bottom: 0;
-            z-index: 2;
-          }
-
-          .seccion-inventario-fija {
-            flex: 1;
-            min-height: 0;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden !important;
-            padding-bottom: 0 !important;
-          }
-
-          .barra-filtros-inventario {
-            flex-shrink: 0;
-            margin-bottom: 10px;
-          }
-
-          .tabla-inventario-scroll {
-            height: calc(100vh - 255px);
-            max-height: calc(100vh - 255px);
-            min-height: 280px;
-            overflow-y: auto !important;
-            overflow-x: hidden;
-            border: 1px solid #e5e7eb;
-            border-radius: 16px;
-            background: #ffffff;
-            position: relative;
-          }
-
-          .tabla-inventario-scroll .tabla-card {
-            overflow: visible !important;
-            border: 0 !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-            background: transparent !important;
-          }
-
-          .tabla-inventario-scroll .tabla-contenedor {
-            height: auto !important;
-            max-height: none !important;
-            overflow: visible !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-          }
-
-          .tabla-inventario-scroll table {
-            width: 100%;
-            border-collapse: separate !important;
-            border-spacing: 0 !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-            overflow: visible !important;
-          }
-
-          .tabla-inventario-scroll table thead {
-            position: sticky !important;
-            top: 0 !important;
-            z-index: 80 !important;
-            background: #ffffff !important;
-          }
-
-          .tabla-inventario-scroll table thead tr {
-            background: #ffffff !important;
-          }
-
-          .tabla-inventario-scroll table thead th {
-            position: sticky !important;
-            top: 0 !important;
-            z-index: 90 !important;
-            background: #ffffff !important;
-            box-shadow: none !important;
-            border-bottom: 1px solid #e5e7eb !important;
-          }
-
-          .tabla-inventario-scroll tbody tr:last-child td {
-            border-bottom: none;
-          }
-
-          .modal-producto-compacto {
-            max-height: 92vh;
-          }
-
-          .modal-producto-compacto .formulario-modal {
-            padding: 16px 24px 20px;
-          }
-
-          .modal-producto-compacto .grid-formulario {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 12px 14px;
-          }
-
-          .modal-producto-compacto .campo-formulario label {
-            margin-bottom: 5px;
-            font-size: 12.5px;
-            line-height: 1.2;
-          }
-
-          .modal-producto-compacto .campo-formulario input,
-          .modal-producto-compacto .campo-formulario select {
-            min-height: 42px;
-            font-size: 14px;
-            padding: 9px 11px;
-          }
-
-          .modal-producto-compacto .campo-formulario textarea {
-            min-height: 62px;
-            font-size: 14px;
-            padding: 9px 11px;
-          }
-
-          .modal-producto-compacto .modal-acciones {
-            position: static;
-            border-top: 1px solid #e5e7eb;
-            margin-top: 18px;
-            padding-top: 16px;
-            background: #ffffff;
-          }
-
-          .modal-detalle-producto {
-            max-width: 1080px;
-            max-height: 92vh;
-          }
-
-          .modal-detalle-producto .modal-header {
-            padding: 20px 26px 16px;
-          }
-
-          .detalle-producto-cabecera {
-            padding: 16px 26px 8px;
-          }
-
-          .detalle-producto-resumen {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-            padding: 12px 14px;
-            border: 1px solid #e5e7eb;
-            border-radius: 14px;
-            background: #f9fafb;
-          }
-
-          .detalle-producto-resumen h3 {
-            margin: 0 0 4px;
-            font-size: 18px;
-            color: #111827;
-            font-weight: 900;
-            line-height: 1.25;
-          }
-
-          .detalle-producto-resumen p {
-            margin: 0;
-            color: #64748b;
-            font-size: 13px;
-          }
-
-          .detalle-producto-grid {
-            padding: 10px 26px 22px;
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 9px;
-          }
-
-          .detalle-producto-item {
-            padding: 9px 11px;
-            border: 1px solid #e5e7eb;
-            border-radius: 11px;
-            background: #ffffff;
-            min-width: 0;
-          }
-
-          .detalle-producto-item span {
-            display: block;
-            margin-bottom: 3px;
-            color: #374151;
-            font-size: 11px;
-            font-weight: 900;
-          }
-
-          .detalle-producto-item p {
-            margin: 0;
-            color: #111827;
-            font-size: 13px;
-            font-weight: 400;
-            line-height: 1.3;
-            overflow-wrap: anywhere;
-          }
-
-          .detalle-producto-observacion {
-            grid-column: 1 / -1;
-          }
-
-          .stock-disponible-asignacion {
-            display: inline-flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            width: 100%;
-            min-width: 0;
-            max-width: none;
-            min-height: 42px;
-            margin: 0;
-            padding: 10px 12px;
-            border: 1px solid #dbeafe;
-            border-radius: 14px;
-            background: #f8fafc;
-            color: #334155;
-            font-size: 13px;
-            font-weight: 800;
-          }
-
-          .stock-disponible-asignacion strong {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 46px;
-            padding: 4px 10px;
-            border-radius: 999px;
-            background: #111827;
-            color: #ffffff;
-            font-size: 14px;
-            font-weight: 900;
-          }
-
-          .modal-distribucion-compacto {
-            max-width: 900px;
-            max-height: 92vh;
-          }
-
-          .modal-distribucion-compacto .modal-header {
-            padding: 22px 28px 18px;
-          }
-
-          .modal-distribucion-compacto .formulario-modal {
-            padding: 20px 28px 22px;
-          }
-
-          .modal-distribucion-compacto .grid-formulario {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 16px 20px;
-          }
-
-          .modal-distribucion-compacto .grid-formulario-asignacion {
-            grid-template-columns: minmax(0, 1fr) 260px;
-            align-items: end;
-          }
-
-          .modal-distribucion-compacto .campo-formulario label {
-            margin-bottom: 6px;
-            font-size: 13px;
-          }
-
-          .modal-distribucion-compacto .campo-formulario input,
-          .modal-distribucion-compacto .campo-formulario select {
-            min-height: 42px;
-          }
-
-          .modal-distribucion-compacto .campo-formulario textarea {
-            min-height: 78px;
-          }
-
-          .modal-distribucion-compacto > .formulario-modal > .campo-formulario.campo-completo {
-            margin-top: 16px;
-          }
-
-          .modal-distribucion-compacto .modal-acciones {
-            position: static;
-            border-top: 1px solid #e5e7eb;
-            margin-top: 14px;
-            padding-top: 16px;
-            background: #ffffff;
-          }
-
-          .selector-destino-multiple {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            gap: 10px;
-            align-items: center;
-          }
-
-          .selectores-destino-adicionales {
-            display: grid;
-            gap: 10px;
-            margin-top: 10px;
-          }
-
-          .fila-destino-adicional {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
-            gap: 10px;
-            align-items: center;
-          }
-
-          .boton-quitar-destino {
-            height: 42px;
-            width: 42px;
-            border: 1px solid #e5e7eb;
-            background: #ffffff;
-            color: #111827;
-            border-radius: 10px;
-            padding: 0;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-          }
-
-          .boton-agregar-destino {
-            height: 42px;
-            border: 1px solid #111827;
-            background: #111827;
-            color: #ffffff;
-            border-radius: 10px;
-            padding: 0 14px;
-            font-weight: 800;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 7px;
-          }
-
-          .lista-destinos-seleccionados {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 12px;
-          }
-
-          .chip-destino {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            border: 1px solid #e5e7eb;
-            background: #f9fafb;
-            color: #111827;
-            border-radius: 999px;
-            padding: 8px 10px 8px 12px;
-            font-size: 13px;
-            font-weight: 800;
-          }
-
-          .chip-destino button {
-            width: 20px;
-            height: 20px;
-            border: none;
-            border-radius: 999px;
-            background: #e5e7eb;
-            color: #111827;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            padding: 0;
-          }
-
-          .resumen-distribucion {
-            border: 1px solid #e5e7eb;
-            background: #f9fafb;
-            border-radius: 14px;
-            padding: 10px 12px;
-            color: #475569;
-            font-size: 13px;
-            line-height: 1.4;
-          }
-
-          .boton-agregar-destino:disabled {
-            opacity: 0.45;
-            cursor: not-allowed;
-          }
-        `}
-      </style>
-
       <div className="encabezado-inventario-personalizado">
         <div>
           <h1>Inventario General</h1>
           <p>Registro general de todos los bienes institucionales.</p>
         </div>
 
-        <div className="encabezado-acciones">
+        <div className="encabezado-acciones encabezado-acciones-inventario">
+          <AccionesNotificaciones alActualizar={recargarDatosInventario} />
           <button
-          className="boton-principal inventario-boton-agregar"
-          type="button"
-          onClick={abrirModalCrearProducto}
-        >
-          <Plus size={18} />
-          Agregar bien
+            className="boton-principal inventario-boton-agregar"
+            type="button"
+            onClick={abrirModalCrearProducto}
+          >
+            <Plus size={18} />
+            Agregar bien
           </button>
-          <AccionesNotificaciones />
         </div>
       </div>
 
       {mensajeSistema && (
         <div
-          style={{
-            position: "fixed",
-            top: "24px",
-            right: "28px",
-            zIndex: 150,
-            padding: "14px 18px",
-            borderRadius: "12px",
-            background:
-              mensajeSistema.tipo === "exito" ? "#dcfce7" : "#fee2e2",
-            color: mensajeSistema.tipo === "exito" ? "#15803d" : "#b91c1c",
-            border:
-              mensajeSistema.tipo === "exito"
-                ? "1px solid #bbf7d0"
-                : "1px solid #fecaca",
-            fontWeight: 700,
-            boxShadow: "0 14px 30px rgba(15, 23, 42, 0.14)",
-          }}
+          className={`toast-sistema-epuleam ${mensajeSistema.tipo === "exito" ? "toast-sistema-epuleam--exito" : "toast-sistema-epuleam--error"}`}
         >
           {mensajeSistema.texto}
         </div>
@@ -1500,6 +1151,7 @@ function InventarioAdmin() {
           className="buscador-tabla barra-filtros-inventario"
           style={{ alignItems: "center" }}
         >
+          <div className="inventario-filtros-busqueda">
           <div className="buscador-input-contenedor">
             <Search size={18} />
             <input
@@ -1508,6 +1160,38 @@ function InventarioAdmin() {
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
             />
+          </div>
+
+          <button
+            type="button"
+            className="boton-filtro-icono-epuleam"
+            onClick={() =>
+              setOrdenInventario((ordenActual) =>
+                ordenActual === "asc" ? "desc" : "asc"
+              )
+            }
+            title={
+              ordenInventario === "asc"
+                ? "Orden ascendente"
+                : "Orden descendente"
+            }
+          >
+            {ordenInventario === "asc" ? (
+              <ArrowDownAZ size={19} />
+            ) : (
+              <ArrowUpAZ size={19} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="boton-filtro-icono-epuleam"
+            onClick={limpiarFiltros}
+            disabled={!filtrosActivos}
+            title="Limpiar filtros"
+          >
+            <Paintbrush size={18} />
+          </button>
           </div>
 
           <CampoDesplegable
@@ -1563,69 +1247,20 @@ function InventarioAdmin() {
             ]}
           />
 
-          <button
-            type="button"
-            onClick={() =>
-              setOrdenInventario((ordenActual) =>
-                ordenActual === "asc" ? "desc" : "asc"
-              )
-            }
-            title={
-              ordenInventario === "asc"
-                ? "Orden ascendente"
-                : "Orden descendente"
-            }
-            style={{
-              width: "54px",
-              height: "45px",
-              minWidth: "54px",
-              padding: 0,
-              margin: 0,
-              boxSizing: "border-box",
-              borderRadius: "10px",
-              border: "1px solid #e5e7eb",
-              background: "#ffffff",
-              color: "#6b7280",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: "pointer",
-              lineHeight: 0,
-            }}
-          >
-            {ordenInventario === "asc" ? (
-              <ArrowDownAZ size={19} />
-            ) : (
-              <ArrowUpAZ size={19} />
-            )}
-          </button>
+          <CampoDesplegable
+            valor={visibilidadFiltro}
+            ariaLabel="Filtrar por visibilidad"
+            className="filtro-visibilidad"
+            onChange={(valor) => setVisibilidadFiltro(valor as FiltroVisibilidad)}
+            opciones={[
+              { valor: "todos", texto: "Toda visibilidad" },
+              { valor: "activos", texto: "Activos" },
+              { valor: "inactivos", texto: "Ocultos" },
+              { valor: "stock_bajo", texto: "Stock bajo" },
+            ]}
+          />
 
-          <button
-            type="button"
-            onClick={limpiarFiltros}
-            disabled={!filtrosActivos}
-            title="Limpiar filtros"
-            style={{
-              width: "54px",
-              height: "45px",
-              minWidth: "54px",
-              padding: 0,
-              margin: 0,
-              boxSizing: "border-box",
-              borderRadius: "10px",
-              border: "1px solid #e5e7eb",
-              background: "#ffffff",
-              color: "#6b7280",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: filtrosActivos ? 1 : 0.55,
-              cursor: filtrosActivos ? "pointer" : "not-allowed",
-              lineHeight: 0,
-            }}
-          >
-            <Paintbrush size={18} />
-          </button>
+
         </div>
 
         <div className="tabla-inventario-scroll">
@@ -1683,6 +1318,17 @@ function InventarioAdmin() {
                         </button>
 
                         <button
+                          className="boton-icono-tabla"
+                          type="button"
+                          title={item.estado === "inactivo" ? "Activar bien" : "Ocultar bien"}
+                          aria-label={`${item.estado === "inactivo" ? "Activar" : "Ocultar"} ${item.descripcion}`}
+                          disabled={!item.productoOriginal}
+                          onClick={() => item.productoOriginal && setProductoCambiarEstado(item.productoOriginal)}
+                        >
+                          {item.estado === "inactivo" ? <Eye size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}
+                        </button>
+
+                        <button
                           className="boton-icono-tabla boton-icono-peligro"
                           type="button"
                           title="Dar de baja"
@@ -1727,6 +1373,7 @@ function InventarioAdmin() {
                       { campo: "Código ULEAM", valor: productoDetalle.codigoUleam },
                       { campo: "Categoría", valor: productoDetalle.categoria },
                       { campo: "Tipo", valor: obtenerNombreTipo(productoDetalle.tipoProducto) },
+                      { campo: "Visibilidad", valor: productoDetalle.estado === "inactivo" ? "Oculto" : "Activo" },
                       { campo: "Atributo", valor: productoDetalle.tipoProducto === "no_consumible" ? productoDetalle.empresa || "No registrado" : "No aplica" },
                       { campo: "Ubicación", valor: obtenerBodegaAsignada(productoDetalle) },
                       { campo: "Custodio actual", valor: productoDetalle.custodioActual },
@@ -1744,6 +1391,9 @@ function InventarioAdmin() {
                     {[
                       { campo: "Cantidad", valor: String(productoDetalle.cantidad) },
                       { campo: "Unidad de medida", valor: abreviarUnidad(productoDetalle.unidad) },
+                      ...(productoDetalle.tipoProducto === "consumible"
+                        ? [{ campo: "Alerta de stock", valor: "Automática por ubicación" }]
+                        : []),
                       { campo: "Serie", valor: productoDetalle.serie },
                       { campo: "Marca", valor: productoDetalle.marca },
                       { campo: "Modelo", valor: productoDetalle.modelo },
@@ -2310,26 +1960,6 @@ function InventarioAdmin() {
         </div>
       )}
 
-      {confirmandoEdicion && productoEditar && (
-        <div className="modal-fondo inventario-confirmacion-superpuesta">
-          <div className="modal-contenedor" style={{ maxWidth: 480 }}>
-            <div className="modal-header">
-              <div><h2>Guardar cambios</h2><p>¿Seguro que deseas actualizar la información de este bien?</p>{formularioProducto.unidad !== productoEditar.unidad && <p>El cambio de unidad corrige la clasificación; no convierte ni modifica las cantidades existentes.</p>}</div>
-              <button type="button" className="modal-cerrar" aria-label="Cancelar confirmación"
-                onClick={() => setConfirmandoEdicion(false)}><X size={20} /></button>
-            </div>
-            <div className="inventario-confirmacion-contenido">
-              <strong>{productoEditar.descripcion}</strong>
-              <span>Código: {productoEditar.codigo}</span>
-            </div>
-            <div className="modal-acciones inventario-confirmacion-acciones">
-              <button type="button" className="boton-secundario" onClick={() => setConfirmandoEdicion(false)}>Cancelar</button>
-              <button type="button" className="boton-principal" onClick={() => void confirmarGuardarEdicion()}>Sí, guardar cambios</button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {productoEntrada && (
         <div className="modal-fondo inventario-modal-entrada">
           <div className="modal-contenedor" style={{ maxWidth: 540 }}>
@@ -2393,7 +2023,9 @@ function InventarioAdmin() {
             <div className="modal-header">
               <div>
                 <h2>Asignar producto</h2>
-                <p>Elige un destino. Si deseas distribuir entre varias bodegas, agrega las demás al final.</p>
+                <p>{productoDistribuir.tipoProducto === "consumible"
+                    ? "Elige una o varias bodegas para distribuir el consumible."
+                    : "Elige el destino. Los bienes no consumibles disponibles en Inventario General pueden asignarse como préstamo."}</p>
               </div>
 
               <button
@@ -2414,16 +2046,33 @@ function InventarioAdmin() {
                 <div><span>Bien</span><strong>{productoDistribuir.descripcion}</strong></div>
                 <div><span>Código</span><strong>{productoDistribuir.codigo}</strong></div>
               </div>
+              {productoDistribuir.tipoProducto === "no_consumible" && productoDistribuir.ubicacion === "Inventario General" && (
+                <div className="campo-formulario">
+                  <label>Modalidad</label>
+                  <CampoDesplegable valor={formularioDistribucion.modalidad} ariaLabel="Modalidad de asignación"
+                    mostrarIconoFiltro={false}
+                    opciones={[{ valor: "transferencia", texto: "Definitiva" }, { valor: "prestamo", texto: "Préstamo" }]}
+                    onChange={(valor) => setFormularioDistribucion((actual) => ({
+                      ...actual, modalidad: valor === "prestamo" ? "prestamo" : "transferencia",
+                    }))} />
+                </div>
+              )}
+              {formularioDistribucion.modalidad === "prestamo" && <div className="campo-formulario">
+                <label>Fecha de devolución *</label>
+                <SelectorFechaFiltro ariaLabel="Fecha de devolución" fechaMinima={fechaPrestamoLocal(new Date())}
+                  valor={formularioDistribucion.fechaPrevista}
+                  alCambiar={(valor) => actualizarCampoDistribucion("fechaPrevista", valor)} />
+              </div>}
               <div className="grid-formulario grid-formulario-asignacion">
                 <div className="campo-formulario">
                   <label>Cantidad *</label>
                   <CampoCantidad
                     required
 
-                    min={permiteDecimales(productoDistribuir.unidad) ? "0.001" : "1"}
-                    decimales={permiteDecimales(productoDistribuir.unidad)}
+                    min={formularioDistribucion.modalidad !== "prestamo" && permiteDecimales(productoDistribuir.unidad) ? "0.001" : "1"}
+                    decimales={formularioDistribucion.modalidad !== "prestamo" && permiteDecimales(productoDistribuir.unidad)}
                     max={productoDistribuir.cantidad}
-                    aria-label="Cantidad a asignar"
+                    aria-label={formularioDistribucion.modalidad === "prestamo" ? "Cantidad a prestar" : "Cantidad a asignar"}
                     value={formularioDistribucion.cantidad}
                     alCambiar={(valor) => actualizarCampoDistribucion("cantidad", valor)
                     }
@@ -2437,7 +2086,7 @@ function InventarioAdmin() {
 
                 <div className="campo-formulario campo-completo campo-destino-principal-admin">
                   <label>Bodega destino principal *</label>
-                  <p className="destino-ayuda">El primer destino se incluye automáticamente.</p>
+                  {productoDistribuir.tipoProducto === "consumible" && <p className="destino-ayuda">El primer destino se incluye automáticamente.</p>}
                   <div className="selector-destino-multiple">
                     <CampoDesplegable mostrarIconoFiltro={false}
                       valor={formularioDistribucion.destino}
@@ -2446,14 +2095,15 @@ function InventarioAdmin() {
                       opciones={obtenerBodegasDisponiblesParaAgregar(
                         formularioDistribucion,
                         formularioDistribucion.destino
-                      ).map((bodega) => ({
+                      ).filter((bodega) => formularioDistribucion.modalidad !== "prestamo" || bodega.tipo === "principal")
+                      .map((bodega) => ({
                         valor: bodega.nombre,
                         texto: limpiarNombreBodega(bodega.nombre),
                       }))}
                     />
 
                   </div>
-                  {formularioDistribucion.destinosMultiples.length > 0 && (
+                  {formularioDistribucion.modalidad !== "prestamo" && formularioDistribucion.destinosMultiples.length > 0 && (
                     <div className="selectores-destino-adicionales">
                       {formularioDistribucion.destinosMultiples.map(
                         (destino, indice) => (
@@ -2488,6 +2138,7 @@ function InventarioAdmin() {
                       )}
                     </div>
                   )}
+                  {formularioDistribucion.modalidad !== "prestamo" && (
                   <button
                     className="boton-agregar-destino-bien boton-secundario"
                     type="button"
@@ -2501,6 +2152,7 @@ function InventarioAdmin() {
                   >
                     <Plus size={17} /> Agregar otra bodega
                   </button>
+                  )}
 
                 </div>
               </div>
@@ -2526,11 +2178,47 @@ function InventarioAdmin() {
                   Cancelar
                 </button>
 
-                <button className="boton-principal" type="submit">
-                  Confirmar asignación
+                <button className="boton-principal" type="submit" disabled={guardandoPrestamo}>
+                  {formularioDistribucion.modalidad === "prestamo" ? "Confirmar préstamo" : "Confirmar asignación"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {productoCambiarEstado && (
+        <div className="modal-fondo">
+          <div className="modal-contenedor inventario-modal-visibilidad"
+            role="dialog" aria-modal="true" aria-labelledby="inventario-titulo-visibilidad"
+            onKeyDown={(evento) => {
+              if (evento.key === "Escape" && !guardandoVisibilidadRef.current) setProductoCambiarEstado(null);
+            }}>
+            <div className="modal-header">
+              <div>
+                <h2 id="inventario-titulo-visibilidad">
+                  {productoCambiarEstado.estado === "inactivo" ? "Activar bien" : "Ocultar bien"}
+                </h2>
+                <p>{productoCambiarEstado.estado === "inactivo"
+                  ? "El bien volverá a estar disponible para los roles autorizados según su ubicación."
+                  : "Supervisor y Responsable dejarán de ver este bien en sus inventarios. Sus existencias y su historial se conservan."}</p>
+              </div>
+            </div>
+
+            <div className="inventario-confirmacion-contenido">
+              <strong>{productoCambiarEstado.descripcion}</strong>
+              <span>Código: {productoCambiarEstado.codigo}</span>
+              <div className="modal-acciones inventario-confirmacion-acciones">
+                <button className="boton-secundario" type="button" autoFocus
+                  disabled={guardandoVisibilidad} onClick={() => setProductoCambiarEstado(null)}>
+                  Cancelar
+                </button>
+                <button className="boton-principal" type="button"
+                  disabled={guardandoVisibilidad} onClick={() => void confirmarVisibilidad()}>
+                  {guardandoVisibilidad ? "Guardando..." : productoCambiarEstado.estado === "inactivo" ? "Sí, activar" : "Sí, ocultar"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -2556,45 +2244,17 @@ function InventarioAdmin() {
               </button>
             </div>
 
-            <div style={{ padding: "20px 28px 8px" }}>
-              <div
-                style={{
-                  border: "1px solid #fecaca",
-                  background: "#fef2f2",
-                  borderRadius: "14px",
-                  padding: "14px 16px",
-                }}
-              >
-                <p
-                  style={{
-                    margin: "0 0 8px",
-                    color: "#374151",
-                    fontSize: "15px",
-                    lineHeight: "1.45",
-                  }}
-                >
+            <div className="modal-peligro-bloque">
+              <div className="modal-peligro-caja">
+                <p className="modal-peligro-texto">
                   ¿Seguro que deseas dar de baja este bien?
                 </p>
 
-                <strong
-                  style={{
-                    display: "block",
-                    color: "#991b1b",
-                    fontSize: "17px",
-                    lineHeight: "1.4",
-                  }}
-                >
+                <strong className="modal-peligro-titulo">
                   {productoBaja.descripcion}
                 </strong>
 
-                <span
-                  style={{
-                    display: "block",
-                    marginTop: "6px",
-                    color: "#6b7280",
-                    fontSize: "14px",
-                  }}
-                >
+                <span className="modal-peligro-subtexto">
                   Código: {productoBaja.codigo}
                 </span>
               </div>
@@ -2626,11 +2286,49 @@ function InventarioAdmin() {
               <button
                 className="boton-principal"
                 type="button"
-                onClick={confirmarBajaProducto}
+                onClick={() => { setCodigoAdmin(""); setErrorCodigoAdmin(""); setConfirmandoBaja(true); }}
               >
                 Sí, dar de baja
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {(confirmandoEdicion || confirmandoBaja) && (
+        <div className="modal-fondo inventario-confirmacion-superpuesta">
+          <div className="modal-contenedor" style={{ maxWidth: 480 }} role="dialog" aria-modal="true" aria-labelledby="titulo-codigo-inventario">
+            <div className="modal-header"><div>
+              <h2 id="titulo-codigo-inventario">{confirmandoBaja ? "Confirmar baja" : "Guardar cambios"}</h2>
+              <p>{confirmandoBaja ? productoBaja?.descripcion : productoEditar?.descripcion}</p>
+            </div></div>
+            <form className="formulario-modal" onSubmit={async (evento) => {
+              evento.preventDefault();
+              if (!codigoAdmin.trim() || operacionCodigoPendiente.current) return;
+              operacionCodigoPendiente.current = true;
+              setValidandoCodigo(true);
+              setErrorCodigoAdmin("");
+              try {
+                if (confirmandoBaja) await confirmarBajaProducto();
+                else await confirmarGuardarEdicion();
+              } finally {
+                setCodigoAdmin("");
+                setValidandoCodigo(false);
+                operacionCodigoPendiente.current = false;
+              }
+            }}>
+              <div className="campo-formulario">
+                <label htmlFor="codigo-admin-inventario">Código del Administrador General</label>
+                <input id="codigo-admin-inventario" type="password" autoComplete="current-password"
+                  value={codigoAdmin} onChange={(evento) => setCodigoAdmin(evento.target.value)}
+                  autoFocus required maxLength={128} disabled={validandoCodigo} />
+              </div>
+              {errorCodigoAdmin && <p className="actas-error" role="alert">{errorCodigoAdmin}</p>}
+              <div className="modal-acciones">
+                <button className="boton-secundario" type="button" disabled={validandoCodigo}
+                  onClick={() => { setConfirmandoEdicion(false); setConfirmandoBaja(false); setCodigoAdmin(""); }}>Cancelar</button>
+                <button className="boton-principal" type="submit" disabled={validandoCodigo || !codigoAdmin.trim()}>Confirmar</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

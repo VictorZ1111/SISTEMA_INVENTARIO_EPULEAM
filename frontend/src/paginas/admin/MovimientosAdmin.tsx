@@ -1,3 +1,4 @@
+import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
@@ -59,7 +60,9 @@ type FiltroTipoMovimiento =
 
   | "baja"
 
-  | "devolucion";
+  | "devolucion"
+  | "prestamo"
+  | "devolucion_prestamo";
 
 type OrdenMovimientos = "recientes" | "antiguos" | "az" | "za";
 
@@ -71,6 +74,8 @@ function obtenerTextoTipo(tipo: TipoMovimiento) {
 
   if (tipo === "baja") return "Baja";
 
+  if (tipo === "prestamo") return "Préstamo";
+  if (tipo === "devolucion_prestamo") return "Devolución de préstamo";
   if (tipo === "devolucion") return "Devolución";
 
   return "Modificación";
@@ -87,7 +92,7 @@ function obtenerTipoNormalizado(tipo: TipoMovimiento): FiltroTipoMovimiento {
     tipo === "entrada" ||
     tipo === "transferencia" ||
     tipo === "baja" ||
-    tipo === "devolucion"
+    tipo === "devolucion" || tipo === "prestamo" || tipo === "devolucion_prestamo"
   ) {
 
     return tipo;
@@ -193,7 +198,7 @@ function MovimientosAdmin() {
 
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
 
-  const [fechaFiltro, setFechaFiltro] = useState("");
+  const [fechaFiltro, setFechaFiltro] = useState(fechaCalendarioEcuador);
 
   const [ordenMovimientos, setOrdenMovimientos] =
 
@@ -551,7 +556,7 @@ function MovimientosAdmin() {
 
           ? true
 
-          : obtenerFechaIso(movimiento.fecha) === fechaFiltro;
+          : obtenerFechaIso(movimiento.createdAt || movimiento.fecha) === fechaFiltro;
 
       return (
 
@@ -724,6 +729,8 @@ function MovimientosAdmin() {
               { valor: "baja", texto: "Baja" },
 
               { valor: "devolucion", texto: "Devolución" },
+              { valor: "prestamo", texto: "Préstamo" },
+              { valor: "devolucion_prestamo", texto: "Devolución de préstamo" },
 
               { valor: "modificacion", texto: "Modificación" },
 

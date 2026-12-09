@@ -28,6 +28,8 @@ export interface ProductoBackend {
   fechaRegistro: string;
   cantidad: number;
   estado: "activo" | "inactivo";
+  stockMinimo: number | null;
+  alertaStockActiva: boolean;
 }
 
 export interface InventarioFrontendBackend {
@@ -72,6 +74,7 @@ export interface ProductoApiPayload {
   unidad: string;
   observacion?: string;
   cantidad: number;
+  stockMinimo?: number | null;
   estado: string;
 }
 
@@ -89,6 +92,13 @@ export async function obtenerInventarioFrontendApi() {
   return data;
 }
 
+export async function obtenerProductosOcultosApi() {
+  const { data } = await clienteApi.get<ProductoBackend[]>("/productos", {
+    params: { estado: "inactivo" },
+  });
+  return data.filter((producto) => producto.estadoBien !== "baja");
+}
+
 export async function obtenerBodegasInventarioApi() {
   const { data } = await clienteApi.get<BodegaBackendInventario[]>("/bodegas");
   return data;
@@ -100,9 +110,10 @@ export async function crearProductoApi(payload: ProductoApiPayload) {
 
 export async function editarProductoApi(
   id: string,
-  payload: Omit<ProductoApiPayload, "cantidad"> & {
+  payload: Omit<ProductoApiPayload, "cantidad" | "estado"> & {
     cantidad?: number;
     bodegaAjusteId?: string;
+    codigoAdministradorGeneral: string;
   },
 ) {
   await clienteApi.patch(`/productos/${id}`, payload);
@@ -124,9 +135,10 @@ export async function cambiarEstadoProductoApi(
 export async function eliminarProductoApi(
   id: string,
   observacion: string,
+  codigoAdministradorGeneral: string,
 ) {
   await clienteApi.delete(`/productos/${id}`, {
-    data: { observacion },
+    data: { observacion, codigoAdministradorGeneral },
   });
 }
 

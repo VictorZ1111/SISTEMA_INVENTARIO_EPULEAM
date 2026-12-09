@@ -72,9 +72,10 @@ export default function CampoDesplegable({
     if (!boton) return;
 
     const rect = boton.getBoundingClientRect();
-    const anchoCalculado = typeof anchoMenu === "number" ? anchoMenu : rect.width;
     const margen = 12;
-    const anchoFinal = anchoCalculado || rect.width;
+    const anchoMaximoViewport = Math.max(160, window.innerWidth - margen * 2);
+    const anchoCalculado = typeof anchoMenu === "number" ? anchoMenu : rect.width;
+    const anchoFinal = Math.min(anchoCalculado || rect.width, anchoMaximoViewport);
     const izquierdaMaxima = window.innerWidth - anchoFinal - margen;
     const espacioAbajo = window.innerHeight - rect.bottom - margen;
     const espacioArriba = rect.top - margen;
@@ -142,6 +143,7 @@ export default function CampoDesplegable({
       style={{
         width: obtenerAnchoCss(ancho),
         minWidth: anchoMinimo,
+        maxWidth: "100%",
       }}
     >
       <button
@@ -178,7 +180,8 @@ export default function CampoDesplegable({
               top: posicionMenu.top,
               left: posicionMenu.left,
               width: obtenerAnchoCss(anchoMenu) || `${posicionMenu.width}px`,
-              minWidth: anchoMinimo,
+              minWidth: Math.min(anchoMinimo, posicionMenu.width || anchoMinimo),
+              maxWidth: "calc(100vw - 24px)",
               maxHeight: altoMenuMaximo,
             }}
           >

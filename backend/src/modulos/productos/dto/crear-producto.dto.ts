@@ -155,6 +155,13 @@ export class CrearProductoDto {
   cantidad?: number;
 
   @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 }, { message: "El stock mínimo admite hasta tres decimales." })
+  @Min(0, {
+    message: "El stock mínimo no puede ser negativo.",
+  })
+  stockMinimo?: number | null;
+
+  @IsOptional()
   @IsEnum(EstadoProducto, {
     message: "El estado debe ser activo o inactivo.",
   })

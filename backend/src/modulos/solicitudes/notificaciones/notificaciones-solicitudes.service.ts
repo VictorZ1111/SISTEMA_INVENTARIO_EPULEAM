@@ -1,3 +1,7 @@
+import { TipoProducto } from "../../productos/enums/tipo-producto.enum";
+import { obtenerResumenStockVisible } from "./resumen-stock";
+import { EstadoBienProducto } from "../../productos/enums/estado-bien-producto.enum";
+import { EstadoProducto } from "../../productos/enums/estado-producto.enum";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, IsNull, Repository } from "typeorm";
@@ -12,12 +16,16 @@ import { RolUsuario } from "../../usuarios/enums/rol-usuario.enum";
 import { Solicitud } from "../entities/solicitud.entity";
 import { EstadoSolicitud } from "../enums/estado-solicitud.enum";
 import {
-  EVENTOS_CUENTA, NotificacionSolicitud, type EventoNotificacionCuenta, type EventoNotificacionSolicitud,
+  EVENTOS_CUENTA,
+  EVENTOS_INVENTARIO,
+  NotificacionSolicitud,
+  type EventoNotificacionCuenta,
+  type EventoNotificacionSolicitud,
 } from "./notificacion-solicitud.entity";
 
 const AVISOS_ADMINISTRACION = ["nueva_supervisor", "editada_supervisor"];
 const AVISOS_SUPERVISION = ["nueva_responsable", "editada_responsable"];
-const AVISOS_SOLICITANTE = ["parcial", "atendida", "rechazada", "pendientes_rechazados"];
+const AVISOS_SOLICITANTE = ["solicitud_revertida", "parcial", "atendida", "rechazada", "pendientes_rechazados"];
 const TAMANO_PAGINA = 15;
 
 function programarCorreo() {
@@ -75,6 +83,15 @@ export async function registrarAvisoDeRespuesta(
   });
 }
 
+export async function registrarAvisoDeReversion(tx: EntityManager, solicitud: Solicitud) {
+  await tx.getRepository(NotificacionSolicitud).insert({
+    destinatarioId: solicitud.usuarioSolicitanteId,
+    solicitudId: solicitud.id,
+    evento: "solicitud_revertida",
+    ...programarCorreo(),
+  });
+}
+
 @Injectable()
 export class NotificacionesSolicitudesService {
   constructor(
@@ -92,10 +109,40 @@ export class NotificacionesSolicitudesService {
     return {
       noLeidas,
       hayMas: items.length > TAMANO_PAGINA,
-      items: items.slice(0, TAMANO_PAGINA).map(({ id, solicitudId, evento, solicitud, createdAt, leidaAt }) => ({
-        id, solicitudId, evento, codigo: solicitud?.codigo ?? null,
-        solicitante: solicitud?.usuarioSolicitante?.nombre ?? null, createdAt, leidaAt,
-      })),
+      items: await Promise.all(items.slice(0, TAMANO_PAGINA).map(async ({
+        id,
+        solicitudId,
+        productoId,
+        prestamoId,
+        detalleAviso,
+        producto,
+        bodega,
+        stockActual,
+        stockMinimo,
+        evento,
+        solicitud,
+        createdAt,
+        leidaAt,
+      }) => ({
+        id,
+        solicitudId,
+        productoId,
+        prestamoId,
+        detalleAviso,
+        resumenStock: evento === "stock_resumen_semanal"
+          ? await obtenerResumenStockVisible(this.notificaciones.manager.connection, id, usuario.id) : undefined,
+        productoCodigo: producto?.codigo ?? null,
+        productoNombre: producto?.nombre ?? null,
+        bodegaNombre: bodega?.nombre ?? null,
+        productoUnidad: producto?.unidad ?? null,
+        stockActual: stockActual ?? null,
+        stockMinimo: stockMinimo ?? null,
+        evento,
+        codigo: solicitud?.codigo ?? producto?.codigo ?? null,
+        solicitante: solicitud?.usuarioSolicitante?.nombre ?? null,
+        createdAt,
+        leidaAt,
+      }))),
     };
   }
 
@@ -122,14 +169,44 @@ export class NotificacionesSolicitudesService {
       .leftJoinAndSelect("aviso.solicitud", "solicitud")
       .leftJoin("solicitud.usuarioSolicitante", "solicitante")
       .addSelect(["solicitante.id", "solicitante.nombre"])
+      .leftJoin("aviso.bodega", "ubicacion_alerta")
+      .addSelect(["ubicacion_alerta.id", "ubicacion_alerta.nombre"])
+      .leftJoin("aviso.producto", "producto")
+      .addSelect(["producto.id", "producto.codigo", "producto.nombre", "producto.unidad"])
       .where("aviso.destinatarioId = :usuarioId", { usuarioId: usuario.id });
 
     const cuenta = "aviso.evento IN (:...avisosCuenta)";
     const propia = "(solicitud.usuarioSolicitanteId = :usuarioId AND aviso.evento IN (:...avisosSolicitante))";
+    const admin = usuario.rol === RolUsuario.ADMINISTRADOR;
+    const inventario = `(aviso.evento IN (:...avisosInventario) AND producto.tipoProducto = :tipoConsumible AND (
+      (aviso.bodegaId IS NULL AND :esAdmin) OR (
+        producto.estado = :estadoProducto AND producto.estadoBien <> :estadoBaja AND EXISTS (
+          SELECT 1 FROM destinatarios_stock("aviso"."bodega_id") d WHERE d.usuario_id = :usuarioId
+        )
+      )
+    ))`;
+    const resumen = `(aviso.evento = 'stock_resumen_semanal' AND EXISTS (
+      SELECT 1 FROM jsonb_to_recordset("aviso"."resumen_stock") AS dato("productoId" uuid, "bodegaId" uuid)
+      JOIN productos p ON p.id = dato."productoId" AND p.tipo_producto = 'consumible' AND p.estado = 'activo' AND p.estado_bien <> 'baja'
+      WHERE EXISTS (SELECT 1 FROM destinatarios_stock(dato."bodegaId") d WHERE d.usuario_id = :usuarioId)
+    ))`;
+    // El destinatario se comprueba de nuevo en la campana y al despachar el correo.
+    const prestamo = usuario.rol === RolUsuario.RESPONSABLE ? "FALSE" : `(aviso.prestamoId IS NOT NULL AND EXISTS (
+      SELECT 1 FROM prestamos pr WHERE pr.id = "aviso"."prestamo_id"
+        AND ${admin ? "pr.administrador_id" : "pr.supervisor_id"} = :usuarioId
+        AND (aviso.evento NOT IN ('prestamo_vence_hoy', 'prestamo_vencido') OR
+          (pr.revertido_en IS NULL AND pr.devuelto < pr.cantidad))
+    ))`;
+    const avisosComunes = `${cuenta} OR ${inventario} OR ${resumen} OR ${prestamo}`;
     consulta.setParameter("avisosCuenta", EVENTOS_CUENTA);
+    consulta.setParameter("avisosInventario", EVENTOS_INVENTARIO);
+    consulta.setParameter("esAdmin", admin);
+    consulta.setParameter("tipoConsumible", TipoProducto.CONSUMIBLE);
+    consulta.setParameter("estadoProducto", EstadoProducto.ACTIVO);
+    consulta.setParameter("estadoBaja", EstadoBienProducto.BAJA);
 
-    if (usuario.rol === RolUsuario.ADMINISTRADOR) {
-      return consulta.andWhere(`(${cuenta} OR
+    if (admin) {
+      return consulta.andWhere(`(${avisosComunes} OR
         (aviso.evento IN (:...avisosAdministracion) AND solicitante.rol = :rolSupervisor))`, {
         avisosAdministracion: AVISOS_ADMINISTRACION,
         rolSupervisor: RolUsuario.SUPERVISOR,
@@ -137,7 +214,9 @@ export class NotificacionesSolicitudesService {
     }
 
     consulta.setParameter("avisosSolicitante", AVISOS_SOLICITANTE);
-    if (usuario.rol === RolUsuario.RESPONSABLE) return consulta.andWhere(`(${cuenta} OR ${propia})`);
+    if (usuario.rol === RolUsuario.RESPONSABLE) {
+      return consulta.andWhere(`(${avisosComunes} OR ${propia})`);
+    }
 
     const asignacionVigente = consulta.subQuery().select("1").from(UsuarioBodega, "asignacion")
       .innerJoin("asignacion.bodega", "area")
@@ -149,7 +228,7 @@ export class NotificacionesSolicitudesService {
 
     return consulta.leftJoin("solicitud.bodegaSolicitante", "bodega")
       .andWhere(`(
-        ${cuenta} OR ${propia} OR aviso.evento = 'abastecimiento' OR
+        ${avisosComunes} OR ${propia} OR aviso.evento = 'abastecimiento' OR
         (aviso.evento IN (:...avisosSupervision) AND solicitante.rol = :rolResponsable AND EXISTS ${asignacionVigente})
       )`, {
         tipoAsignacion: TipoAsignacion.SUPERVISOR,

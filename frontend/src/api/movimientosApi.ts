@@ -9,7 +9,9 @@ export interface MovimientoBackend {
     | "baja"
     | "salida"
     | "ajuste"
-    | "devolucion";
+    | "devolucion"
+    | "prestamo"
+    | "devolucion_prestamo";
   cantidad: number;
   cantidadAnterior: number | null;
   cantidadNueva: number | null;

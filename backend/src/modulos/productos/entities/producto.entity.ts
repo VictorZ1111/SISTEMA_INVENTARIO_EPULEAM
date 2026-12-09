@@ -178,6 +178,27 @@ export class Producto {
   })
   estado!: EstadoProducto;
 
+  @Column({
+    name: "stock_minimo",
+    type: "numeric",
+    precision: 15,
+    scale: 3,
+    nullable: true,
+    transformer: {
+      to: (valor: number | null | undefined) => valor ?? null,
+      from: (valor: string | number | null) =>
+        valor === null || valor === undefined ? null : Number(valor),
+    },
+  })
+  stockMinimo!: number | null;
+
+  @Column({
+    name: "alerta_stock_activa",
+    type: "boolean",
+    default: false,
+  })
+  alertaStockActiva!: boolean;
+
   @CreateDateColumn({
     name: "created_at",
     type: "timestamptz",

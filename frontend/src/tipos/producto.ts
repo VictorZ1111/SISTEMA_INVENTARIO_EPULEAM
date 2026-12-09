@@ -43,5 +43,7 @@ export interface Producto {
   observacion?: string;
 
   estado: EstadoProducto;
+  stockMinimo?: number | null;
+  alertaStockActiva?: boolean;
   fechaRegistro: string;
 }

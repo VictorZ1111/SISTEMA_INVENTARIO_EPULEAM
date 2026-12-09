@@ -1,3 +1,4 @@
+import { PrestamosModule } from "../prestamos/prestamos.module";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { CorreoNotificacionesController } from "./notificaciones/correo-notificaciones.controller";
 import { CorreoNotificacionesInterceptor } from "./notificaciones/correo-notificaciones.interceptor";
@@ -25,6 +26,7 @@ import { UsuariosModule } from "../usuarios/usuarios.module";
 @Module({
   imports: [
     UsuariosModule,
+    PrestamosModule,
     TypeOrmModule.forFeature([
       Solicitud,
       SolicitudDetalle,

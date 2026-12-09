@@ -46,12 +46,20 @@ Los consumibles se controlan por cantidad disponible y unidad de medida. Los no 
 
 - **Responsable → Supervisor.** El Responsable elige una bodega asignada, agrega bienes y revisa el avance desde Solicitudes. El Supervisor atiende desde el stock disponible para esa área.
 - **Supervisor → Administrador.** El Supervisor solicita bienes para su área o genera un abastecimiento vinculado a una solicitud de Responsable. El Administrador entrega desde Inventario General al stock del Supervisor.
-- Los bienes escritos manualmente se registran como requerimientos. Para atenderlos como existencias, se vinculan a un bien registrado del inventario cuando corresponde.
+- Las solicitudes nuevas incluyen bienes del inventario. El historial de solicitudes con bienes registrados manualmente sigue disponible.
 - Una solicitud puede quedar **pendiente**, **parcial**, **atendida** o **rechazada**. En las operaciones que admiten reversa, el sistema conserva el historial y restaura las cantidades según las reglas de la operación. El horario y las excepciones de acceso determinan cuándo se pueden enviar solicitudes.
+
+### Visibilidad y alertas de stock
+
+El Administrador puede activar u ocultar un bien desde **Inventario General**. Supervisor y Responsable consultan únicamente bienes activos. Las bandas automáticas aplican a los consumibles y se calculan por ubicación y en la unidad registrada para el bien: **10–15** próximo a terminarse, **1–3** por terminarse y **0** agotado. Entre **4 y 9** no se emite un aviso de banda. El ciclo se rearma al superar **15**. Cada usuario recibe como máximo un resumen por semana de Ecuador con los bienes dentro de las dos bandas positivas. La edición y la baja de un bien requieren el código del Administrador General.
+
+### Préstamos
+
+Desde **Inventario General → Asignar → Préstamo**, el Administrador puede prestar unidades de un bien no consumible al Supervisor de un área y fijar la fecha prevista de devolución. El Supervisor también puede elegir **Préstamo** al crear una solicitud. Al atenderla, el Administrador fija esa fecha y registra la entrega temporal. Desde **Préstamos**, el Administrador y el Supervisor receptor pueden registrar devoluciones parciales o completas. Las unidades pendientes quedan reservadas y regresan a Inventario General al devolverse. El Administrador puede revertir un préstamo sin devoluciones registradas.
 
 ### Actas y trazabilidad
 
-Las actas se generan a partir de movimientos existentes. El módulo ofrece actas **internas** para entradas en Inventario General, **de recepción** para entregas al Supervisor y **de devolución** para retornos al Inventario General. El archivo Word se genera con la plantilla institucional y los datos registrados. Un movimiento revertido queda en el historial y su acta ya no se puede descargar desde el módulo.
+Las actas se generan a partir de movimientos existentes. El módulo ofrece actas **internas** para entradas en Inventario General, **de recepción** para entregas al Supervisor y **de devolución** para retornos al Inventario General y **de préstamo** para entregas temporales a Supervisores. Cada devolución de un préstamo genera un registro independiente en **Actas → Devolución**. El archivo Word se genera con la plantilla institucional y los datos registrados. Un movimiento revertido queda en el historial y su acta ya no se puede descargar desde el módulo.
 
 ## Estructura del proyecto
 
@@ -178,7 +186,7 @@ Configura los secretos y el código del Administrador General exclusivamente en 
 
 ### Correo de notificaciones
 
-El envío es opcional. Antes de habilitarlo, aplica la migración `1794560000000-CorreoNotificaciones` y configura las variables del proveedor en el backend. Elige `CORREO_PROVEEDOR` y activa `CORREO_HABILITADO=true` cuando el buzón esté listo.
+El envío es opcional. Aplica las migraciones pendientes hasta `1794620000000-AlertasSoloConsumibles` y configura las variables del proveedor en el backend. Elige `CORREO_PROVEEDOR` y activa `CORREO_HABILITADO=true` cuando el buzón esté listo.
 
 | Proveedor | Variables |
 | --- | --- |
@@ -186,7 +194,18 @@ El envío es opcional. Antes de habilitarlo, aplica la migración `1794560000000
 | Microsoft Graph | `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID`, `GRAPH_CLIENT_SECRET` y `GRAPH_REMITENTE`. El registro de Microsoft Entra debe tener permiso de envío para el buzón. |
 | Resend en modo de prueba | `RESEND_API_KEY` y `CORREO_DESTINO_PRUEBA`. El remitente de prueba debe respetar las restricciones de la cuenta de Resend. |
 
-En Vercel, define `CRON_SECRET` en el backend para autenticar la tarea de reintentos configurada en [`backend/vercel.json`](backend/vercel.json). `CORREO_DOMINIO_DESTINO` es opcional y permite limitar el envío a un dominio. Verifica el flujo con una solicitud de prueba y confirma la recepción en el buzón del destinatario.
+Define `CRON_SECRET` en el backend. La tarea diaria de [`backend/vercel.json`](backend/vercel.json) genera los avisos de plazo y el resumen semanal, y procesa la cola de correo. En local puedes llamar a `GET /api/notificaciones/correo/procesar` desde un cliente que envíe `Authorization: Bearer <CRON_SECRET>`. El resultado distingue filas generadas de intentos procesados. Confirma la recepción con una cuenta de prueba antes de habilitar un buzón real para todo el equipo. `CORREO_DOMINIO_DESTINO` permite limitar la entrega a un dominio.
+
+| Aviso | Destinatario |
+| --- | --- |
+| Solicitud nueva o editada | Supervisor asignado si solicita un Responsable. Administradores activos si solicita un Supervisor. |
+| Solicitud atendida, parcial, rechazada, cierre del saldo o atención revertida | Solicitante. |
+| Abastecimiento directo | Supervisor que recibe las existencias. |
+| Cambios de cuenta | Usuario afectado. Incluye código, horario, rol, habilitación, excepción horaria y correo. |
+| Préstamo registrado o revertido | Supervisor custodio. |
+| Devolución parcial o completa | Administrador que emitió el préstamo si devuelve el Supervisor. Supervisor custodio si registra la devolución un Administrador. |
+| Vence hoy o vencido | Supervisor y Administrador que emitió el préstamo con saldo pendiente. |
+| Stock próximo a terminarse, por terminarse, agotado y resumen semanal | Administradores por Inventario General. Supervisores por sus existencias y ubicaciones asignadas. Responsables por su bodega o sucursal asignada. |
 
 ## Cómo contribuir
 

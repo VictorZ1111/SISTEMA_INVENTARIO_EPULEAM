@@ -1,0 +1,664 @@
+/* ==========================================================================
+   CAPA RESPONSIVA INTEGRAL (TABLET <= 1180px, MÓVIL <= 900px, TELÉFONO <= 640px)
+   Usa alta especificidad (html body .layout-principal ...) para vencer las
+   reglas históricas con !important de dashboard.css sin romper escritorio.
+   ========================================================================== */
+
+/* ---------- Escritorio: evita recortes de botones en Movimientos ---------- */
+@media (min-width: 901px) {
+  .movimientos-filtros .campo-desplegable {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  .movimientos-tabla-scroll .acciones-movimientos {
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+  }
+}
+
+/* ---------- Tablet y pantallas medianas (<= 1180px) ---------- */
+@media (max-width: 1180px) {
+  .grid-sucursales-admin {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid-bodegas-admin {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Móvil y tablet pequeña (<= 900px) ---------- */
+@media (max-width: 900px) {
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  html body .layout-principal {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: clip !important;
+  }
+
+  html body .layout-principal .contenido-principal,
+  html body .layout-principal .contenido-principal:has(.seccion-movimientos-admin),
+  html body .layout-principal .contenido-principal:has(.seccion-movimientos-sistema),
+  html body .layout-principal .contenido-principal:has(.pagina-inventario-fija) {
+    flex: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 74px 16px 28px !important;
+    box-sizing: border-box !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  html body .layout-principal .uleam-apartado-contenido,
+  html body .layout-principal .pagina-admin,
+  html body .layout-principal .pagina-responsable,
+  html body .layout-principal .pagina-stock-supervisor,
+  html body .layout-principal .pagina-reportes-compacta,
+  html body .layout-principal .pagina-actas,
+  html body .layout-principal .pagina-inventario-fija,
+  html body .layout-principal .seccion-dashboard,
+  html body .layout-principal .seccion-inventario-fija,
+  html body .layout-principal .seccion-movimientos-admin,
+  html body .layout-principal .seccion-movimientos-sistema,
+  html body .layout-principal .stock-supervisor-seccion,
+  html body .layout-principal .actas-listado,
+  html body .layout-principal .bloque-reportes-compacto {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-x: visible !important;
+  }
+
+  html body .layout-principal .seccion-dashboard,
+  html body .layout-principal .seccion-compacta {
+    margin-top: 16px !important;
+  }
+
+  /* Toast siempre simétrico debajo de la barra móvil (60px) */
+  .toast-sistema-epuleam {
+    top: 70px !important;
+    right: 12px !important;
+    left: 12px !important;
+    max-width: none !important;
+    text-align: center;
+  }
+
+  /* Encabezados de página: título a la izquierda, campana/tema alineados arriba a la derecha */
+  html body .layout-principal .encabezado-pagina,
+  html body .layout-principal .encabezado-inventario-personalizado {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    margin: 0 0 16px 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  html body .layout-principal .encabezado-pagina > div:first-child,
+  html body .layout-principal .encabezado-inventario-personalizado > div:first-child {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  html body .layout-principal .encabezado-pagina h1,
+  html body .layout-principal .encabezado-inventario-personalizado h1 {
+    font-size: 24px !important;
+    line-height: 1.18 !important;
+    letter-spacing: 0.01em !important;
+    margin: 0 0 4px 0 !important;
+    overflow-wrap: break-word;
+  }
+
+  html body .layout-principal .encabezado-pagina p,
+  html body .layout-principal .encabezado-inventario-personalizado p {
+    font-size: 13.5px !important;
+    line-height: 1.4 !important;
+    margin: 0 !important;
+  }
+
+  html body .layout-principal .encabezado-acciones {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+    margin: 0 !important;
+    flex-shrink: 0;
+  }
+
+  html body .layout-principal .inventario-boton-agregar {
+    position: static !important;
+    top: auto !important;
+    margin: 0 !important;
+  }
+
+  /* Encabezados de secciones */
+  html body .layout-principal .seccion-dashboard-header,
+  html body .layout-principal .tabla-card-header,
+  html body .layout-principal .configuracion-categorias-header,
+  html body .layout-principal .stock-supervisor-encabezado,
+  html body .layout-principal .actas-listado-encabezado {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    margin-bottom: 12px !important;
+    width: 100% !important;
+  }
+
+  html body .layout-principal .seccion-dashboard-header h2,
+  html body .layout-principal .actas-listado-encabezado h2 {
+    font-size: 18px !important;
+    line-height: 1.25 !important;
+  }
+
+  html body .layout-principal .seccion-dashboard-header .boton-principal,
+  html body .layout-principal .seccion-dashboard-header .boton-secundario,
+  html body .layout-principal .actas-contador {
+    align-self: flex-start;
+  }
+
+  /* Pestañas y botones de filtro sin márgenes laterales chuecos */
+  html body .layout-principal .pagina-responsable .boton-filtro + .boton-filtro {
+    margin-left: 0 !important;
+  }
+
+  html body .layout-principal .stock-areas-pestanas,
+  html body .layout-principal .solicitudes-bandeja-tabs,
+  html body .layout-principal .actas-pestanas {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    width: 100% !important;
+  }
+
+  /* Cabecera detalle bodega */
+  html body .layout-principal .bodega-detalle-cabecera-card {
+    flex-wrap: wrap;
+    padding: 14px;
+    gap: 12px;
+    margin: 0 !important;
+  }
+
+  /* TODAS las barras de filtros y toolbars: vencen grids !important de dashboard.css */
+  html body .layout-principal .buscador-tabla,
+  html body .layout-principal .usuarios-filtros,
+  html body .layout-principal .solicitudes-filtros,
+  html body .layout-principal .solicitudes-recibidas-filtros,
+  html body .layout-principal .pagina-responsable .solicitudes-rol-filtros,
+  html body .layout-principal .solicitudes-rol-filtros,
+  html body .layout-principal .movimientos-filtros,
+  html body .layout-principal .seccion-movimientos-sistema .movimientos-filtros,
+  html body .layout-principal .responsable-filtros,
+  html body .layout-principal .responsable-filtros-bodega,
+  html body .layout-principal .pagina-responsable .responsable-filtros-bodega-completos,
+  html body .layout-principal .responsable-filtros-bodega-completos,
+  html body .layout-principal .pagina-responsable .responsable-filtros-inventario,
+  html body .layout-principal .responsable-filtros-inventario,
+  html body .layout-principal .pagina-responsable .responsable-filtros-movimientos,
+  html body .layout-principal .responsable-filtros-movimientos,
+  html body .layout-principal .pagina-stock-supervisor .stock-supervisor-filtros,
+  html body .layout-principal .stock-supervisor-filtros,
+  html body .layout-principal .configuracion-categorias-filtros,
+  html body .layout-principal .barra-filtros-inventario,
+  html body .layout-principal .actas-filtros,
+  html body .layout-principal .pagina-reportes-compacta .reportes-toolbar,
+  html body .layout-principal .pagina-reportes-compacta .reportes-inventario-fila .reportes-toolbar,
+  html body .layout-principal .reportes-toolbar,
+  html body .layout-principal .reportes-toolbar-compacta {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Los buscadores ocupan toda la primera fila */
+  html body .layout-principal .buscador-input-contenedor,
+  html body .layout-principal .solicitudes-buscador,
+  html body .layout-principal .pagina-responsable .solicitudes-rol-filtros .solicitudes-rol-buscador,
+  html body .layout-principal .solicitudes-rol-buscador,
+  html body .layout-principal .responsable-buscador,
+  html body .layout-principal .configuracion-categorias-buscador,
+  html body .layout-principal .solicitud-catalogo-busqueda {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+
+  /* Todos los hijos de filtros respetan el ancho de la grilla (sin desbordes) */
+  html body .layout-principal :is(
+    .buscador-tabla,
+    .usuarios-filtros,
+    .solicitudes-filtros,
+    .solicitudes-rol-filtros,
+    .movimientos-filtros,
+    .responsable-filtros,
+    .responsable-filtros-bodega,
+    .responsable-filtros-bodega-completos,
+    .responsable-filtros-inventario,
+    .responsable-filtros-movimientos,
+    .stock-supervisor-filtros,
+    .barra-filtros-inventario,
+    .actas-filtros,
+    .reportes-toolbar
+  ) > * {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .layout-principal .campo-desplegable,
+  html body .layout-principal .campo-desplegable__boton,
+  html body .layout-principal .movimientos-fecha-selector,
+  html body .layout-principal .movimientos-fecha-filtro,
+  html body .layout-principal .selector-periodo-filtro,
+  html body .layout-principal .filtro-select-contenedor {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Reportes: anula grids rígidos de 880px y anchos fijos de 430px */
+  html body .layout-principal .pagina-reportes-compacta .reportes-fila,
+  html body .layout-principal .pagina-reportes-compacta .reportes-inventario-fila,
+  html body .layout-principal .reportes-fila,
+  html body .layout-principal .reportes-inventario-fila,
+  html body .layout-principal .solicitud-distribucion-dos-paneles {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 14px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  html body .layout-principal .pagina-reportes-compacta .reportes-inventario-fila .grid-reportes-uno,
+  html body .layout-principal .pagina-reportes-compacta .grid-reportes-uno {
+    flex: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Grids de tarjetas (2 columnas en tablet/móvil horizontal) */
+  html body .layout-principal .grid-bodegas,
+  html body .layout-principal .grid-sucursales,
+  html body .layout-principal .grid-resumen,
+  html body .layout-principal .grid-reportes,
+  html body .layout-principal .grid-reportes-simple,
+  html body .layout-principal .grid-configuracion,
+  html body .layout-principal .grid-configuracion-reglas,
+  html body .layout-principal .pagina-responsable .responsable-bodegas-admin-grid,
+  html body .layout-principal .responsable-bodegas-admin-grid,
+  html body .layout-principal .pagina-responsable .responsable-sucursales-grid,
+  html body .layout-principal .responsable-sucursales-grid,
+  html body .layout-principal .responsable-resumen {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  html body .layout-principal .tarjeta-inventario-general {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+    padding: 16px !important;
+  }
+
+  html body .layout-principal .actas-panel-filtros {
+    padding: 14px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+
+  /* CRÍTICO: Contenedores de tablas siempre contenidos a 100% con scroll horizontal interno */
+  html body .layout-principal .tabla-card,
+  html body .layout-principal .tabla-inventario-scroll,
+  html body .layout-principal .actas-tabla-scroll {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html body .layout-principal .tabla-contenedor,
+  html body .layout-principal .tabla-scroll-adaptable,
+  html body .layout-principal .tabla-scroll-adaptable .tabla-contenedor,
+  html body .layout-principal .pagina-responsable .tabla-scroll-adaptable,
+  html body .layout-principal .pagina-responsable .tabla-scroll-adaptable .tabla-contenedor,
+  html body .layout-principal .pagina-responsable .tabla-contenedor,
+  html body .layout-principal .solicitudes-tabla-scroll,
+  html body .layout-principal .solicitudes-tabla-scroll .tabla-contenedor,
+  html body .layout-principal .movimientos-tabla-scroll,
+  html body .layout-principal .movimientos-tabla-scroll .tabla-card,
+  html body .layout-principal .movimientos-tabla-scroll .tabla-contenedor,
+  html body .layout-principal .movimientos-tabla-rol-scroll,
+  html body .layout-principal .movimientos-tabla-rol-scroll .tabla-card,
+  html body .layout-principal .movimientos-tabla-rol-scroll .tabla-contenedor,
+  html body .layout-principal .usuarios-tabla-scroll,
+  html body .layout-principal .usuarios-tabla-scroll .tabla-contenedor,
+  html body .layout-principal .stock-supervisor-tabla-scroll,
+  html body .layout-principal .stock-supervisor-tabla-scroll .tabla-contenedor,
+  html body .layout-principal .configuracion-categorias-tabla-scroll,
+  html body .layout-principal .configuracion-categorias-tabla-scroll .tabla-contenedor,
+  html body .layout-principal .solicitud-catalogo-tabla-contenedor,
+  html body .layout-principal .solicitud-formulario-tabla-contenedor,
+  html body .layout-principal .tabla-solicitud-items .tabla-contenedor,
+  html body .layout-principal .tabla-inventario-scroll,
+  html body .layout-principal .actas-tabla-scroll {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Tablas con columnas legibles que se desplazan suavemente dentro de su tarjeta */
+  html body .layout-principal .tabla-contenedor table,
+  html body .layout-principal .solicitudes-tabla-scroll .tabla-contenedor table,
+  html body .layout-principal .movimientos-tabla-scroll .tabla-contenedor table,
+  html body .layout-principal .movimientos-tabla-rol-scroll .tabla-contenedor table,
+  html body .layout-principal .pagina-responsable .tabla-contenedor table,
+  html body .layout-principal .tabla-inventario-scroll table {
+    table-layout: auto !important;
+    width: 100% !important;
+    min-width: 680px !important;
+  }
+
+  html body .layout-principal .movimientos-tabla-scroll .tabla-contenedor :is(th, td),
+  html body .layout-principal .movimientos-tabla-rol-scroll .tabla-contenedor :is(th, td),
+  html body .layout-principal .solicitudes-tabla-scroll .tabla-contenedor table :is(th, td) {
+    width: auto !important;
+    padding: 12px 10px !important;
+    font-size: 13.5px !important;
+  }
+
+  /* Modales con márgenes uniformes */
+  .modal-fondo,
+  .actas-modal-fondo,
+  .consumo-modal-fondo {
+    padding: 10px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  .modal-contenedor,
+  .modal-contenedor.ficha-informacion,
+  .modal-contenedor.ficha-informacion-amplio,
+  .modal-contenedor.usuario-detalle-modal,
+  .modal-contenedor.inventario-detalle-modal,
+  .modal-contenedor.modal-producto-compacto,
+  .modal-contenedor.modal-distribucion-compacto,
+  .modal-contenedor.modal-usuario-compacto,
+  .modal-responsable-solicitud.modal-solicitud-catalogo,
+  .consumo-modal,
+  .actas-modal {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 20px) !important;
+    margin: 0 auto !important;
+    border-radius: 16px !important;
+  }
+
+  .modal-header,
+  .ficha-informacion .ficha-informacion-header,
+  .modal-distribucion-compacto .modal-header,
+  .modal-detalle-producto .modal-header {
+    padding: 14px 16px 12px !important;
+    gap: 10px !important;
+  }
+
+  .modal-header h2 {
+    font-size: 18px !important;
+  }
+
+  .formulario-modal,
+  .modal-producto-compacto .formulario-modal,
+  .modal-distribucion-compacto .formulario-modal,
+  .modal-usuario-compacto .usuario-form-layout,
+  .modal-solicitud-atencion .solicitud-atencion-contenido,
+  .ficha-informacion .ficha-informacion-contenido,
+  .usuario-detalle-modal .usuario-detalle-contenido,
+  .inventario-detalle-modal .inventario-detalle-contenido,
+  .consumo-formulario {
+    padding: 14px 16px 16px !important;
+  }
+
+  .modal-acciones,
+  .modal-usuario-compacto .modal-acciones-usuario,
+  .usuarios-confirmacion .modal-acciones,
+  .usuario-confirmacion-modal .modal-acciones {
+    padding: 12px 16px 14px !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .modal-peligro-bloque {
+    padding: 14px 16px 8px;
+  }
+
+  /* Popups y calendarios contenidos dentro del teléfono */
+  .movimientos-calendario,
+  .reportes-periodo-calendario,
+  .selector-periodo-filtro__panel,
+  .selector-hora-epuleam__menu,
+  .notificaciones-panel {
+    max-width: calc(100vw - 24px) !important;
+  }
+}
+
+/* ---------- Teléfonos verticales (<= 640px) ---------- */
+@media (max-width: 640px) {
+  html body .layout-principal .contenido-principal,
+  html body .layout-principal .contenido-principal:has(.seccion-movimientos-admin),
+  html body .layout-principal .contenido-principal:has(.seccion-movimientos-sistema),
+  html body .layout-principal .contenido-principal:has(.pagina-inventario-fija) {
+    padding: 72px 14px 24px !important;
+  }
+
+  html body .layout-principal .encabezado-pagina h1,
+  html body .layout-principal .encabezado-inventario-personalizado h1 {
+    font-size: 21px !important;
+  }
+
+  /* Todas las barras de filtros pasan a 1 columna limpia */
+  html body .layout-principal .buscador-tabla,
+  html body .layout-principal .usuarios-filtros,
+  html body .layout-principal .solicitudes-filtros,
+  html body .layout-principal .solicitudes-recibidas-filtros,
+  html body .layout-principal .pagina-responsable .solicitudes-rol-filtros,
+  html body .layout-principal .solicitudes-rol-filtros,
+  html body .layout-principal .movimientos-filtros,
+  html body .layout-principal .seccion-movimientos-sistema .movimientos-filtros,
+  html body .layout-principal .responsable-filtros,
+  html body .layout-principal .responsable-filtros-bodega,
+  html body .layout-principal .pagina-responsable .responsable-filtros-bodega-completos,
+  html body .layout-principal .responsable-filtros-bodega-completos,
+  html body .layout-principal .pagina-responsable .responsable-filtros-inventario,
+  html body .layout-principal .responsable-filtros-inventario,
+  html body .layout-principal .pagina-responsable .responsable-filtros-movimientos,
+  html body .layout-principal .responsable-filtros-movimientos,
+  html body .layout-principal .pagina-stock-supervisor .stock-supervisor-filtros,
+  html body .layout-principal .stock-supervisor-filtros,
+  html body .layout-principal .configuracion-categorias-filtros,
+  html body .layout-principal .barra-filtros-inventario,
+  html body .layout-principal .actas-filtros,
+  html body .layout-principal .pagina-reportes-compacta .reportes-toolbar,
+  html body .layout-principal .pagina-reportes-compacta .reportes-inventario-fila .reportes-toolbar,
+  html body .layout-principal .reportes-toolbar,
+  html body .layout-principal .reportes-toolbar-compacta {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 9px !important;
+  }
+
+  /* Todas las grillas de tarjetas, detalles y formularios a 1 columna limpia */
+  html body .layout-principal .grid-bodegas-admin,
+  html body .layout-principal .grid-sucursales-admin,
+  html body .layout-principal .grid-bodegas,
+  html body .layout-principal .grid-sucursales,
+  html body .layout-principal .grid-resumen,
+  html body .layout-principal .grid-reportes,
+  html body .layout-principal .grid-reportes-simple,
+  html body .layout-principal .grid-configuracion,
+  html body .layout-principal .grid-configuracion-reglas,
+  html body .layout-principal .pagina-responsable .responsable-bodegas-admin-grid,
+  html body .layout-principal .responsable-bodegas-admin-grid,
+  html body .layout-principal .pagina-responsable .responsable-sucursales-grid,
+  html body .layout-principal .responsable-sucursales-grid,
+  html body .layout-principal .responsable-resumen,
+  .grid-cambio-codigo-usuario,
+  .grid-formulario,
+  .grid-formulario-compacto,
+  .grid-formulario-asignacion,
+  .grid-formulario-categoria,
+  .grid-formulario-editar-producto,
+  .grid-formulario-producto-unificado,
+  .grid-formulario-responsable,
+  .grid-usuario-compacto,
+  .detalle-movimiento-grid,
+  .detalle-reversion-grid,
+  .detalle-solicitud-grid,
+  .detalle-solicitud-grid-mejorada,
+  .detalle-solicitud-grid-gestion,
+  .detalle-usuario-grid,
+  .stock-supervisor-detalle-grid,
+  .stock-supervisor-accion-grid,
+  .consumo-resumen,
+  .resumen-logica-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html body .layout-principal .pagina-reportes-compacta .tarjeta-reporte-simple,
+  html body .layout-principal .tarjeta-reporte-simple {
+    grid-template-columns: 40px minmax(0, 1fr) !important;
+    gap: 10px !important;
+    padding: 14px !important;
+  }
+
+  html body .layout-principal .tarjeta-reporte-simple .boton-secundario {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+  }
+
+  html body .layout-principal .seccion-dashboard-header .boton-principal,
+  html body .layout-principal .encabezado-inventario-personalizado .inventario-boton-agregar {
+    width: 100%;
+    justify-content: center;
+  }
+
+  html body .layout-principal .bodega-detalle-cabecera-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  html body .layout-principal .bodega-detalle-cabecera-card > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .modal-acciones {
+    justify-content: stretch !important;
+  }
+
+  .modal-acciones > button {
+    flex: 1 1 calc(50% - 6px);
+    justify-content: center;
+  }
+
+  /* Tarjetas compactas y uniformes */
+  html body .layout-principal .tarjeta-bodega-admin,
+  html body .layout-principal .tarjeta-bodega-admin--sucursal {
+    min-height: 112px;
+    padding: 14px;
+  }
+
+  /* Calendario centrado dentro de la pantalla del teléfono */
+  .movimientos-calendario {
+    max-width: calc(100vw - 24px) !important;
+    min-width: 0 !important;
+  }
+
+  /* Login en teléfonos pequeños */
+  .pantalla-login {
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .login-panel-formulario {
+    min-height: 100dvh;
+    padding: 68px 16px 28px;
+  }
+
+  .login-boton-tema {
+    top: 14px;
+    left: 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  html body .layout-principal .contenido-principal,
+  html body .layout-principal .contenido-principal:has(.seccion-movimientos-admin),
+  html body .layout-principal .contenido-principal:has(.seccion-movimientos-sistema),
+  html body .layout-principal .contenido-principal:has(.pagina-inventario-fija) {
+    padding: 70px 12px 22px !important;
+  }
+
+  .modal-acciones > button {
+    flex: 1 1 100%;
+  }
+
+  html body .layout-principal .tabla-contenedor table,
+  html body .layout-principal .solicitudes-tabla-scroll .tabla-contenedor table,
+  html body .layout-principal .movimientos-tabla-scroll .tabla-contenedor table,
+  html body .layout-principal .movimientos-tabla-rol-scroll .tabla-contenedor table,
+  html body .layout-principal .pagina-responsable .tabla-contenedor table,
+  html body .layout-principal .tabla-inventario-scroll table {
+    min-width: 580px !important;
+  }
+}

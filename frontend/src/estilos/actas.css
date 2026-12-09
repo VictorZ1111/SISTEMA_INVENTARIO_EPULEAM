@@ -43,7 +43,7 @@
   max-height: clamp(350px, calc(100dvh - 350px), 640px);
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 14px;
@@ -141,3 +141,15 @@
 /* Actas: ambos formatos descargables dentro de la misma celda Acciones. */
 .actas-acciones-documentos { display:flex; align-items:center; justify-content:center; gap:7px; }
 .actas-tabla th:last-child, .actas-tabla td:last-child { width:110px; text-align:center; }
+
+.actas-filtros-busqueda {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-bottom: .8rem;
+}
+
+.actas-filtros-busqueda .buscador-input-contenedor {
+  flex: 1;
+  min-width: 0;
+}

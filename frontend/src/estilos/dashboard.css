@@ -1901,7 +1901,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
   max-height: 320px;
   overflow-y: auto;
   overflow-x: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .seccion-inventario-bodega .tabla-contenedor thead th {
@@ -2113,7 +2113,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 
 .movimientos-tabla-scroll .tabla-contenedor {
   max-height: calc(100vh - 300px);
-  min-height: 340px;
+  min-height: 0;
   overflow: auto;
 }
 
@@ -2455,11 +2455,11 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 }
 
 .pagina-reportes-compacta .encabezado-pagina {
-  margin-bottom: 8px;
+  margin-bottom: 24px;
 }
 
 .pagina-reportes-compacta .encabezado-pagina h1 {
-  margin-bottom: 3px;
+  margin-bottom: 6px;
 }
 
 .pagina-reportes-compacta .encabezado-pagina p {
@@ -2467,7 +2467,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 }
 
 .pagina-reportes-compacta .reportes-panel {
-  margin-top: 8px;
+  margin-top: 0;
 }
 
 .pagina-reportes-compacta .reportes-panel-compacto {
@@ -3012,9 +3012,9 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 
 .configuracion-categorias-tabla-scroll .tabla-contenedor {
   max-height: calc(100vh - 330px);
-  min-height: 300px;
+  min-height: 0;
   overflow: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .configuracion-categorias-tabla-scroll .tabla-contenedor thead th {
@@ -3124,7 +3124,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
   max-height: 270px;
   overflow-y: auto;
   overflow-x: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .modal-solicitud-atencion .tabla-solicitud-atencion thead th {
@@ -3166,10 +3166,10 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 
 .solicitudes-tabla-scroll .tabla-contenedor {
   max-height: calc(100vh - 330px);
-  min-height: 300px;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .solicitudes-tabla-scroll .tabla-contenedor thead th {
@@ -3540,10 +3540,10 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 
 .usuarios-tabla-scroll .tabla-contenedor {
   max-height: calc(100vh - 300px);
-  min-height: 320px;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .usuarios-tabla-scroll .tabla-contenedor thead th {
@@ -3837,15 +3837,15 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 
 .responsable-tabla-scroll .tabla-contenedor {
   max-height: calc(100vh - 300px);
-  min-height: 350px;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .responsable-tabla-panel .tabla-contenedor {
   max-height: 270px;
-  min-height: 210px;
+  min-height: 0;
 }
 
 .modal-responsable-solicitud {
@@ -4181,10 +4181,10 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
 
 .pagina-responsable .responsable-inventario-tabla .tabla-contenedor {
   max-height: 330px !important;
-  min-height: 230px !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
   overflow-x: auto !important;
-  scrollbar-gutter: stable !important;
+  scrollbar-gutter: auto !important;
 }
 
 .pagina-responsable .responsable-inventario-tabla thead th {
@@ -4637,7 +4637,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
   max-height: 420px !important;
   overflow-y: auto !important;
   overflow-x: auto !important;
-  scrollbar-gutter: stable !important;
+  scrollbar-gutter: auto !important;
 }
 
 .responsable-tabla-ajustada .tabla-card {
@@ -4689,7 +4689,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
   max-height: 420px !important;
   overflow-y: auto !important;
   overflow-x: auto !important;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .inventario-bodega-tabla-ajustada .tabla-contenedor thead th {
@@ -4764,7 +4764,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
   max-height: 260px !important;
   overflow-y: auto !important;
   overflow-x: auto !important;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
 }
 
 .modal-solicitud-atencion .tabla-solicitud-atencion table {
@@ -5404,7 +5404,7 @@ table.tabla-con-acciones > tbody > tr > td:last-child > .acciones-tabla > .boton
   max-height: 420px !important;
   overflow-y: auto !important;
   overflow-x: auto !important;
-  scrollbar-gutter: stable !important;
+  scrollbar-gutter: auto !important;
 }
 
 .movimientos-tabla-scroll .tabla-contenedor table {
@@ -6035,7 +6035,7 @@ textarea,
   max-height: 430px !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
-  scrollbar-gutter: stable !important;
+  scrollbar-gutter: auto !important;
 }
 
 .pagina-responsable .responsable-tabla-scroll .tabla-contenedor:has(tbody tr:nth-child(6)) thead th {
@@ -6291,7 +6291,7 @@ textarea,
   max-height: 420px !important;
   overflow-x: auto !important;
   overflow-y: auto !important;
-  scrollbar-gutter: stable !important;
+  scrollbar-gutter: auto !important;
 }
 
 .stock-supervisor-tabla-scroll .tabla-contenedor table {
@@ -6545,7 +6545,7 @@ textarea,
 }
 
 .stock-supervisor-aviso-devolucion {
-  margin-top: 16px;
+  margin: 16px 0;
   padding: 12px 14px;
   border: 1px solid #ddd6fe;
   border-radius: 10px;
@@ -7928,10 +7928,10 @@ textarea,
 
 .movimientos-tabla-rol-scroll .tabla-contenedor {
   max-height: calc(100vh - 300px) !important;
-  min-height: 340px !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
-  scrollbar-gutter: stable !important;
+  scrollbar-gutter: auto !important;
 }
 
 .movimientos-tabla-rol-scroll .tabla-contenedor thead th {
@@ -8866,3 +8866,14 @@ textarea,
 }
 .solicitud-manual-fila .input-cantidad-tabla { background:#fff; }
 .solicitud-manual-fila strong { font-weight:600; }
+
+.solicitud-modalidad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .85rem;
+  align-items: start;
+}
+
+.solicitud-modalidad-grid .solicitud-bodega-formulario { grid-column: auto; }
+
+.movimientos-calendario__dia:disabled { opacity: .4; cursor: not-allowed; }

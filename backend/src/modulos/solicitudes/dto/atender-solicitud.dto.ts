@@ -1,6 +1,8 @@
 import {
   ArrayMinSize,
   IsArray,
+  IsDateString,
+  Matches,
   IsOptional,
   IsString,
   MaxLength,
@@ -11,6 +13,11 @@ import { Type } from "class-transformer";
 import { AtenderSolicitudDetalleDto } from "./atender-solicitud-detalle.dto";
 
 export class AtenderSolicitudDto {
+  @IsOptional()
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  fechaPrevista?: string;
+
   @IsArray({
     message: "Los detalles de atención deben enviarse en una lista.",
   })

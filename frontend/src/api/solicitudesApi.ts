@@ -1,7 +1,8 @@
-import type { ProductoNoCatalogadoSolicitud } from "../tipos/solicitud";
+import type { ModalidadSolicitud, ProductoNoCatalogadoSolicitud } from "../tipos/solicitud";
 import { clienteApi } from "./clienteApi";
 
 export interface SolicitudBackend {
+  modalidad?: ModalidadSolicitud;
   id: string;
   codigo: string;
   estado: "pendiente" | "parcial" | "atendida" | "rechazada";
@@ -46,6 +47,7 @@ export interface ProductoNoCatalogadoPayload {
 }
 
 export interface CrearSolicitudPayload {
+  modalidad?: ModalidadSolicitud;
   solicitudBaseId?: string;
   bodegaSolicitanteId: string;
   observacionSolicitante?: string;
@@ -57,6 +59,7 @@ export interface CrearSolicitudPayload {
 }
 
 export interface AtenderSolicitudPayload {
+  fechaPrevista?: string;
   detalles: Array<{
     detalleId: string;
     cantidadEntregada: number;

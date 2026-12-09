@@ -5,7 +5,9 @@ export type TipoMovimiento =
   | "baja"
   | "salida"
   | "ajuste"
-  | "devolucion";
+  | "devolucion"
+  | "prestamo"
+  | "devolucion_prestamo";
 
 export interface Movimiento {
   id: string | number;

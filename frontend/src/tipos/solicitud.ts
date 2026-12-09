@@ -46,7 +46,10 @@ export interface ProductoNoCatalogadoSolicitud {
   nombreProductoVinculado?: string | null;
 }
 
+export type ModalidadSolicitud = "transferencia" | "prestamo";
+
 export interface Solicitud {
+  modalidad?: ModalidadSolicitud;
   id: string | number;
   codigo?: string;
   /** Si existe, esta solicitud de Supervisor abastece un pedido de Responsable. */
