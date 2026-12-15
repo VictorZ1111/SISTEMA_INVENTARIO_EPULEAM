@@ -82,6 +82,7 @@ export interface ReporteMovimientoItem {
   productoId: string | null;
   codigo: string | null;
   producto: string;
+  marca: string | null;
   unidad: string | null;
   origen: string;
   destino: string;
@@ -161,6 +162,31 @@ export class ReportesService {
     @InjectRepository(UsuarioBodega)
     private readonly asignacionesRepository: Repository<UsuarioBodega>,
   ) {}
+
+  async numerarReporte(): Promise<{ numero: string }> {
+    const [fila] = await this.movimientosRepository.manager.query<{ numero: string }[]>(
+      "SELECT nextval('numero_reporte_seq')::text AS numero",
+    );
+    return { numero: `REP-${fila.numero.padStart(6, "0")}` };
+  }
+
+  async numerarActa(registroId: string): Promise<{ numero: string }> {
+    return this.movimientosRepository.manager.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`acta:${registroId}`]);
+      const [existente] = await tx.query<{ numero: string }[]>(
+        "SELECT numero::text FROM numeros_actas WHERE registro_id = $1", [registroId],
+      );
+      if (existente) return { numero: `ACT-${existente.numero.padStart(6, "0")}` };
+      const [nueva] = await tx.query<{ numero: string }[]>(`
+        INSERT INTO numeros_actas (registro_id) SELECT $1
+        WHERE EXISTS (SELECT 1 FROM movimientos WHERE id = $1)
+           OR EXISTS (SELECT 1 FROM prestamos WHERE id = $1)
+        RETURNING numero::text
+      `, [registroId]);
+      if (!nueva) throw new NotFoundException("El registro del acta no existe.");
+      return { numero: `ACT-${nueva.numero.padStart(6, "0")}` };
+    });
+  }
 
   async generarInventario(
     filtros: FiltrarReporteDto,
@@ -734,6 +760,7 @@ export class ReportesService {
       productoId: producto?.id ?? null,
       codigo: producto?.codigo ?? null,
       producto: producto?.nombre ?? "Sin producto",
+      marca: producto?.marca ?? null,
       unidad: producto?.unidad ?? null,
       origen: this.obtenerNombreBodegaMovimientoReporte(
         movimiento.bodegaOrigen,

@@ -3,6 +3,7 @@ import type { EntityManager } from "typeorm";
 import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import { normalizarNombre } from "../../utilidades/normalizar-nombre";
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -178,7 +179,6 @@ export class ProductosService {
     dto: CrearProductoDto,
     actor: UsuarioAutenticado,
   ): Promise<ProductoPublico> {
-    await this.validarCodigoDisponible(dto.codigo);
     await this.validarCategoriaActiva(dto.categoriaId);
 
     const nombre = this.obtenerNombrePrincipal(
@@ -217,9 +217,7 @@ export class ProductosService {
         dto.custodioActual,
       ),
       procedencia: this.normalizarTextoOpcional(dto.procedencia),
-      codigoUleam:
-        this.normalizarTextoOpcional(dto.codigoUleam) ??
-        this.normalizarCodigo(dto.codigo),
+      codigoUleam: this.normalizarCodigo(dto.codigoUleam, "ULEAM"),
       unidad: this.normalizarTexto(dto.unidad, "Unidad"),
       observacion: this.normalizarTextoOpcional(dto.observacion),
       fechaRegistro:
@@ -231,7 +229,10 @@ export class ProductosService {
       alertaStockActiva: false,
     });
 
-    const cantidadInicial = dto.cantidad ?? 0;
+    const cantidadInicial = dto.cantidad ?? (tipoProducto === TipoProducto.NO_CONSUMIBLE ? 1 : 0);
+    if (tipoProducto === TipoProducto.NO_CONSUMIBLE && cantidadInicial !== 1) {
+      throw new BadRequestException("Un bien no consumible debe registrarse con una sola unidad.");
+    }
 
     const productoId = await this.dataSource.transaction(
       async (administrador) => {
@@ -287,7 +288,7 @@ export class ProductosService {
                 cantidad: cantidadInicial,
                 cantidadAnterior: 0,
                 cantidadNueva: cantidadInicial,
-                observacion: `Registro inicial del producto ${guardado.codigo} - ${guardado.nombre}.`,
+                observacion: `Registro inicial del producto ${guardado.nombre}.`,
                 modulo: "productos",
                 accion: "entrada_inicial",
                 registroId: guardado.id,
@@ -334,7 +335,6 @@ export class ProductosService {
       }
 
       if (dto.codigo !== undefined) {
-        await this.validarCodigoDisponible(dto.codigo, id);
         producto.codigo = this.normalizarCodigo(dto.codigo);
       }
 
@@ -408,11 +408,9 @@ export class ProductosService {
         "procedencia",
         dto.procedencia,
       );
-      this.actualizarCampoOpcional(
-        producto,
-        "codigoUleam",
-        dto.codigoUleam,
-      );
+      if (dto.codigoUleam !== undefined) {
+        producto.codigoUleam = this.normalizarCodigo(dto.codigoUleam, "ULEAM");
+      }
       if (dto.unidad !== undefined && dto.unidad !== producto.unidad) {
         const permite = await validarCantidadUnidad(administrador, dto.unidad, 0);
         if (!permite) {
@@ -506,7 +504,7 @@ export class ProductosService {
         cantidad: redondearCantidad(Math.abs(dto.cantidad - cantidadAnterior)),
         cantidadAnterior,
         cantidadNueva: dto.cantidad,
-        observacion: `Edición del producto ${producto.codigo} - ${producto.nombre}. Stock: ${cantidadAnterior} → ${dto.cantidad}.`,
+        observacion: `Edición del producto ${producto.nombre}. Stock: ${cantidadAnterior} → ${dto.cantidad}.`,
         modulo: "productos",
         accion: "editar",
         registroId: producto.id,
@@ -521,7 +519,7 @@ export class ProductosService {
         cantidad: 0,
         cantidadAnterior: null,
         cantidadNueva: null,
-        observacion: `Edición del producto ${producto.codigo} - ${producto.nombre}.`,
+        observacion: `Edición del producto ${producto.nombre}.`,
         modulo: "productos",
         accion: "editar",
         registroId: producto.id,
@@ -575,7 +573,7 @@ export class ProductosService {
         cantidad: 0,
         cantidadAnterior: null,
         cantidadNueva: null,
-        observacion: `${activar ? "Activación" : "Inactivación"} del producto ${producto.codigo} - ${producto.nombre}.`,
+        observacion: `${activar ? "Activación" : "Inactivación"} del producto ${producto.nombre}.`,
         modulo: "productos",
         accion: activar ? "activar" : "inactivar",
         registroId: producto.id,
@@ -618,18 +616,37 @@ export class ProductosService {
 
       const motivo =
         this.normalizarTextoOpcional(dto.observacion) ??
-        `Baja del producto ${producto.codigo} - ${producto.nombre}.`;
+        `Baja del producto ${producto.nombre}.`;
 
-      const existenciasProducto = await existencias.find({
-        where: {
-          productoId: producto.id,
-        },
-      });
+      if ((dto.cantidad === undefined) !== (dto.bodegaId === undefined)) {
+        throw new ConflictException("Indica la cantidad y la bodega de la baja.");
+      }
 
-      for (const existencia of existenciasProducto) {
-        if (existencia.cantidad <= 0) {
-          continue;
-        }
+      const existenciasProducto = await existencias.createQueryBuilder("existencia")
+        .setLock("pessimistic_write")
+        .where("existencia.productoId = :productoId", { productoId: producto.id })
+        .orderBy("existencia.bodegaId", "ASC")
+        .getMany();
+      const existenciasAfectadas = dto.bodegaId
+        ? existenciasProducto.filter(({ bodegaId }) => bodegaId === dto.bodegaId)
+        : existenciasProducto;
+      if (dto.cantidad !== undefined && (existenciasAfectadas[0]?.cantidad ?? 0) < dto.cantidad) {
+        throw new ConflictException("La cantidad a dar de baja supera las existencias disponibles en la bodega.");
+      }
+      if (dto.cantidad !== undefined) {
+        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
+      }
+
+      const cantidadSolicitada = dto.cantidad;
+      const quedanExistencias = cantidadSolicitada !== undefined
+        && existenciasProducto.some(existencia => existencia.bodegaId === dto.bodegaId
+          ? existencia.cantidad > cantidadSolicitada
+          : existencia.cantidad > 0);
+
+      for (const existencia of existenciasAfectadas) {
+        if (existencia.cantidad <= 0) continue;
+        const cantidad = dto.cantidad ?? existencia.cantidad;
+        const saldo = redondearCantidad(existencia.cantidad - cantidad);
 
         await movimientos.save(
           movimientos.create({
@@ -641,18 +658,23 @@ export class ProductosService {
             solicitudId: null,
             solicitudDetalleId: null,
             movimientoOriginalId: null,
-            cantidad: existencia.cantidad,
+            cantidad,
             cantidadAnterior: existencia.cantidad,
-            cantidadNueva: 0,
+            cantidadNueva: saldo,
             observacion: motivo,
             modulo: "productos",
-            accion: "baja",
+            accion: quedanExistencias ? "baja_parcial" : "baja",
             registroId: producto.id,
           }),
         );
 
-        existencia.cantidad = 0;
+        existencia.cantidad = saldo;
         await existencias.save(existencia);
+      }
+
+      if (quedanExistencias) {
+        await evaluarAlertaStockInventarioGeneral(administrador, producto.id);
+        return;
       }
 
       producto.estado = EstadoProducto.INACTIVO;
@@ -664,7 +686,7 @@ export class ProductosService {
 
     return {
       message:
-        "Producto dado de baja correctamente. El historial se conserva.",
+        "Baja registrada correctamente. El historial se conserva.",
     };
   }
 
@@ -700,29 +722,6 @@ export class ProductosService {
     if (producto.estadoBien === EstadoBienProducto.BAJA) {
       throw new ConflictException(
         "No se puede editar un producto dado de baja. Para recuperarlo, revierta el movimiento de baja dentro del tiempo permitido.",
-      );
-    }
-  }
-
-  private async validarCodigoDisponible(
-    codigo: string,
-    idExcluido?: string,
-  ): Promise<void> {
-    const consulta = this.productosRepository
-      .createQueryBuilder("producto")
-      .where("LOWER(TRIM(producto.codigo)) = :codigo", {
-        codigo: this.normalizarCodigo(codigo).toLowerCase(),
-      });
-
-    if (idExcluido) {
-      consulta.andWhere("producto.id <> :idExcluido", {
-        idExcluido,
-      });
-    }
-
-    if ((await consulta.getCount()) > 0) {
-      throw new ConflictException(
-        "Ya existe un producto con ese código.",
       );
     }
   }
@@ -808,9 +807,10 @@ export class ProductosService {
     return normalizarNombre(valor);
   }
 
-  private normalizarCodigo(codigo: string): string {
-    // Preserva las mayúsculas/minúsculas ingresadas. La unicidad se comprueba sin distinguir el caso.
-    return codigo.trim();
+  private normalizarCodigo(codigo: string, campo = "del bien"): string {
+    const valor = codigo?.trim();
+    if (!valor) throw new BadRequestException(`El código ${campo} es obligatorio.`);
+    return valor;
   }
 
   private normalizarTexto(

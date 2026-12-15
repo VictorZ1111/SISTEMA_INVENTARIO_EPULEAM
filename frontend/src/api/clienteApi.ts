@@ -1,9 +1,22 @@
 import axios from "axios";
 
+export const EVENTO_ESTADO_SERVIDOR = "epuleam:estado-servidor";
+let servidorDisponible = navigator.onLine;
+export const consultarEstadoServidor = () => servidorDisponible;
+
+function anunciarEstadoServidor(disponible: boolean) {
+  if (servidorDisponible === disponible) return;
+  servidorDisponible = disponible;
+  window.dispatchEvent(new Event(EVENTO_ESTADO_SERVIDOR));
+}
+
+window.addEventListener("offline", () => anunciarEstadoServidor(false));
+
 export const STORAGE_TOKEN = "epuleam_token";
 
 export const clienteApi = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:3000/api",
+  timeout: 8000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -23,10 +36,12 @@ clienteApi.interceptors.request.use((configuracion) => {
 // español se conservan; no se exponen SQL, tablas, rutas ni restricciones de BD.
 clienteApi.interceptors.response.use(
   (respuesta) => {
+    anunciarEstadoServidor(true);
     return respuesta;
   },
   (error: unknown) => {
-    if (axios.isAxiosError(error)) {
+    if (axios.isAxiosError(error) && !axios.isCancel(error)) {
+      if (!error.response || [502, 503, 504].includes(error.response.status)) anunciarEstadoServidor(false);
       if (!error.response) {
         error.message = "No se pudo conectar con el servidor. Comprueba tu conexión e inténtalo nuevamente.";
       } else {

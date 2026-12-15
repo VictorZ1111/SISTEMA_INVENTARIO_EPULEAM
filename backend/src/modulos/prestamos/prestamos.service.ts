@@ -1,3 +1,4 @@
+import { exigirBienSinPrestamo } from "./prestamo-pendiente";
 import { registrarAvisoPrestamo } from "../solicitudes/notificaciones/avisos-programados";
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { DataSource, type EntityManager } from "typeorm";
@@ -85,13 +86,18 @@ export class PrestamosService {
       throw new ConflictException("Solo se pueden prestar bienes no consumibles activos.");
     }
 
+    await exigirBienSinPrestamo(m, producto.id);
+
     const bodegas = m.getRepository(Bodega);
     const origen = await bodegas.findOneBy({ tipo: TipoBodega.INVENTARIO_GENERAL, estado: EstadoBodega.ACTIVA });
     const destino = await bodegas.findOneBy({ id: dto.bodegaId, tipo: TipoBodega.PRINCIPAL, estado: EstadoBodega.ACTIVA });
     if (!origen || !destino) throw new ConflictException("Selecciona un área activa para el préstamo.");
 
     const stocks = await bodegas.find({
-      where: { tipo: TipoBodega.STOCK_SUPERVISOR, bodegaPadreId: destino.id, estado: EstadoBodega.ACTIVA },
+      where: {
+        tipo: TipoBodega.STOCK_SUPERVISOR, bodegaPadreId: destino.id, estado: EstadoBodega.ACTIVA,
+        ...(solicitud && { supervisorId: solicitud.supervisorId }),
+      },
       relations: { supervisor: true },
     });
     const supervisores = stocks.map(({ supervisor }) => supervisor).filter(

@@ -1,3 +1,4 @@
+import { ocultarReferenciaSolicitud } from "./referenciasInternas";
 /**
  * Generación de actas Word a partir de las plantillas maestras aprobadas.
  * La maquetación, el logotipo y las franjas son los originales del DOCX.
@@ -12,7 +13,7 @@ export const RECEPTORA_INTERNA = "Ing. Irma Velásquez Bravo";
 const CARGO_RECEPTORA_INTERNA = "Gerente General";
 
 interface DatosActaBase {
-  id: string;
+  numero: string;
   fecha: string;
   codigo: string | null;
   bien: string;
@@ -23,7 +24,6 @@ interface DatosActaBase {
   observacion: string;
   entregante: string;
   receptor?: string | null;
-  referencia?: string | null;
   atributos?: {
     serie: string | null;
     modelo: string | null;
@@ -109,21 +109,19 @@ function usaTablaDetallada(tipo: DatosActaWord["tipo"]) {
 
 function reemplazarTextosDocumentales(xml: string, datos: DatosActaWord): string {
   const { tipo, entregante } = datos;
-  const { anio } = fechaDocumento(datos.fecha);
   const origen = datos.origen?.trim() || "[Origen por completar]";
   const destino = datos.destino?.trim() || "[Destino por completar]";
   const receptor = tipo === "interna" ? RECEPTORA_INTERNA : datos.receptor?.trim() || "[Nombre de quien recibe]";
   const cargoEntrega = tipo === "interna" ? "Custodio de Administración General" : tipo === "devolucion" ? "Supervisor" : "Administrador";
   const cargoRecepcion = tipo === "interna" ? CARGO_RECEPTORA_INTERNA : tipo === "devolucion" ? "Administrador" : "Supervisor";
   const titulo = TITULOS[tipo];
-  const referencia = datos.referencia?.trim();
-  const novedad = datos.observacion?.trim() || "[Observaciones por completar]";
+  const novedad = ocultarReferenciaSolicitud(datos.observacion ?? "") || "[Observaciones por completar]";
   let firmaDetallada = 0;
   const propositos: Record<DatosActaWord["tipo"], string> = {
     interna: `Se deja constancia del ingreso de los bienes detallados a ${destino}. El control de custodia corresponde a Administración General.`,
-    recepcion: `Se deja constancia de la entrega efectiva de los bienes detallados desde ${origen} a ${destino}.${referencia ? ` Solicitud de referencia ${referencia}.` : ""}`,
-    devolucion: `Se deja constancia de la devolución de los bienes detallados desde ${origen} a ${destino}.${referencia ? ` Referencia ${referencia}.` : ""}`,
-    prestamo: `Primera. Objeto. Se entregan en calidad de préstamo los bienes detallados desde ${origen} a ${destino}.${referencia ? ` Referencia del préstamo ${referencia}.` : ""}`,
+    recepcion: `Se deja constancia de la entrega efectiva de los bienes detallados desde ${origen} a ${destino}.`,
+    devolucion: `Se deja constancia de la devolución de los bienes detallados desde ${origen} a ${destino}.`,
+    prestamo: `Primera. Objeto. Se entregan en calidad de préstamo los bienes detallados desde ${origen} a ${destino}.`,
   };
 
   return xml.replace(/<w:p(?=[\s>])[\s\S]*?<\/w:p>/g, (parrafo) => {
@@ -131,8 +129,8 @@ function reemplazarTextosDocumentales(xml: string, datos: DatosActaWord): string
     reemplazarNodosTexto(parrafo, (texto) => { partes.push(texto); return undefined; });
     const texto = partes.join("").trim();
     if (texto.startsWith("ACTA DE ")) return escribirCelda(parrafo, titulo);
-    if (tipo === "prestamo" && referencia && /^No\.\s+_+-\d{4}$/.test(texto)) {
-      return escribirCelda(parrafo, `No. ${referencia}`);
+    if (/^No\.\s+_+-\d{4}$/.test(texto)) {
+      return escribirCelda(parrafo, `N.º de acta ${datos.numero}`);
     }
     if (texto.startsWith("En la ciudad de Manta")) {
       return escribirCelda(parrafo, `En la ciudad de Manta, el ${fechaLarga(datos.fecha)}, comparecen a la firma de la presente acta.`);
@@ -170,7 +168,7 @@ function reemplazarTextosDocumentales(xml: string, datos: DatosActaWord): string
         return undefined;
       });
     }
-    return parrafo.replace(/No\. ____-2026/g, `No. ____-${anio === "[Año]" ? "2026" : anio}`);
+    return parrafo;
   });
 }
 
@@ -232,7 +230,7 @@ export async function crearActaWord(datos: DatosActaWord, bytesPlantilla?: Array
 
 export async function descargarActaWord(datos: DatosActaWord): Promise<void> {
   const docx = await crearActaWord(datos);
-  const referencia = datos.id.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 28);
+  const referencia = datos.numero.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 28);
   const clase = datos.tipo.charAt(0).toUpperCase() + datos.tipo.slice(1);
   const nombre = `${datos.revertido ? "REVERTIDA_" : ""}Acta_${clase}_${referencia}.docx`;
   const url = URL.createObjectURL(new Blob([docx as BlobPart], { type: TIPO_DOCX }));

@@ -11,6 +11,7 @@ export interface ItemSolicitud {
   id?: string;
   productoId?: string | number;
   productoSolicitado: string;
+  marca?: string | null;
   cantidad: number;
   /** Ítem informativo pendiente de revisión; no representa stock. */
   noCatalogado?: boolean;

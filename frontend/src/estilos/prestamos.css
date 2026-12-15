@@ -40,3 +40,16 @@
   margin-bottom: .9rem;
 }
 .prestamos-filtros-secundarios .movimientos-fecha-selector { min-width: 0; }
+
+.prestamos-acciones-superiores {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.prestamos-acciones-superiores > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}

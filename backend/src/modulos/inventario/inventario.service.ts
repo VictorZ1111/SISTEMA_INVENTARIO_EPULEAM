@@ -82,6 +82,7 @@ export interface InventarioFrontendItem {
   unidad: string;
   cantidad: number;
   bodega: string;
+  bodegaId: string;
   fechaAsignacion: string;
   producto: ProductoInventarioPublico;
 }
@@ -747,6 +748,7 @@ export class InventarioService {
       unidad: producto.unidad,
       cantidad: existencia.cantidad,
       bodega: this.obtenerNombreBodegaVisible(existencia),
+      bodegaId: existencia.bodegaId,
       fechaAsignacion: existencia.createdAt.toISOString().slice(0, 10),
       producto,
     };

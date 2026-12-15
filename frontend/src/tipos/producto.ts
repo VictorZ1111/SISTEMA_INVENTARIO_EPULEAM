@@ -17,6 +17,8 @@ export interface Producto {
   codigo: string;
   descripcion: string;
   cantidad: number;
+  bodegaId?: string;
+  prestamoActivo?: { cantidad: number; bodega: string };
 
   tipoProducto: TipoProducto;
   empresa?: EmpresaBien;

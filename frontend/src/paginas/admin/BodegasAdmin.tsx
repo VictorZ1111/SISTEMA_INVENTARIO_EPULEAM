@@ -1,3 +1,4 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
@@ -696,7 +697,6 @@ function BodegasAdmin() {
               columnas={[
                 "Código",
                 "Bien",
-                "Categoría",
                 "Atributo",
                 "Medida",
                 "Cantidad",
@@ -714,10 +714,9 @@ function BodegasAdmin() {
                     </td>
 
                     <td>
-                      <strong>{item.descripcion}</strong>
+                      <strong>{nombreConMarca(item.descripcion, obtenerProductoPorId(item.productoId)?.marca)}</strong>
                     </td>
 
-                    <td>{item.categoria}</td>
 
                     <td>
                       {obtenerProductoPorId(item.productoId)?.tipoProducto === "no_consumible"
@@ -855,7 +854,7 @@ function BodegasAdmin() {
               <form className="formulario-modal" onSubmit={eliminarBodega}>
                 <p>¿Eliminar <strong>{bodegaEliminando.nombre}</strong>? Si tiene inventario, asignaciones o movimientos, el sistema impedirá la eliminación.</p>
                 <div className="campo-formulario campo-completo">
-                  <label>Código del Administrador General *</label>
+                  <label>Código del Administrador General <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <div className="codigo-bodega-contenedor">
                     <input required type={codigoVisible ? "text" : "password"} autoComplete="off"
                       placeholder="Código de autorización" value={codigoAutorizacion}
@@ -899,7 +898,7 @@ function BodegasAdmin() {
               <form className="formulario-modal" onSubmit={guardarBodega}>
                 <div className="grid-formulario">
                   <div className="campo-formulario campo-completo">
-                    <label>Nombre de la bodega *</label>
+                    <label>Nombre de la bodega <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                     <input
                       required
                       disabled={Boolean(bodegaEditando?.esSistema)}
@@ -912,7 +911,7 @@ function BodegasAdmin() {
                   </div>
 
                   <div className="campo-formulario campo-completo">
-                    <label>Descripción *</label>
+                    <label>Descripción <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                     <input
                       required
                       value={formulario.descripcion}
@@ -924,7 +923,7 @@ function BodegasAdmin() {
                   </div>
                   {bodegaEditando && (
                     <div className="campo-formulario campo-completo">
-                      <label>Código del Administrador General *</label>
+                      <label>Código del Administrador General <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                       <div className="codigo-bodega-contenedor">
                         <input required type={codigoVisible ? "text" : "password"}
                           autoComplete="off" value={codigoAutorizacion}
@@ -1052,7 +1051,7 @@ function BodegasAdmin() {
               <form className="formulario-modal" onSubmit={eliminarBodega}>
                 <p>¿Eliminar <strong>{bodegaEliminando.nombre}</strong>? Si tiene inventario, asignaciones o movimientos, el sistema impedirá la eliminación.</p>
                 <div className="campo-formulario campo-completo">
-                  <label>Código del Administrador General *</label>
+                  <label>Código del Administrador General <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <div className="codigo-bodega-contenedor">
                     <input required type={codigoVisible ? "text" : "password"} autoComplete="off"
                       placeholder="Código de autorización" value={codigoAutorizacion}
@@ -1097,7 +1096,7 @@ function BodegasAdmin() {
             <form className="formulario-modal" onSubmit={guardarBodega}>
               <div className="grid-formulario">
                 <div className="campo-formulario campo-completo">
-                  <label>Nombre de la bodega *</label>
+                  <label>Nombre de la bodega <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <input
                     required
                     disabled={Boolean(bodegaEditando?.esSistema)}
@@ -1108,7 +1107,7 @@ function BodegasAdmin() {
                 </div>
 
                 <div className="campo-formulario campo-completo">
-                  <label>Descripción *</label>
+                  <label>Descripción <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <input
                     required
                     value={formulario.descripcion}
@@ -1120,7 +1119,7 @@ function BodegasAdmin() {
                 </div>
                 {bodegaEditando && (
                     <div className="campo-formulario campo-completo">
-                      <label>Código del Administrador General *</label>
+                      <label>Código del Administrador General <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                       <div className="codigo-bodega-contenedor">
                         <input required type={codigoVisible ? "text" : "password"}
                           autoComplete="off" value={codigoAutorizacion}

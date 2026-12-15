@@ -1,3 +1,6 @@
+import TablaBase from "../../componentes/TablaBase";
+import { obtenerNumeroActa } from "../../api/numerosDocumentosApi";
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import { useSearchParams } from "react-router-dom";
@@ -114,9 +117,9 @@ export default function ActasAdmin() {
     setFiltros((actual) => ({ ...actual, [clave]: valor }));
   };
 
-  const datosDocumento = (registro: RegistroActa): DatosActaWord => {
+  const datosDocumento = (registro: RegistroActa, numero: string): DatosActaWord => {
     const datos = {
-    id: categoria === "prestamo" ? registro.acta.solicitudCodigo ?? registro.id : registro.id,
+    numero,
     fecha: registro.createdAt,
     codigo: registro.codigo,
     bien: registro.producto,
@@ -128,7 +131,6 @@ export default function ActasAdmin() {
     receptor: categoria === "interna" ? RECEPTORA_INTERNA
       : categoria === "recepcion" || categoria === "prestamo" ? registro.acta.custodioDestino?.nombre
       : registro.receptorDevolucion ?? "[Nombre del administrador receptor]",
-    referencia: registro.acta.solicitudCodigo,
     atributos: registro.acta.atributos,
     observacion: registro.observacion,
     revertido: registro.revertido,
@@ -160,7 +162,7 @@ export default function ActasAdmin() {
         setError("El movimiento fue revertido. Ya no se puede descargar su acta.");
         return;
       }
-      await descargarActaWord(datosDocumento(registro)).catch(() => {
+      await descargarActaWord(datosDocumento(registro, await obtenerNumeroActa(registro.id))).catch(() => {
         setError("No se pudo generar el acta en Word. Comprueba que las plantillas estén instaladas.");
       });
     } catch (fallo) {
@@ -229,17 +231,15 @@ export default function ActasAdmin() {
         </div>
         {error && <p className="actas-error" role="alert">{error}</p>}
         <div className="actas-tabla-scroll">
-          <table className="actas-tabla tabla-con-acciones">
-            <thead><tr><th>Fecha</th><th>Código</th><th>Bien</th><th>Cantidad</th><th>Registrado por</th><th>Estado</th><th>Acciones</th></tr></thead>
-            <tbody>
-              {cargando && !rangoInvalido ? <tr><td colSpan={7} className="actas-sin-registros">Cargando movimientos...</td></tr> :
-                rangoInvalido || registrosVisibles.length === 0 ? <tr><td colSpan={7} className="actas-sin-registros">{rangoInvalido ? "Corrige las fechas para consultar los movimientos." : error ? "No se pudieron cargar los registros." : "Todavía no hay operaciones para los filtros seleccionados."}</td></tr> :
-                registrosVisibles.map((registro) => (
+          <TablaBase claseTabla="actas-tabla" columnas={["Fecha", "Código", "Bien", "Cantidad", "Registrado por", "Estado", "Acciones"]}
+            mensajeVacio={rangoInvalido ? "Corrige las fechas para consultar los movimientos." : cargando ? "Cargando..." :
+              error ? "No se pudieron cargar los registros." : "Todavía no hay operaciones para los filtros seleccionados."}>
+              {!cargando && !rangoInvalido && registrosVisibles.map((registro) => (
                   <tr key={registro.id}>
                     <td>{fechaSoloDia(registro.createdAt)}</td>
                     <td>{registro.codigo || "Sin código"}</td>
-                    <td>{registro.producto}{(registro.tipo === "prestamo" || registro.tipo === "devolucion_prestamo") && <><br />{registro.acta.solicitudCodigo} · {registro.acta.custodioDestino?.nombre}</>}</td>
-                    <td className="actas-cantidad">{registro.cantidad} {registro.unidad ? abreviarUnidad(registro.unidad) : ""}</td>
+                    <td>{nombreConMarca(registro.producto, registro.acta.atributos?.marca)}{(registro.tipo === "prestamo" || registro.tipo === "devolucion_prestamo") && <><br />{registro.acta.solicitudCodigo} · {registro.acta.custodioDestino?.nombre}</>}</td>
+                    <td className="actas-cantidad">{registro.cantidad}</td>
                     <td>{registro.usuario}</td>
                     <td><span className={`actas-estado ${registro.revertido ? "revertida" : "registrada"}`}>{registro.revertido ? "Revertida" : "Registrada"}</span></td>
                     <td>{registro.revertido ? <span aria-label="Acta no disponible">—</span> : <div className="actas-acciones-documentos">
@@ -247,8 +247,7 @@ export default function ActasAdmin() {
                     </div>}</td>
                   </tr>
                 ))}
-            </tbody>
-          </table>
+          </TablaBase>
         </div>
       </section>
     </div>

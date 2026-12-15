@@ -78,7 +78,7 @@ export default function ModalDevolucionBodega({ bien, alCerrar, alCompletar }: P
             <div><span>Origen</span><strong>{bien.bodega}</strong></div>
             <div><span>Disponible</span><strong>{bien.cantidad} {abreviarUnidad(bien.unidad)}</strong></div>
           </div>
-          <div className="consumo-campo"><label htmlFor="cantidad-devolucion">Cantidad a devolver *</label>
+          <div className="consumo-campo"><label htmlFor="cantidad-devolucion">Cantidad a devolver <span className="campo-obligatorio" aria-hidden="true">*</span></label>
             <CampoCantidad id="cantidad-devolucion" aria-label="Cantidad a devolver"  min={paso} max={bien.cantidad} decimales={permiteDecimales(bien.unidad)} required disabled={procesando || guardado}
               value={cantidad} alCambiar={(valor) => setCantidad(valor)} />
           </div>

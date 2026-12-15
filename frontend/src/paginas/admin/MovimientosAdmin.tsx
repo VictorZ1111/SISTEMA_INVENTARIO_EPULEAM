@@ -1,3 +1,4 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
@@ -61,8 +62,7 @@ type FiltroTipoMovimiento =
   | "baja"
 
   | "devolucion"
-  | "prestamo"
-  | "devolucion_prestamo";
+  | "prestamo";
 
 type OrdenMovimientos = "recientes" | "antiguos" | "az" | "za";
 
@@ -75,7 +75,7 @@ function obtenerTextoTipo(tipo: TipoMovimiento) {
   if (tipo === "baja") return "Baja";
 
   if (tipo === "prestamo") return "Préstamo";
-  if (tipo === "devolucion_prestamo") return "Devolución de préstamo";
+  if (tipo === "devolucion_prestamo") return "Devolución";
   if (tipo === "devolucion") return "Devolución";
 
   return "Modificación";
@@ -87,12 +87,13 @@ function obtenerTipoNormalizado(tipo: TipoMovimiento): FiltroTipoMovimiento {
   if (tipo === "salida") return "transferencia";
 
   if (tipo === "ajuste") return "modificacion";
+  if (tipo === "devolucion_prestamo") return "devolucion";
 
   if (
     tipo === "entrada" ||
     tipo === "transferencia" ||
     tipo === "baja" ||
-    tipo === "devolucion" || tipo === "prestamo" || tipo === "devolucion_prestamo"
+    tipo === "devolucion" || tipo === "prestamo"
   ) {
 
     return tipo;
@@ -408,6 +409,7 @@ function MovimientosAdmin() {
 
   const esMovimientoConReversa = (movimiento: Movimiento) => {
 
+    if (movimiento.tipo === "devolucion_prestamo") return false;
     const tipoNormalizado = obtenerTipoNormalizado(movimiento.tipo);
 
     return (
@@ -730,7 +732,6 @@ function MovimientosAdmin() {
 
               { valor: "devolucion", texto: "Devolución" },
               { valor: "prestamo", texto: "Préstamo" },
-              { valor: "devolucion_prestamo", texto: "Devolución de préstamo" },
 
               { valor: "modificacion", texto: "Modificación" },
 
@@ -868,11 +869,11 @@ function MovimientosAdmin() {
 
                     </td>
 
-                    <td>{movimiento.producto}</td>
+                    <td>{movimiento.productoId ? nombreConMarca(movimiento.producto, movimiento.marca) : movimiento.producto}</td>
 
                     <td>{obtenerDestinoMovimiento(movimiento)}</td>
 
-                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
+                    <td>{movimiento.cantidad}</td>
 
                     <td>
 
@@ -973,7 +974,7 @@ function MovimientosAdmin() {
         secciones={[
           { titulo: "Datos del movimiento", campos: [
             { etiqueta: "Código ULEAM", valor: obtenerCodigoUleamMovimiento(movimientoDetalle) },
-            { etiqueta: "Cantidad", valor: `${movimientoDetalle.cantidad} ${movimientoDetalle.unidad ? abreviarUnidad(movimientoDetalle.unidad) : ""}` },
+            { etiqueta: "Cantidad", valor: String(movimientoDetalle.cantidad) },
             { etiqueta: "Registra", valor: movimientoDetalle.usuario },
             { etiqueta: "Fecha", valor: formatearFechaMovimiento(movimientoDetalle.fecha) }
           ] },
@@ -1071,7 +1072,7 @@ function MovimientosAdmin() {
 
               <div className="campo-formulario campo-completo">
 
-                <label>Motivo de reversión *</label>
+                <label>Motivo de reversión <span className="campo-obligatorio" aria-hidden="true">*</span></label>
 
                 <textarea
 

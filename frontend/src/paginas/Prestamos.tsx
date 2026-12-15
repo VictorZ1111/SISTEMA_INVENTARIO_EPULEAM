@@ -1,7 +1,9 @@
-import { useSearchParams } from "react-router-dom";
+import TablaBase from "../componentes/TablaBase";
+import { nombreConMarca } from "../utilidades/nombreBien";
+import { Link, useSearchParams } from "react-router-dom";
 import { fechaCalendarioEcuador } from "../utilidades/fechas";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowDownAZ, ArrowDownZA, Eye, Paintbrush, RotateCcw, Search, Undo2, X } from "lucide-react";
+import { ArrowDownAZ, ArrowDownZA, Eye, Paintbrush, Plus, RotateCcw, Search, Undo2, X } from "lucide-react";
 import CampoDesplegable from "../componentes/CampoDesplegable";
 import SelectorFechaFiltro from "../componentes/SelectorFechaFiltro";
 import {
@@ -109,7 +111,7 @@ export default function Prestamos() {
   const limpiar = () => {
     setBusqueda(""); setCustodio(""); setEstado("todos"); setFecha(""); setOrden("asc");
   };
-  const columnas = admin ? 8 : 7;
+  const columnas = ["Préstamo", "Bien", ...(admin ? ["Custodio"] : []), "Bodega", "Fecha préstamo", "Fecha de devolución", "Estado", "Acciones"];
   const tituloOperacion = operacion?.revertir ? "Revertir préstamo" : "Registrar devolución";
 
   return (
@@ -119,6 +121,13 @@ export default function Prestamos() {
         : "Consulta tus préstamos y registra sus devoluciones."} />
 
       <section className="actas-listado">
+        {usuarioActual?.rol === "supervisor" && (
+          <div className="prestamos-acciones-superiores">
+            <Link className="boton-principal" to="/supervisor/solicitudes?nueva=prestamo">
+              <Plus size={18} aria-hidden="true" /> Solicitar préstamo
+            </Link>
+          </div>
+        )}
         <div className="prestamos-filtros">
           <label className="buscador-input-contenedor">
             <Search size={20} aria-hidden="true" />
@@ -144,16 +153,15 @@ export default function Prestamos() {
         {aviso && <p className="prestamos-aviso" role="status">{aviso}</p>}
         {error && <p className="actas-error" role="alert">{error}</p>}
         <div className="actas-tabla-scroll">
-          <table className="actas-tabla">
-            <thead><tr><th>Préstamo</th><th>Bien</th>{admin && <th>Custodio</th>}<th>Bodega</th><th>Fecha préstamo</th><th>Fecha de devolución</th><th>Estado</th><th>Acciones</th></tr></thead>
-            <tbody>
+          <TablaBase claseTabla="actas-tabla" columnas={columnas}
+            mensajeVacio={cargando ? "Cargando..." : error ? "No se pudieron cargar los registros." : "Sin préstamos para los filtros seleccionados."}>
               {visibles.map((prestamo) => {
                 const cerrado = prestamo.estado === "devuelto" || prestamo.estado === "revertido";
                 return <tr key={prestamo.id}>
                   <td>{referenciaPrestamo(prestamo.numero)}</td>
-                  <td><strong>{prestamo.bien}</strong><br />{prestamo.codigo}</td>
+                  <td><strong>{nombreConMarca(prestamo.bien, prestamo.atributos.marca)}</strong><br />{prestamo.codigo}</td>
                   {admin && <td>{prestamo.receptor}</td>}
-                  <td>{prestamo.destino}</td>
+                  <td>{prestamo.destino.replace(/^Bodega\s+/i, "")}</td>
                   <td>{mostrarFecha(fechaPrestamoLocal(prestamo.creadoEn))}</td>
                   <td>{mostrarFecha(prestamo.fechaPrevista)}</td>
                   <td><span className={`actas-estado ${prestamo.estado === "revertido" ? "revertida" : "registrada"}`}>{ESTADOS[prestamo.estado]}</span></td>
@@ -168,11 +176,7 @@ export default function Prestamos() {
                   </div></td>
                 </tr>;
               })}
-              {!visibles.length && <tr><td colSpan={columnas} className="actas-sin-registros">
-                {cargando ? "Cargando préstamos..." : error ? "No se pudieron cargar los registros." : "Sin préstamos para los filtros seleccionados."}
-              </td></tr>}
-            </tbody>
-          </table>
+          </TablaBase>
         </div>
       </section>
 
@@ -184,7 +188,7 @@ export default function Prestamos() {
           </div><button type="button" className="modal-cerrar" aria-label="Cerrar detalle" onClick={() => setDetalle(null)}><X size={20} /></button></div>
           <div className="formulario-modal">
             <dl className="prestamos-datos">
-              <dt>Bodega</dt><dd>{detalle.destino}</dd>
+              <dt>Bodega</dt><dd>{detalle.destino.replace(/^Bodega\s+/i, "")}</dd>
               {admin && <><dt>Custodio</dt><dd>{detalle.receptor}</dd></>}
               <dt>Entregado por</dt><dd>{detalle.entregante}</dd>
               <dt>Prestado</dt><dd>{detalle.cantidad}</dd>

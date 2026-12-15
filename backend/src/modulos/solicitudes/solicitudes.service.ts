@@ -1,3 +1,4 @@
+import { exigirBienSinPrestamo } from "../prestamos/prestamo-pendiente";
 import { PrestamosService } from "../prestamos/prestamos.service";
 import { TipoProducto } from "../productos/enums/tipo-producto.enum";
 import { normalizarNombreBienSolicitado } from "./normalizar-nombre-bien";
@@ -104,6 +105,7 @@ export interface SolicitudPublica {
       id: string;
       codigo: string;
       nombre: string;
+      marca: string | null;
       tipoProducto: string;
       atributo: string | null;
       unidad: string;
@@ -155,6 +157,13 @@ export class SolicitudesService {
       );
     }
 
+    if (dto.claveEnvio) {
+      const anterior = await this.dataSource.getRepository(Solicitud).findOneBy({
+        usuarioSolicitanteId: usuario.id, claveEnvio: dto.claveEnvio,
+      });
+      if (anterior) return this.buscarPorId(anterior.id, usuario);
+    }
+
     await this.validarHorarioDeEnvio(usuario);
 
     const bodega = await this.obtenerBodega(dto.bodegaSolicitanteId);
@@ -203,8 +212,19 @@ export class SolicitudesService {
     this.validarModalidad(modalidad, usuario, productos, dto.detalles);
     const solicitudId = await this.dataSource.transaction(
       async (administrador) => {
-        const supervisorReceptorId = usuario.rol === RolUsuario.RESPONSABLE
-          ? await this.validarSupervisorReceptor(bodega, administrador)
+        if (dto.claveEnvio) {
+          // Serializa solo los reintentos de este envío, incluso entre instancias.
+          await administrador.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+            `solicitud:${usuario.id}:${dto.claveEnvio}`,
+          ]);
+          const anterior = await administrador.getRepository(Solicitud).findOneBy({
+            usuarioSolicitanteId: usuario.id, claveEnvio: dto.claveEnvio,
+          });
+          if (anterior) return anterior.id;
+        }
+
+        const supervisoresReceptores = usuario.rol === RolUsuario.RESPONSABLE
+          ? await this.obtenerSupervisoresReceptores(bodega, administrador)
           : null;
         for (const d of dto.detalles) await validarCantidadUnidad(administrador, productos.find(p => p.id === d.productoId)!.unidad, d.cantidadSolicitada);
         let observacion = this.normalizarObservacion(dto.observacionSolicitante);
@@ -227,7 +247,8 @@ export class SolicitudesService {
         const detalles = administrador.getRepository(SolicitudDetalle);
 
         const solicitud = solicitudes.create({
-          codigo: await this.generarCodigo(),
+          codigo: await this.generarCodigo(administrador),
+          ...(dto.claveEnvio ? { claveEnvio: dto.claveEnvio } : {}),
           usuarioSolicitanteId: usuario.id,
           bodegaSolicitanteId: bodega.id,
           solicitudOrigenId: null,
@@ -256,7 +277,7 @@ export class SolicitudesService {
           );
         }
 
-        await registrarAvisoDeNuevaSolicitud(administrador, guardada, supervisorReceptorId);
+        await registrarAvisoDeNuevaSolicitud(administrador, guardada, supervisoresReceptores);
         return guardada.id;
       },
     );
@@ -290,8 +311,8 @@ export class SolicitudesService {
       this.validarBodegaActiva(solicitud.bodegaSolicitante);
       await this.validarBodegaAsignada(usuario, solicitud.bodegaSolicitante);
       this.validarBodegaSegunRol(usuario, solicitud.bodegaSolicitante);
-      const supervisorReceptorId = usuario.rol === RolUsuario.RESPONSABLE
-        ? await this.validarSupervisorReceptor(solicitud.bodegaSolicitante, administrador)
+      const supervisoresReceptores = usuario.rol === RolUsuario.RESPONSABLE
+        ? await this.obtenerSupervisoresReceptores(solicitud.bodegaSolicitante, administrador)
         : null;
 
       const manualesAnteriores = solicitud.productosNoCatalogados;
@@ -367,10 +388,10 @@ export class SolicitudesService {
 
       const repositorio = administrador.getRepository(SolicitudDetalle);
       const nuevosPorProducto = new Map(dto.detalles.map((detalle) => [detalle.productoId, detalle]));
-      const resumenAnterior = solicitud.detalles.map((detalle) =>
-        `${detalle.producto.codigo}:${detalle.cantidadSolicitada}`).join(",");
-      const resumenNuevo = dto.detalles.map((detalle) =>
-        `${productos.find((p) => p.id === detalle.productoId)?.codigo}:${detalle.cantidadSolicitada}`).join(",");
+      const resumenAnterior = JSON.stringify(solicitud.detalles.map((detalle) =>
+        [detalle.productoId, detalle.cantidadSolicitada]));
+      const resumenNuevo = JSON.stringify(dto.detalles.map((detalle) =>
+        [detalle.productoId, detalle.cantidadSolicitada]));
 
       // En la solicitud original del Responsable solo están comprometidos
       // los bienes incluidos en abastecimientos todavía pendientes o parciales.
@@ -486,7 +507,7 @@ export class SolicitudesService {
         descripcion: `Edición ${solicitud.codigo}.${cambioManuales} Antes ${resumenAnterior}. Después ${resumenNuevo}`.slice(0, 255),
       });
       if (cambioModalidad || cambiaronBienes || cambiaronManuales || observacionEditada !== (solicitud.observacionSolicitante ?? null)) {
-        await registrarAvisoDeNuevaSolicitud(administrador, solicitud, supervisorReceptorId, true);
+        await registrarAvisoDeNuevaSolicitud(administrador, solicitud, supervisoresReceptores, true);
       }
     });
     return this.buscarPorId(id, usuario);
@@ -561,7 +582,7 @@ export class SolicitudesService {
 
       const area = await this.obtenerAreaSolicitud(administrador, solicitudOrigen.bodegaSolicitante);
       const nueva = administrador.getRepository(Solicitud).create({
-        codigo: await this.generarCodigo(),
+        codigo: await this.generarCodigo(administrador),
         usuarioSolicitanteId: usuario.id,
         bodegaSolicitanteId: area.id,
         solicitudOrigenId: solicitudOrigen.id,
@@ -703,6 +724,7 @@ export class SolicitudesService {
         usuario,
       );
       this.validarSolicitudAbierta(solicitud);
+      this.validarVersionAtencion(solicitud, dto.versionEsperada);
       if (solicitud.productosNoCatalogados.some((item) => item.estado === "pendiente")) {
         throw new ConflictException(
           "La solicitud contiene productos que aún no están registrados. Deben revisarse y vincularse con el inventario antes de atenderla. No se modificó el stock.",
@@ -797,6 +819,7 @@ export class SolicitudesService {
         usuario,
       );
       this.validarSolicitudAbierta(solicitud);
+      this.validarVersionAtencion(solicitud, dto.versionEsperada);
 
       for (const detalle of solicitud.detalles) {
         detalle.cantidadRechazada = redondearCantidad(detalle.cantidadRechazada + (detalle.cantidadPendiente));
@@ -1266,7 +1289,7 @@ export class SolicitudesService {
     );
   }
 
-  private async validarSupervisorReceptor(bodega: Bodega, administrador: EntityManager): Promise<string> {
+  private async obtenerSupervisoresReceptores(bodega: Bodega, administrador: EntityManager): Promise<string[]> {
     const areaId = bodega.tipo === TipoBodega.PRINCIPAL
       ? bodega.id : bodega.bodegaPadreId;
     if (!areaId) {
@@ -1296,12 +1319,13 @@ export class SolicitudesService {
         "No hay un Supervisor activo asignado a la bodega principal de esta sucursal.",
       );
     }
-    if (supervisoresActivos.size > 1) {
-      throw new ConflictException(
-        "Hay varios Supervisores asignados a esta bodega. Es necesario seleccionar el destinatario antes de enviar solicitudes.",
-      );
+    return [...supervisoresActivos];
+  }
+
+  private validarVersionAtencion(solicitud: Solicitud, versionEsperada?: string): void {
+    if (versionEsperada && solicitud.updatedAt.getTime() !== Date.parse(versionEsperada)) {
+      throw new ConflictException("Otra persona actualizó la solicitud. Vuelve a abrirla para revisar el saldo.");
     }
-    return [...supervisoresActivos][0];
   }
 
   private validarSolicitudAbierta(solicitud: Solicitud): void {
@@ -1340,6 +1364,7 @@ export class SolicitudesService {
       return this.resolverRutaAtencionAdministrador(
         administrador,
         solicitud.bodegaSolicitante,
+        solicitud.usuarioSolicitanteId,
       );
     }
 
@@ -1362,6 +1387,7 @@ export class SolicitudesService {
   private async resolverRutaAtencionAdministrador(
     administrador: EntityManager,
     bodegaSolicitante: Bodega,
+    supervisorId: string,
   ): Promise<{
     origen: Bodega;
     destinoStock: Bodega;
@@ -1399,6 +1425,7 @@ export class SolicitudesService {
       .andWhere('stock.bodegaPadreId = :areaId', {
         areaId: area.id,
       })
+      .andWhere('supervisor.id = :supervisorId', { supervisorId })
       .andWhere('supervisor.rol = :rolSupervisor', {
         rolSupervisor: RolUsuario.SUPERVISOR,
       })
@@ -1409,13 +1436,13 @@ export class SolicitudesService {
 
     if (stocks.length === 0) {
       throw new ConflictException(
-        `No existe un Supervisor activo con stock asignado para "${area.nombre}".`,
+        `El Supervisor solicitante no tiene un stock activo asignado para "${area.nombre}".`,
       );
     }
 
     if (stocks.length > 1) {
       throw new ConflictException(
-        `La bodega "${area.nombre}" tiene más de un stock de Supervisor activo. Corrige las asignaciones antes de atender solicitudes.`,
+        `La bodega "${area.nombre}" tiene más de un stock activo para el Supervisor solicitante. Corrige las asignaciones antes de atender solicitudes.`,
       );
     }
 
@@ -1545,6 +1572,10 @@ export class SolicitudesService {
       throw new ConflictException(
         `No se puede entregar "${detalle.producto.nombre}" porque el bien está inactivo o dado de baja. Puedes rechazar el saldo pendiente.`,
       );
+    }
+
+    if (origen.tipo === TipoBodega.INVENTARIO_GENERAL) {
+      await exigirBienSinPrestamo(administrador, producto.id);
     }
 
     const existencias = administrador.getRepository(Existencia);
@@ -1836,7 +1867,7 @@ export class SolicitudesService {
     }
   }
 
-  private async generarCodigo(): Promise<string> {
+  private async generarCodigo(administrador: EntityManager): Promise<string> {
     for (let intento = 0; intento < 5; intento += 1) {
       const ahora = new Date();
       const fecha = [
@@ -1852,7 +1883,7 @@ export class SolicitudesService {
 
       const codigo = `SOL-${fecha}-${aleatorio}`;
 
-      const existe = await this.solicitudesRepository.exists({
+      const existe = await administrador.getRepository(Solicitud).exists({
         where: { codigo },
       });
 
@@ -1976,6 +2007,7 @@ export class SolicitudesService {
           id: detalle.producto.id,
           codigo: detalle.producto.codigo,
           nombre: detalle.producto.nombre,
+          marca: detalle.producto.marca,
           tipoProducto: detalle.producto.tipoProducto,
           atributo: detalle.producto.atributo,
           unidad: detalle.producto.unidad,

@@ -253,7 +253,7 @@ function ConfiguracionAdmin() {
             <form className="formulario-modal" onSubmit={guardarCategoria}>
               <div className="grid-formulario grid-formulario-categoria">
                 <div className="campo-formulario">
-                  <label>Nombre *</label>
+                  <label>Nombre <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <input
                     required
                     value={formularioCategoria.nombre}
@@ -268,7 +268,7 @@ function ConfiguracionAdmin() {
                 </div>
 
                 <div className="campo-formulario">
-                  <label>Descripción *</label>
+                  <label>Descripción <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <textarea
                     required
                     value={formularioCategoria.descripcion}

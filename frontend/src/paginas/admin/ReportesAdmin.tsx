@@ -1,7 +1,8 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaCalendarioEcuador } from "../../utilidades/fechas";
-import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import axios from "axios";
-import { crearNumeroReporte, imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
+import { obtenerNumeroReporte } from "../../api/numerosDocumentosApi";
+import { descargarReporteInstitucional } from "../../utilidades/marcaReportesHtml";
 import {
   Box,
   CalendarDays,
@@ -104,6 +105,7 @@ interface ReporteMovimientoItem {
   productoId: string | null;
   codigo: string | null;
   producto: string;
+  marca?: string | null;
   origen: string;
   destino: string;
   cantidad: number;
@@ -264,19 +266,20 @@ function construirTablaHtml(
   `;
 }
 
-function imprimirDocumentoReporte(
+function descargarDocumentoReporte(
+  numero: string,
   titulo: string,
   periodo: string,
   contenido: string,
   nombreCustodio = "Custodio asignado",
   soloFirmaAdministracion = false,
 ) {
-  return imprimirReporteInstitucional({
+  return descargarReporteInstitucional({
+    numero,
     titulo,
     periodo,
     contenido,
     firmas: soloFirmaAdministracion ? ["Administración"] : [nombreCustodio, "Administración"],
-    orientacion: "horizontal",
   });
 }
 
@@ -296,7 +299,6 @@ function obtenerMensajeError(error: unknown) {
 }
 
 function ReportesAdmin() {
-  const { abreviarUnidad } = useConfiguracion();
   const { usuarios } = useUsuarios();
 
   const [bodegas, setBodegas] = useState<BodegaBackend[]>([]);
@@ -467,27 +469,27 @@ function ReportesAdmin() {
     return params;
   };
 
-  const construirContenidoReporte = (reporte: ReporteGeneralPublico) => {
+  const construirContenidoReporte = (reporte: ReporteGeneralPublico, soloAdministracion: boolean) => {
     const filasInventario = reporte.inventario.items.map((item) => [
       item.codigo,
-      item.producto,
-      `${item.cantidad} ${item.unidad ? abreviarUnidad(item.unidad) : ""}`.trim(),
+      nombreConMarca(item.producto, item.marca),
+      String(item.cantidad),
       obtenerNombreTipoProducto(item.tipoProducto),
       item.tipoProducto === "no_consumible"
         ? item.atributo || item.empresa || "No registrado"
         : "No aplica",
       item.categoria,
       item.bodega,
-      item.custodioActual || "Sin asignar",
+      ...(soloAdministracion ? [] : [item.custodioActual || "Sin asignar"]),
       item.fechaAsignacion,
     ]);
 
     const filasMovimientos = reporte.movimientos.items.map((item) => [
       obtenerNombreMovimiento(item.tipo),
-      item.producto,
+      item.productoId ? nombreConMarca(item.producto, item.marca) : item.producto,
       item.origen,
       item.destino,
-      `${item.cantidad} ${item.unidad ? abreviarUnidad(item.unidad) : ""}`.trim(),
+      String(item.cantidad),
       item.usuario,
       item.fecha,
       item.observacion || "Sin observación",
@@ -508,7 +510,7 @@ function ReportesAdmin() {
           "Atributo",
           "Categoría",
           "Bodega",
-          "Custodio",
+          ...(soloAdministracion ? [] : ["Custodio"]),
           "Fecha",
         ],
         filasInventario,
@@ -545,11 +547,12 @@ function ReportesAdmin() {
       );
 
       const emitido = new Date();
-      const numeroReporte = crearNumeroReporte("REP", tarjeta.nombre, emitido);
+      const numeroReporte = await obtenerNumeroReporte();
       const soloAdministracion = tarjeta.tipo === "inventario";
       const nombreCustodio = soloAdministracion
         ? "Administración General" : usuarioCustodioSeleccionado?.nombre ?? "Todos los custodios";
-      const pudoAbrir = imprimirDocumentoReporte(
+      await descargarDocumentoReporte(
+        numeroReporte,
         tarjeta.tipo === "inventario"
           ? "Reporte de Inventario General"
           : `Reporte de ${tarjeta.nombre}`,
@@ -559,21 +562,16 @@ function ReportesAdmin() {
             : tipoBien === "consumible"
               ? "Consumibles"
               : "No consumibles"
-        } · Custodio: ${nombreCustodio}`,
+        }${soloAdministracion ? "" : ` · Custodio: ${nombreCustodio}`}`,
         `<p><strong>N.º de reporte:</strong> ${escaparHtml(numeroReporte)} ·
           <strong>Área:</strong> ${escaparHtml(tarjeta.nombre)} ·
-          <strong>Custodio consultado:</strong> ${escaparHtml(nombreCustodio)} ·
+          ${soloAdministracion ? "" : `<strong>Custodio consultado:</strong> ${escaparHtml(nombreCustodio)} ·`}
           <strong>Emitido:</strong> ${escaparHtml(new Intl.DateTimeFormat("es-EC", { dateStyle: "short", timeStyle: "short", timeZone: "America/Guayaquil" }).format(emitido))}</p>
-          ${construirContenidoReporte(data)}`,
+          ${construirContenidoReporte(data, soloAdministracion)}`,
         nombreCustodio,
         soloAdministracion,
       );
 
-      if (!pudoAbrir) {
-        setMensajeReporte(
-          "No se pudo abrir el reporte. Revisa si el navegador bloqueó la ventana emergente.",
-        );
-      }
     } catch (error) {
       setMensajeReporte(obtenerMensajeError(error));
     } finally {

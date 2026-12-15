@@ -17,6 +17,8 @@ interface AvisoPendiente {
   prestamo_id: string | null;
   detalle_aviso: string | null;
   producto: string | null;
+  codigo_producto: string | null;
+  solicitante: string | null;
   ubicacion: string | null;
   unidad: string | null;
   stock_actual: string | null;
@@ -95,7 +97,7 @@ export class CorreoNotificacionesService {
           AND correo_proximo_intento IS NULL AND correo_intentos = 0 AND correo_resultado IS NULL
         ))
           AND correo_intentos < $1
-        ORDER BY correo_proximo_intento, id
+        ORDER BY (correo_intentos = 0 AND evento IN ('nueva_responsable', 'nueva_supervisor')) DESC, correo_proximo_intento NULLS FIRST, id
         LIMIT $2 FOR UPDATE SKIP LOCKED
       ), lote AS (
         UPDATE notificaciones_solicitudes n
@@ -106,10 +108,17 @@ export class CorreoNotificacionesService {
         RETURNING n.id, n.destinatario_id, n.solicitud_id, n.producto_id, n.prestamo_id, n.detalle_aviso, n.bodega_id,
           n.evento, n.correo_intentos, n.stock_actual
       )
-      SELECT lote.*, u.correo, u.rol, u.estado, p.nombre AS producto, p.unidad, b.nombre AS ubicacion
+      SELECT lote.*, u.correo, u.rol, u.estado, p.nombre AS producto, p.codigo AS codigo_producto,
+        solicitante.nombre AS solicitante,
+        CASE WHEN b.tipo = 'stock_supervisor'
+          THEN concat_ws(' · ', 'Stock del supervisor', area.nombre)
+          ELSE b.nombre END AS ubicacion
       FROM lote JOIN usuarios u ON u.id = lote.destinatario_id
       LEFT JOIN productos p ON p.id = lote.producto_id
       LEFT JOIN bodegas b ON b.id = lote.bodega_id
+      LEFT JOIN bodegas area ON area.id = b.bodega_padre_id
+      LEFT JOIN solicitudes s ON s.id = lote.solicitud_id
+      LEFT JOIN usuarios solicitante ON solicitante.id = s.usuario_solicitante_id
     `, [INTENTOS_MAXIMOS, limite]);
 
     await Promise.all(avisos.map((aviso) => this.enviar(aviso)));
@@ -132,21 +141,30 @@ export class CorreoNotificacionesService {
     }
 
     try {
-      const frontend = this.config.getOrThrow<string>("FRONTEND_URL");
+      const frontend = new URL(this.config.get<string>("NOTIFICACIONES_URL_PUBLICA") ||
+        this.config.getOrThrow<string>("FRONTEND_URL"));
+      const publico = !["localhost", "127.0.0.1", "[::1]"].includes(frontend.hostname);
+      if (!frontend.pathname.endsWith("/")) frontend.pathname += "/";
       const rol = aviso.rol === RolUsuario.ADMINISTRADOR ? "admin" : aviso.rol;
       const ruta = aviso.prestamo_id ? `/${rol}/prestamos`
         : aviso.solicitud_id ? `/${rol}/solicitudes`
         : aviso.producto_id && rol === "admin" ? "/admin/inventario"
         : aviso.evento === "abastecimiento" ? "/supervisor/stock" : `/${rol}`;
-      const enlace = new URL(ruta, frontend);
+      const enlace = new URL(ruta.slice(1), frontend);
       if (aviso.prestamo_id) enlace.searchParams.set("prestamo", aviso.prestamo_id);
       else if (aviso.solicitud_id) enlace.searchParams.set("solicitud", aviso.solicitud_id);
       if (aviso.producto_id && rol === "admin") enlace.searchParams.set("producto", aviso.producto_id);
 
       const asunto = `EPULEAM — ${asuntos[aviso.evento]}`;
       let detalle = aviso.detalle_aviso ?? "";
+      if (aviso.evento === "nueva_responsable" || aviso.evento === "nueva_supervisor") {
+        detalle = aviso.solicitante
+          ? `Tienes una solicitud pendiente de ${aviso.solicitante}.`
+          : "Tienes una solicitud pendiente.";
+      }
       if (aviso.producto && aviso.stock_actual !== null) {
-        detalle = `${aviso.producto} · ${aviso.ubicacion || "Inventario General"} · ${Number(aviso.stock_actual)} ${aviso.unidad ?? ""}`.trim();
+        detalle = `${aviso.producto} · ${aviso.ubicacion || "Inventario General"} · ${Number(aviso.stock_actual)}`;
+        if (aviso.codigo_producto) detalle += `\nCódigo: ${aviso.codigo_producto}`;
       }
       if (aviso.evento === "stock_resumen_semanal") {
         const lineas = await obtenerResumenStockVisible(this.db, aviso.id, aviso.destinatario_id);
@@ -155,7 +173,7 @@ export class CorreoNotificacionesService {
           return;
         }
         const categorizar = (nivel: 1 | 2) => lineas.filter((linea) => linea.nivel === nivel)
-          .map(({ codigo, bien, ubicacion, cantidad, unidad }) => `- ${codigo} · ${bien} · ${ubicacion}: ${cantidad} ${unidad}`)
+          .map(({ codigo, bien, ubicacion, cantidad }) => `- ${bien} · ${ubicacion}: ${cantidad} · Código: ${codigo}`)
           .join("\n");
         const grupos = [{ nivel: 2, titulo: "Por terminarse (1 a 3)" },
           { nivel: 1, titulo: "Próximos a terminarse (10 a 15)" }] as const;
@@ -164,13 +182,22 @@ export class CorreoNotificacionesService {
           .filter(({ listado }) => Boolean(listado))
           .map(({ titulo, listado }) => `${titulo}\n${listado}`).join("\n\n");
       }
-      const texto = [asuntos[aviso.evento], detalle, `Consulta el aviso en el sistema con tu cuenta:\n${enlace.href}`]
+      detalle = detalle.replace(/\b(?:REV-)?SOL-[A-Z0-9-]+\b/gi, "").trim();
+      const enlacePublico = publico ? enlace.href : undefined;
+      const logoPublico = this.config.get<string>("NOTIFICACIONES_URL_LOGO") || (
+        publico && frontend.protocol === "https:"
+          ? new URL("logo-correo-epuleam.png", frontend).href
+          : undefined
+      );
+      const texto = [asuntos[aviso.evento], detalle, enlacePublico
+        ? `Consulta el aviso en el sistema con tu cuenta:\n${enlacePublico}`
+        : "Consulta el aviso en el Sistema de Inventario EPULEAM."]
         .filter(Boolean).join("\n\n");
 
       if (proveedor === "resend") {
         await this.enviarPorResend(aviso.id, correo, asunto, texto);
       } else if (proveedor === "smtp") {
-        await this.enviarPorSmtp(aviso.id, correo, asunto, texto);
+        await this.enviarPorSmtp(aviso.id, correo, asunto, texto, detalle, enlacePublico, logoPublico);
       } else {
         await this.enviarPorGraph(correo, asunto, texto);
       }
@@ -195,7 +222,26 @@ export class CorreoNotificacionesService {
     await this.finalizar(aviso, "aceptado", null);
   }
 
-  private async enviarPorSmtp(id: string, correo: string, asunto: string, texto: string) {
+  private async enviarPorSmtp(id: string, correo: string, asunto: string, texto: string, detalle: string, enlace?: string, logo?: string) {
+    const htmlSeguro = (valor: string) => valor.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const titulo = htmlSeguro(asunto.replace(/^EPULEAM — /, ""));
+    const cuerpo = htmlSeguro(detalle).replace(/\n/g, "<br>");
+    const html = `<!doctype html><html lang="es"><body style="margin:0;padding:24px 12px;background:#eef2f7;color:#18253a;font-family:Calibri,'Segoe UI',Arial,sans-serif">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:auto;background:#fff;border:1px solid #dce4ee;border-radius:16px">
+        <tr><td align="center" style="padding:12px 24px;border-bottom:1px solid #e4eaf1">
+          ${logo ? `<img src="${htmlSeguro(logo)}" alt="EP ULEAM" width="128" height="128" style="display:block;margin:0 auto;border:0">`
+            : '<strong style="color:#102a4c">EP ULEAM</strong>'}
+        </td></tr>
+        <tr><td style="padding:24px 28px 30px;font-size:17px;line-height:1.5">
+          <h1 style="font-size:25px;line-height:1.2;margin:0 0 16px;color:#102a4c">${titulo}</h1>
+          ${cuerpo ? `<div style="background:#f1f5fa;border-left:4px solid #235a99;padding:14px 16px;margin:0 0 20px">${cuerpo}</div>` : ""}
+          <p style="margin:0 0 16px">Consulta el detalle en el Sistema de Inventario EP ULEAM.</p>
+          ${enlace ? `<a href="${htmlSeguro(enlace)}" style="display:inline-block;background:#13355f;color:#fff;padding:11px 19px;border-radius:8px;text-decoration:none;font-weight:bold">Abrir el sistema</a>` : ""}
+        </td></tr>
+        <tr><td style="font-size:13px;color:#4b5d74;border-top:1px solid #e4eaf1;padding:13px 28px">Notificación automática del Sistema de Inventario</td></tr>
+      </table>
+    </body></html>`;
     const remitente = this.config.getOrThrow<string>("SMTP_USER");
     const puerto = this.config.get<number>("SMTP_PORT", 465);
     this.transporteSmtp ??= createTransport({
@@ -215,6 +261,7 @@ export class CorreoNotificacionesService {
       to: correo,
       subject: asunto,
       text: texto,
+      html,
       messageId: `<${id}@${remitente.split("@")[1]}>`,
     });
   }

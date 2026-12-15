@@ -13,6 +13,7 @@ export interface Movimiento {
   id: string | number;
   tipo: TipoMovimiento;
   producto: string;
+  marca?: string | null;
   productoId?: string;
   codigoProducto?: string;
   origen: string;

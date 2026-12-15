@@ -7,7 +7,7 @@ export const cantidadValida = (n: number, decimales: boolean) => Number.isFinite
 export async function validarCantidadUnidad(m: EntityManager, unidad: string, cantidad: number) {
   const [u] = await m.query("SELECT decimales, abreviatura FROM unidades_medida WHERE codigo=$1 FOR SHARE", [unidad]);
   if (!u) throw new ConflictException("Selecciona una unidad de medida válida.");
-  if (!cantidadValida(cantidad, u.decimales)) throw new ConflictException(`La cantidad para ${u.abreviatura} debe ser ${u.decimales ? "un número con hasta tres decimales" : "un número entero"}.`);
-  return u.decimales as boolean;
+  if (!cantidadValida(cantidad, false)) throw new ConflictException("Ingresa una cantidad entera.");
+  return false;
 }
 export const cantidadNumerica = { to: (n: number | null) => n, from: (n: string | number | null) => n === null ? null : Number(n) };

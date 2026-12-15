@@ -1,3 +1,4 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { escucharCambiosInventario } from "../../utilidades/actualizacionInventario";
 import CampoCantidad from "../../componentes/CampoCantidad";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
@@ -569,7 +570,6 @@ function StockSupervisor() {
             columnas={[
               "Código",
               "Bien",
-              "Categoría",
               "Atributo",
               "Medida",
               "Cantidad",
@@ -590,8 +590,7 @@ function StockSupervisor() {
                     <td>
                       <strong>{item.codigo}</strong>
                     </td>
-                    <td>{item.descripcion}</td>
-                    <td>{item.categoria}</td>
+                    <td>{nombreConMarca(item.descripcion, item.producto.marca)}</td>
                     <td>{obtenerAtributo(item)}</td>
                     <td>{abreviarUnidad(item.unidad)}</td>
                     <td>
@@ -775,7 +774,7 @@ function StockSupervisor() {
               stockAreaSeleccionada &&
               !destinoDirecto ? (
                 <div className="campo-formulario campo-completo stock-supervisor-destinos-campo">
-                  <label>Bodegas destino *</label>
+                  <label>Bodegas destino <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <div className="stock-supervisor-destinos-lista">
                     {destinosDisponibles.map((destino) => {
                       const seleccionado = destinosSeleccionados.includes(

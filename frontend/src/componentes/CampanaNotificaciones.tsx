@@ -106,7 +106,7 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso, alActuali
   useEffect(() => {
     const actualizar = () => { if (!document.hidden && !actualizacionManual.current) void recargar(); };
     actualizar();
-    const intervalo = window.setInterval(actualizar, 30_000);
+    const intervalo = window.setInterval(actualizar, 15_000);
     window.addEventListener("focus", actualizar);
     document.addEventListener("visibilitychange", actualizar);
     return () => {
@@ -263,11 +263,11 @@ export default function CampanaNotificaciones({ rol, actualizarAcceso, alActuali
                     return productos.length > 0 && <span key={nivel} className="notificacion-stock-grupo">
                       <strong>{nivel === 2 ? "Por terminarse" : "Próximos a terminarse"}</strong>
                       {productos.map((item) => <span key={`${item.codigo}-${item.ubicacion}`}>
-                        {item.bien} · {item.ubicacion}: {item.cantidad} {item.unidad}
+                        {item.bien} · {item.ubicacion}: {item.cantidad} · Código: {item.codigo}
                       </span>)}
                     </span>;
                   }) : <span>{cuerpoAviso(aviso)}</span>}
-                  {aviso.codigo && <small>{aviso.codigo}</small>}
+                  {aviso.productoCodigo && <small>Código: {aviso.productoCodigo}</small>}
                   <time dateTime={aviso.createdAt}>{fechaAviso.format(new Date(aviso.createdAt))}</time>
                 </button>
               </li>

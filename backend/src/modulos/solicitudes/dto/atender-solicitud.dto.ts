@@ -15,6 +15,10 @@ import { AtenderSolicitudDetalleDto } from "./atender-solicitud-detalle.dto";
 export class AtenderSolicitudDto {
   @IsOptional()
   @IsDateString({ strict: true })
+  versionEsperada?: string;
+
+  @IsOptional()
+  @IsDateString({ strict: true })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   fechaPrevista?: string;
 

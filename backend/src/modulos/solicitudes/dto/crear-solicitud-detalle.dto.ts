@@ -10,7 +10,7 @@ export class CrearSolicitudDetalleDto {
   })
   productoId!: string;
 
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad admite un número entero." })
   @Min(0.001, {
     message: "La cantidad solicitada debe ser mayor que cero.",
   })

@@ -72,6 +72,8 @@ import * as pg from "pg";
         }),
         CRON_SECRET: Joi.string().min(16),
 
+        NOTIFICACIONES_URL_LOGO: Joi.string().trim().uri({ scheme: ["https"] }).empty(""),
+        NOTIFICACIONES_URL_PUBLICA: Joi.string().trim().uri({ scheme: ["https", "http"] }).empty(""),
         FRONTEND_URL: Joi.string().uri().required(),
 
         JWT_SECRET: Joi.string().min(64).required(),

@@ -318,7 +318,8 @@ export class ReversionesMovimientosService {
     existencia.cantidad = redondearCantidad(existencia.cantidad + (movimiento.cantidad));
     await existencias.save(existencia);
 
-    if (movimiento.accion !== "baja_por_consumo") {
+    if (movimiento.accion !== "baja_por_consumo" &&
+        (movimiento.accion !== "baja_parcial" || producto.estadoBien === EstadoBienProducto.BAJA)) {
       // Solo la baja administrativa desactiva y reactiva el producto maestro.
       producto.estado = EstadoProducto.ACTIVO;
       if (producto.estadoBien === EstadoBienProducto.BAJA) {

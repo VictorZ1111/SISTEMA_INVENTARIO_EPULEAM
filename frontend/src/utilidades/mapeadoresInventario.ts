@@ -1,3 +1,4 @@
+import { ocultarReferenciaSolicitud } from "./referenciasInternas";
 import { fechaCalendarioEcuador } from "./fechas";
 import { normalizarNombreBienSolicitado } from "./normalizarNombreBien";
 import type { InventarioFrontendBackend } from "../api/inventarioApi";
@@ -32,6 +33,7 @@ export function convertirMovimientoBackend(movimiento: MovimientoBackend): Movim
     id: movimiento.id,
     tipo,
     producto: movimiento.producto?.nombre || "Registro del sistema",
+    marca: movimiento.producto?.marca,
     productoId: movimiento.producto?.id,
     codigoProducto: movimiento.producto?.codigo,
     origen,
@@ -41,12 +43,12 @@ export function convertirMovimientoBackend(movimiento: MovimientoBackend): Movim
     cantidadAnterior: movimiento.cantidadAnterior,
     cantidadNueva: movimiento.cantidadNueva,
     documento: movimiento.solicitudId
-      ? `SOL-${movimiento.solicitudId}`
+      ? "Solicitud"
       : `MOV-${movimiento.id.slice(0, 8).toUpperCase()}`,
     fecha: fechaCalendarioEcuador(movimiento.createdAt),
     createdAt: movimiento.createdAt,
     usuario: movimiento.usuario.nombre,
-    observacion: movimiento.observacion || "",
+    observacion: ocultarReferenciaSolicitud(movimiento.observacion || ""),
     solicitudId: movimiento.solicitudId,
     solicitudDetalleId: movimiento.solicitudDetalleId,
     movimientoOriginalId: movimiento.movimientoOriginalId,
@@ -61,6 +63,7 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
     id: detalle.id,
     productoId: detalle.producto.id,
     productoSolicitado: detalle.producto.nombre,
+    marca: detalle.producto.marca ?? null,
     unidad: detalle.producto.unidad,
     cantidad: detalle.cantidadSolicitada,
     cantidadEntregada: detalle.cantidadEntregada,
@@ -81,6 +84,7 @@ export function convertirSolicitudBackend(solicitud: SolicitudBackend): Solicitu
   items.push(...productosNoCatalogados.filter((item) => item.estado !== "vinculado").map((item) => ({
     id: item.id,
     productoSolicitado: item.nombreSolicitado,
+    marca: null,
     cantidad: item.cantidadSolicitada,
     cantidadEntregada: 0,
     cantidadRechazada: item.estado === "rechazado" ? item.cantidadSolicitada : 0,
@@ -160,7 +164,7 @@ export function convertirProductoBackend(
     ubicacion: normalizarNombreBodega(ubicacion),
     custodioActual: producto.custodioActual || "Sin asignar",
     procedencia: producto.procedencia || "No especificada",
-    codigoUleam: producto.codigoUleam || producto.codigo,
+    codigoUleam: producto.codigoUleam ?? "",
     categoria: producto.categoria.nombre,
     categoriaId: producto.categoria.id,
     unidad: producto.unidad || "Unidad",

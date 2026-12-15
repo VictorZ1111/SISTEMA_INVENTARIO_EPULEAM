@@ -186,6 +186,8 @@ Configura los secretos y el código del Administrador General exclusivamente en 
 
 ### Correo de notificaciones
 
+En el backend, `NOTIFICACIONES_URL_PUBLICA` apunta a la dirección HTTPS del frontend definitivo en cPanel. Esta variable controla los enlaces de los correos. `FRONTEND_URL` sigue controlando el origen de CORS. Si el candidato al enlace es localhost, el correo omite el enlace. El logo del correo se carga como imagen HTTPS y se publica desde `frontend/public/logo-correo-epuleam.png`. Con `NOTIFICACIONES_URL_LOGO` puedes usar una URL HTTPS pública distinta para la imagen, incluso durante pruebas con el frontend local. Si cambias el archivo, actualiza también su URL o versión para evitar que Gmail conserve una copia anterior. En producción, deja `CORREO_DOMINIO_DESTINO` vacío para admitir Gmail, Outlook y otros dominios con SMTP.
+
 El envío es opcional. Aplica las migraciones pendientes hasta `1794620000000-AlertasSoloConsumibles` y configura las variables del proveedor en el backend. Elige `CORREO_PROVEEDOR` y activa `CORREO_HABILITADO=true` cuando el buzón esté listo.
 
 | Proveedor | Variables |

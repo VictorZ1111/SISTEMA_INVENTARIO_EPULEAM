@@ -26,7 +26,7 @@ describe("Solicitudes de productos no registrados", () => {
   it("admite una solicitud con un producto no registrado", async () => {
     const dto = crear([{
       nombreSolicitado: "   Detergente industrial   ",
-      unidad: " Litros ", cantidadSolicitada: 2.5,
+      unidad: " Litros ", cantidadSolicitada: 2,
       observacion: " Para limpieza ",
     }]);
     expect(await validate(dto)).toHaveLength(0);
@@ -39,7 +39,7 @@ describe("Solicitudes de productos no registrados", () => {
     ["aCEITE DE OLIVA", "Aceite de oliva"],
     ["ÁCIDO CÍTRICO", "Ácido cítrico"],
   ])("normaliza el nombre manual %s", async (nombreSolicitado, esperado) => {
-    const dto = crear([{ nombreSolicitado, unidad: "kg", cantidadSolicitada: 2.5 }]);
+    const dto = crear([{ nombreSolicitado, unidad: "kg", cantidadSolicitada: 2 }]);
     expect(await validate(dto)).toHaveLength(0);
     expect(dto.productosNoCatalogados?.[0].nombreSolicitado).toBe(esperado);
     expect(dto.productosNoCatalogados?.[0].unidad).toBe("kg");
@@ -67,7 +67,7 @@ describe("Preparación de pedidos del Supervisor", () => {
     const servicio = Object.create(SolicitudesService.prototype) as { validarProductosNoCatalogados: (n: number, m: typeof manuales, u: {rol: RolUsuario}) => void };
     servicio.validarProductosNoCatalogados(0, manuales, {rol});
   };
-  const bien = {nombreSolicitado: "Carne de res", unidad: "kg", cantidadSolicitada: 2.5};
+  const bien = {nombreSolicitado: "Carne de res", unidad: "kg", cantidadSolicitada: 2};
   it.each([RolUsuario.SUPERVISOR, RolUsuario.RESPONSABLE])("admite bienes manuales para %s", rol => expect(() => validar(rol, [bien])).not.toThrow());
   it("rechaza administradores", () => expect(() => validar(RolUsuario.ADMINISTRADOR, [bien])).toThrow());
   it("rechaza duplicados", () => expect(() => validar(RolUsuario.SUPERVISOR, [bien, bien])).toThrow());
@@ -110,7 +110,7 @@ describe("Destino editable de un pedido independiente", () => {
   };
   const dto = {
     bodegaSolicitanteId: destino.id, solicitudBaseId: "origen",
-    detalles: [{ productoId: uuid, cantidadSolicitada: 2.5 }],
+    detalles: [{ productoId: uuid, cantidadSolicitada: 2 }],
     observacionSolicitante: "Para cocina",
   };
   const usuario = { id: "supervisor", rol: RolUsuario.SUPERVISOR } as Parameters<SolicitudesService["crear"]>[1];
@@ -123,7 +123,7 @@ describe("Destino editable de un pedido independiente", () => {
       bodegaSolicitanteId: destino.id, solicitudOrigenId: null,
       observacionSolicitante: "Solicitud basada en SOL-20261204-ORIGEN. Para cocina",
     }));
-    expect(guardar).toHaveBeenNthCalledWith(2, [expect.objectContaining({ productoId: uuid, cantidadSolicitada: 2.5 })]);
+    expect(guardar).toHaveBeenNthCalledWith(2, [expect.objectContaining({ productoId: uuid, cantidadSolicitada: 2 })]);
     expect(JSON.stringify(base)).toBe(original);
     expect(insertarAvisos).toHaveBeenCalledWith([
       { destinatarioId: "admin", solicitudId: "nuevo", evento: "nueva_supervisor" },
@@ -156,7 +156,7 @@ describe("Edición de solicitudes con bienes no registrados", () => {
   const dto = {
     bodegaSolicitanteId: uuid,
     detalles: [],
-    productosNoCatalogados: [{ ...manual, cantidadSolicitada: 2.5 }],
+    productosNoCatalogados: [{ ...manual, cantidadSolicitada: 2 }],
   };
   const usuario = { id: "responsable", rol: RolUsuario.RESPONSABLE } as Parameters<SolicitudesService["editar"]>[2];
 
@@ -191,12 +191,12 @@ describe("Edición de solicitudes con bienes no registrados", () => {
         if (entidad === Solicitud) return solicitudes;
         return otros;
       },
-      query: jest.fn().mockResolvedValue([{ decimales: true, abreviatura: "kg" }]),
+      query: jest.fn((sql: string) => Promise.resolve(sql.includes("FROM prestamos") ? [] : [{ decimales: true, abreviatura: "kg" }])),
     };
     const servicio = Object.assign(Object.create(SolicitudesService.prototype), {
       validarHorarioDeEnvio: jest.fn(),
       validarBodegaAsignada: jest.fn(),
-      validarSupervisorReceptor: jest.fn().mockResolvedValue("supervisor"),
+      obtenerSupervisoresReceptores: jest.fn().mockResolvedValue(["supervisor"]),
       dataSource: { transaction: (ejecutar: (m: typeof administrador) => unknown) => ejecutar(administrador) },
       obtenerSolicitudBloqueada: jest.fn().mockResolvedValue(solicitud),
       buscarPorId: jest.fn().mockResolvedValue({ id: solicitud.id, codigo: solicitud.codigo }),
@@ -219,7 +219,7 @@ describe("Edición de solicitudes con bienes no registrados", () => {
     const resultado = await servicio.editar(solicitud.id, dto, usuario);
     expect(manuales.update).toHaveBeenCalledWith(
       { id: manual.id, solicitudId: solicitud.id },
-      expect.objectContaining({ cantidadSolicitada: 2.5 }),
+      expect.objectContaining({ cantidadSolicitada: 2 }),
     );
     expect(manuales.delete).toHaveBeenCalledWith({
       solicitudId: solicitud.id, id: expect.objectContaining({ value: [retirado.id] }),
@@ -310,7 +310,7 @@ describe("Vinculación de un bien manual con el inventario", () => {
   function preparar(unidad = "kg") {
     const bien = {
       id: "bien-manual", estado: "pendiente", unidad, nombreSolicitado: "Carne de res",
-      cantidadSolicitada: 2.5, detalleVinculadoId: null as string | null,
+      cantidadSolicitada: 2, detalleVinculadoId: null as string | null,
     };
     const solicitud = {
       id: "solicitud", codigo: "SOL-123", estado: "pendiente",
@@ -345,7 +345,7 @@ describe("Vinculación de un bien manual con el inventario", () => {
         if (entidad === Existencia) return existencias;
         return otros;
       },
-      query: jest.fn().mockResolvedValue([{ decimales: true, abreviatura: "kg" }]),
+      query: jest.fn((sql: string) => Promise.resolve(sql.includes("FROM prestamos") ? [] : [{ decimales: true, abreviatura: "kg" }])),
     };
     const servicio = Object.assign(Object.create(SolicitudesService.prototype), {
       dataSource: { transaction: (fn: (m: typeof administrador) => unknown) => fn(administrador) },
@@ -356,22 +356,22 @@ describe("Vinculación de un bien manual con el inventario", () => {
     return { servicio, solicitud, bien, repoDetalles, repoManuales, repoProductos, existencias, movimientos };
   }
 
-  it("vincula 2,5 kg sin tocar stock y una entrega posterior registra la solicitud y su detalle", async () => {
+  it("vincula 2 kg sin tocar stock y una entrega posterior registra la solicitud y su detalle", async () => {
     const { servicio, solicitud, bien, existencias, movimientos } = preparar();
     await servicio.vincularBien(solicitud.id, bien.id, producto.id, actor);
-    expect(bien).toMatchObject({ estado: "vinculado", detalleVinculadoId: "detalle", cantidadSolicitada: 2.5 });
-    expect(solicitud.detalles[0]).toMatchObject({ cantidadSolicitada: 2.5, cantidadPendiente: 2.5 });
+    expect(bien).toMatchObject({ estado: "vinculado", detalleVinculadoId: "detalle", cantidadSolicitada: 2 });
+    expect(solicitud.detalles[0]).toMatchObject({ cantidadSolicitada: 2, cantidadPendiente: 2 });
     expect(existencias.findOne).not.toHaveBeenCalled();
     expect(movimientos.save).not.toHaveBeenCalled();
 
     existencias.findOne.mockResolvedValueOnce({ cantidad: 3 }).mockResolvedValueOnce({ cantidad: 0 });
     await servicio.atender(solicitud.id, {
-      detalles: [{ detalleId: "detalle", cantidadEntregada: 2.5, cantidadRechazada: 0 }],
+      detalles: [{ detalleId: "detalle", cantidadEntregada: 2, cantidadRechazada: 0 }],
     }, actor);
-    expect(existencias.save).toHaveBeenCalledWith([{ cantidad: 0.5 }, { cantidad: 2.5 }]);
+    expect(existencias.save).toHaveBeenCalledWith([{ cantidad: 1 }, { cantidad: 2 }]);
     expect(movimientos.save).toHaveBeenCalledWith(expect.objectContaining({
       tipo: "transferencia", productoId: producto.id, solicitudId: solicitud.id,
-      solicitudDetalleId: "detalle", bodegaOrigenId: origen.id, bodegaDestinoId: destino.id, cantidad: 2.5,
+      solicitudDetalleId: "detalle", bodegaOrigenId: origen.id, bodegaDestinoId: destino.id, cantidad: 2,
     }));
   });
 
@@ -381,14 +381,14 @@ describe("Vinculación de un bien manual con el inventario", () => {
     repoProductos.findOne.mockResolvedValue({ ...producto, estado: EstadoProducto.INACTIVO });
 
     await expect(servicio.atender(solicitud.id, {
-      detalles: [{ detalleId: "detalle", cantidadEntregada: 2.5, cantidadRechazada: 0 }],
+      detalles: [{ detalleId: "detalle", cantidadEntregada: 2, cantidadRechazada: 0 }],
     }, actor)).rejects.toThrow("el bien está inactivo");
-    expect(solicitud.detalles[0].cantidadPendiente).toBe(2.5);
+    expect(solicitud.detalles[0].cantidadPendiente).toBe(2);
 
     await servicio.atender(solicitud.id, {
-      detalles: [{ detalleId: "detalle", cantidadEntregada: 0, cantidadRechazada: 2.5 }],
+      detalles: [{ detalleId: "detalle", cantidadEntregada: 0, cantidadRechazada: 2 }],
     }, actor);
-    expect(solicitud.detalles[0].cantidadRechazada).toBe(2.5);
+    expect(solicitud.detalles[0].cantidadRechazada).toBe(2);
     expect(existencias.save).not.toHaveBeenCalled();
     expect(movimientos.save).not.toHaveBeenCalled();
   });
@@ -403,7 +403,7 @@ describe("Vinculación de un bien manual con el inventario", () => {
     await servicio.vincularBien(solicitud.id, bien.id, producto.id, actor);
     expect(repoDetalles.save).toHaveBeenCalledTimes(1);
     expect(solicitud.detalles[0]).toMatchObject({
-      cantidadSolicitada: 4.5, cantidadPendiente: 3.5, cantidadEntregada: 1,
+      cantidadSolicitada: 4, cantidadPendiente: 3, cantidadEntregada: 1,
     });
   });
 

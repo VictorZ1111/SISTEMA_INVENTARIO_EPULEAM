@@ -1331,9 +1331,6 @@ html[data-tema="oscuro"] .badge-solicitud-aprobada,
 html[data-tema="oscuro"] .badge-movimiento-entrada,
 html[data-tema="oscuro"] .actas-estado.registrada,
 html[data-tema="oscuro"] .usuario-badge-solicitudes--habilitado,
-html[data-tema="oscuro"] .solicitud-stock-aviso-suficiente,
-html[data-tema="oscuro"] .modal-solicitud-recibida-supervisor .solicitud-stock-aviso-suficiente,
-html[data-tema="oscuro"] .modal-solicitud-atencion-admin .solicitud-stock-aviso-suficiente,
 html[data-tema="oscuro"] .mensaje-flotante-exito,
 html[data-tema="oscuro"] .estado-entrega-item.cumple {
   background: var(--exito-bg) !important;
@@ -1358,9 +1355,6 @@ html[data-tema="oscuro"] .badge-movimiento-baja,
 html[data-tema="oscuro"] .badge-movimiento-salida,
 html[data-tema="oscuro"] .usuario-badge-solicitudes--restringido,
 html[data-tema="oscuro"] .usuarios-tabla-scroll .usuario-boton-horario--restringido:not(:disabled),
-html[data-tema="oscuro"] .solicitud-stock-aviso-sin,
-html[data-tema="oscuro"] .modal-solicitud-recibida-supervisor .solicitud-stock-aviso-sin,
-html[data-tema="oscuro"] .modal-solicitud-atencion-admin .solicitud-stock-aviso-sin,
 html[data-tema="oscuro"] .advertencia-eliminar-categoria {
   background: var(--error-bg) !important;
   color: var(--error-texto-fuerte) !important;
@@ -1372,10 +1366,7 @@ html[data-tema="oscuro"] .badge-rol-supervisor,
 html[data-tema="oscuro"] .badge-tipo-consumible,
 html[data-tema="oscuro"] .badge-bien-regular,
 html[data-tema="oscuro"] .badge-solicitud-pendiente,
-html[data-tema="oscuro"] .actas-estado.revertida,
-html[data-tema="oscuro"] .solicitud-stock-aviso-insuficiente,
-html[data-tema="oscuro"] .modal-solicitud-recibida-supervisor .solicitud-stock-aviso-insuficiente,
-html[data-tema="oscuro"] .modal-solicitud-atencion-admin .solicitud-stock-aviso-insuficiente {
+html[data-tema="oscuro"] .actas-estado.revertida {
   background: var(--aviso-bg) !important;
   color: var(--aviso-texto) !important;
   border-color: var(--aviso-borde) !important;
@@ -1521,4 +1512,42 @@ html[data-tema="oscuro"] .solicitud-panel-cabecera p {
 html[data-tema="oscuro"] .solicitud-formulario-tabla-contenedor .tabla-vacia {
   background: var(--bg-superficie) !important;
   color: var(--texto-suave);
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .bloque-observacion-admin-solicitud {
+  background: transparent !important;
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .campo-observacion-admin-solicitud {
+  background: var(--bg-superficie-alt) !important;
+  border-color: var(--borde) !important;
+}
+
+/* Los avisos bajo la tabla usan texto de estado. Las etiquetas de fila conservan un fondo compacto. */
+html[data-tema="oscuro"] .modal-solicitud-atencion .solicitud-stock-aviso {
+  background: transparent !important;
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .solicitud-stock-aviso-suficiente {
+  color: var(--exito-texto) !important;
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .solicitud-stock-aviso-insuficiente {
+  color: var(--aviso-texto) !important;
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .solicitud-stock-aviso-sin {
+  color: var(--error-texto-fuerte) !important;
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .estado-entrega-item.no-cumple {
+  background: var(--aviso-bg) !important;
+  color: var(--aviso-texto) !important;
+  border-color: var(--aviso-borde) !important;
+}
+
+html[data-tema="oscuro"] .modal-solicitud-atencion .estado-entrega-item.sin-stock {
+  background: var(--error-bg) !important;
+  color: var(--error-texto-fuerte) !important;
+  border-color: var(--error-borde) !important;
 }

@@ -18,7 +18,7 @@ export default function ConfiguracionUnidades() {
 
   const abrir = (u?: UnidadMedida) => {
     setError(""); setMensaje(""); setEdicion(u ?? null);
-    setForm(u ? { nombre: u.nombre, abreviatura: u.abreviatura, decimales: u.decimales } : { ...inicial });
+    setForm(u ? { nombre: u.nombre, abreviatura: u.abreviatura, decimales: false } : { ...inicial });
   };
   const cerrar = () => { setForm(null); setEdicion(null); setEliminando(null); setError(""); };
   const guardar = async (e: FormEvent<HTMLFormElement>) => {
@@ -51,9 +51,9 @@ export default function ConfiguracionUnidades() {
     </div>
     {mensaje && <div role="status" className="unidad-exito">{mensaje}</div>}
     <div className="configuracion-categorias-tabla-scroll">
-      <TablaBase columnas={["Unidad", "Abreviatura", "Decimales", "Acciones"]} mensajeVacio="No se encontraron unidades de medida">
+      <TablaBase columnas={["Unidad", "Abreviatura", "Acciones"]} mensajeVacio="No se encontraron unidades de medida">
         {unidades.map(u => <tr key={u.codigo}>
-          <td>{u.nombre}</td><td>{u.abreviatura}</td><td>{u.decimales ? "Sí" : "No"}</td>
+          <td>{u.nombre}</td><td>{u.abreviatura}</td>
           <td><div className="acciones-tabla">
             <button type="button" className="boton-icono-tabla" title="Editar unidad" aria-label={`Editar ${u.nombre}`} onClick={() => abrir(u)}><Edit size={17}/></button>
             <button type="button" className="boton-icono-tabla boton-icono-peligro" disabled={u.codigo === "Unidad"} title={u.codigo === "Unidad" ? "Unidad predeterminada protegida" : "Eliminar unidad"} aria-label={`Eliminar ${u.nombre}`} onClick={() => { setError(""); setMensaje(""); setEliminando(u); }}><Trash2 size={17}/></button>
@@ -68,12 +68,8 @@ export default function ConfiguracionUnidades() {
       </div>
       <form className="formulario-modal" onSubmit={guardar}>
         <div className="grid-formulario">
-          <div className="campo-formulario"><label htmlFor="unidad-nombre">Nombre *</label><input id="unidad-nombre" required maxLength={80} disabled={ocupado} value={form.nombre} placeholder="Ej. Kilogramo" onChange={e => setForm({...form,nombre:e.target.value})}/></div>
-          <div className="campo-formulario"><label htmlFor="unidad-abreviatura">Abreviatura *</label><input id="unidad-abreviatura" required maxLength={20} disabled={ocupado} value={form.abreviatura} placeholder="Ej. kg" onChange={e => setForm({...form,abreviatura:e.target.value})}/></div>
-          <div className="unidad-precision">
-            <label className="unidad-check"><input type="checkbox" disabled={ocupado || edicion?.codigo === "Unidad"} checked={form.decimales} onChange={e => setForm({...form,decimales:e.target.checked})}/> Permite decimales</label>
-            <p>{edicion?.codigo === "Unidad" ? "La unidad predeterminada admite únicamente cantidades enteras." : "Activa esta opción para admitir cantidades como 1,5 o 2,250."}</p>
-          </div>
+          <div className="campo-formulario"><label htmlFor="unidad-nombre">Nombre <span className="campo-obligatorio" aria-hidden="true">*</span></label><input id="unidad-nombre" required maxLength={80} disabled={ocupado} value={form.nombre} placeholder="Ej. Kilogramo" onChange={e => setForm({...form,nombre:e.target.value})}/></div>
+          <div className="campo-formulario"><label htmlFor="unidad-abreviatura">Abreviatura <span className="campo-obligatorio" aria-hidden="true">*</span></label><input id="unidad-abreviatura" required maxLength={20} disabled={ocupado} value={form.abreviatura} placeholder="Ej. kg" onChange={e => setForm({...form,abreviatura:e.target.value})}/></div>
         </div>
         {error && <p role="alert" className="unidad-error">{error}</p>}
         <div className="modal-acciones"><button type="button" className="boton-secundario" disabled={ocupado} onClick={cerrar}>Cancelar</button><button className="boton-principal" type="submit" disabled={ocupado}>{ocupado ? "Guardando…" : "Guardar"}</button></div>

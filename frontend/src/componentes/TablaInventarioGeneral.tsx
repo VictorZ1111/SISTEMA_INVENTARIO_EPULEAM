@@ -1,3 +1,4 @@
+import { nombreConMarca } from "../utilidades/nombreBien";
 import { nivelStock } from "../utilidades/nivelesStock";
 import type { ReactNode } from "react";
 import TablaBase from "./TablaBase";
@@ -17,6 +18,8 @@ type BienInventario = {
   estado?: EstadoProducto;
   stockMinimo?: number | null;
   ubicacion?: string;
+  marca?: string;
+  prestamoActivo?: { cantidad: number };
 };
 interface Props<T extends BienInventario> {
   bienes: T[];
@@ -42,7 +45,8 @@ export default function TablaInventarioGeneral<T extends BienInventario>({ biene
             <td><strong>{bien.codigo}</strong></td>
             <td>
               <div className="celda-producto">
-                <strong>{bien.descripcion}</strong>
+                <strong>{nombreConMarca(bien.descripcion, bien.marca)}</strong>
+                {bien.prestamoActivo && <span className="badge-movimiento badge-movimiento-prestamo">En préstamo</span>}
                 {esOculto && <span className="badge-visibilidad-oculta">Oculto</span>}
               </div>
             </td>
@@ -51,7 +55,8 @@ export default function TablaInventarioGeneral<T extends BienInventario>({ biene
             {mostrarCantidad && (
               <td>
                 <div className="celda-cantidad-alerta">
-                  <strong>{bien.cantidad}</strong>
+                  <strong>{bien.cantidad > 0 || !bien.prestamoActivo ? bien.cantidad : bien.prestamoActivo.cantidad}</strong>
+                  {bien.cantidad > 0 && bien.prestamoActivo && <small>{bien.prestamoActivo.cantidad} en préstamo</small>}
                   {nivel && (
                       <span className={nivel === "bajo" ? "badge-stock-bajo" : "badge-stock-agotado"}>
                         {nivel === "agotado" ? "Agotado" : nivel === "critico" ? "Por terminarse" : "Próximo a terminarse"}

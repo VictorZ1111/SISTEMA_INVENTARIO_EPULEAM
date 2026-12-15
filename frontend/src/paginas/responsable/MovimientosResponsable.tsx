@@ -1,5 +1,5 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaCalendarioEcuador } from "../../utilidades/fechas";
-import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
@@ -70,7 +70,6 @@ function limpiarObservacionMovimiento(observacion: string) {
 }
 
 function MovimientosResponsable() {
-  const { abreviarUnidad } = useConfiguracion();
   const { usuarioActual } = useAuth();
   const { movimientos, productos } = useInventario();
 
@@ -303,10 +302,10 @@ function MovimientosResponsable() {
                         {obtenerTextoMovimiento(movimiento.tipo)}
                       </span>
                     </td>
-                    <td>{movimiento.producto}</td>
+                    <td>{movimiento.productoId ? nombreConMarca(movimiento.producto, movimiento.marca) : movimiento.producto}</td>
                     <td>{limpiarNombreBodega(movimiento.origen)}</td>
                     <td>{limpiarNombreBodega(movimiento.destino)}</td>
-                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
+                    <td>{movimiento.cantidad}</td>
                     <td>
                       {productos.find(
                         (producto) =>
@@ -350,7 +349,7 @@ function MovimientosResponsable() {
         secciones={[
           { titulo: "Datos del movimiento", campos: [
             { etiqueta: "Código ULEAM", valor: productoDetalle?.codigoUleam || "No registrado" },
-            { etiqueta: "Cantidad", valor: `${detalleMovimiento.cantidad} ${detalleMovimiento.unidad ? abreviarUnidad(detalleMovimiento.unidad) : ""}` },
+            { etiqueta: "Cantidad", valor: String(detalleMovimiento.cantidad) },
             { etiqueta: "Fecha", valor: detalleMovimiento.fecha },
             { etiqueta: "Registra", valor: detalleMovimiento.usuario }
           ] },

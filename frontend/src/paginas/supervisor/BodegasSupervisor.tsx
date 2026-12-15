@@ -1,4 +1,6 @@
-import { crearNumeroReporte, escaparHtmlReporte, imprimirReporteInstitucional } from "../../utilidades/marcaReportesHtml";
+import { obtenerNumeroReporte } from "../../api/numerosDocumentosApi";
+import { nombreConMarca } from "../../utilidades/nombreBien";
+import { escaparHtmlReporte, descargarReporteInstitucional } from "../../utilidades/marcaReportesHtml";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
@@ -256,42 +258,56 @@ function BodegasSupervisor() {
   const mostrarSucursalEnTabla =
     bodegaSeleccionada !== "" && esBodegaGastronomiaAgrupada(bodegaSeleccionada);
 
-  const exportarBodega = () => {
-    const ahora = new Date();
-    const bodega = limpiarNombreBodega(bodegaSeleccionada);
-    const custodio = usuarioActual?.nombre || "Supervisor";
-    const numero = crearNumeroReporte("REP-SUP", bodega, ahora);
-    const emitido = new Intl.DateTimeFormat("es-EC", {
-      dateStyle: "medium", timeStyle: "short", timeZone: "America/Guayaquil",
-    }).format(ahora);
-    const inventarioReporte = [...inventarioUsuario].sort((a, b) =>
-      a.descripcion.localeCompare(b.descripcion, "es", { sensitivity: "base" }),
-    );
-    const encabezados = ["Código", "Bien", "Categoría", "Cantidad", "Estado", "Bodega", "Fecha asignación"];
-    const filas = inventarioReporte.map((item) => {
-      const valores = [
-        item.codigo, item.descripcion, item.categoria, `${item.cantidad} ${abreviarUnidad(item.unidad)}`,
-        obtenerTextoEstadoBien(obtenerEstadoBien(item, productos)), limpiarNombreBodega(item.bodega), item.fechaAsignacion,
-      ];
-      return `<tr>${valores.map((valor) => `<td>${escaparHtmlReporte(valor)}</td>`).join("")}</tr>`;
-    }).join("");
-    imprimirReporteInstitucional({
-      titulo: "Reporte de inventario del Supervisor",
-      periodo: `Inventario actual · ${bodega} · Emitido el ${emitido}`,
-      firmas: [custodio],
-      contenido: `<p><strong>N.º de reporte:</strong> ${escaparHtmlReporte(numero)} ·
-        <strong>Bodega:</strong> ${escaparHtmlReporte(bodega)} · <strong>Custodio:</strong> ${escaparHtmlReporte(custodio)}</p>
-        <p class="resumen">Bienes registrados: ${inventarioReporte.length}</p>
-        <h2>Inventario actual</h2>
-        <table class="tabla-inventario">
-          <thead><tr>${encabezados.map((etiqueta) => `<th>${escaparHtmlReporte(etiqueta)}</th>`).join("")}</tr></thead>
-          <tbody>${filas || '<tr><td colspan="7">Sin bienes registrados</td></tr>'}</tbody>
-        </table>`,
-    });
+  const [generandoReporte, setGenerandoReporte] = useState(false);
+  const [errorReporte, setErrorReporte] = useState("");
+
+  const exportarBodega = async () => {
+    if (generandoReporte) return;
+    setGenerandoReporte(true);
+    setErrorReporte("");
+    try {
+      const ahora = new Date();
+      const bodega = limpiarNombreBodega(bodegaSeleccionada);
+      const custodio = usuarioActual?.nombre || "Supervisor";
+      const numero = await obtenerNumeroReporte();
+      const emitido = new Intl.DateTimeFormat("es-EC", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "America/Guayaquil",
+      }).format(ahora);
+      const inventarioReporte = [...inventarioUsuario].sort((a, b) =>
+        a.descripcion.localeCompare(b.descripcion, "es", { sensitivity: "base" }),
+      );
+      const encabezados = ["Código", "Bien", "Categoría", "Cantidad", "Estado", "Bodega", "Fecha asignación"];
+      const filas = inventarioReporte.map((item) => {
+        const valores = [
+          item.codigo, nombreConMarca(item.descripcion, item.producto?.marca), item.categoria, String(item.cantidad),
+          obtenerTextoEstadoBien(obtenerEstadoBien(item, productos)), limpiarNombreBodega(item.bodega), item.fechaAsignacion,
+        ];
+        return `<tr>${valores.map((valor) => `<td>${escaparHtmlReporte(valor)}</td>`).join("")}</tr>`;
+      }).join("");
+      await descargarReporteInstitucional({
+        numero,
+        titulo: "Reporte de inventario del Supervisor",
+        periodo: `Inventario actual · ${bodega} · Emitido el ${emitido}`,
+        firmas: [custodio],
+        contenido: `<p><strong>N.º de reporte:</strong> ${escaparHtmlReporte(numero)} ·
+          <strong>Bodega:</strong> ${escaparHtmlReporte(bodega)} · <strong>Custodio:</strong> ${escaparHtmlReporte(custodio)}</p>
+          <p class="resumen">Bienes registrados: ${inventarioReporte.length}</p>
+          <h2>Inventario actual</h2>
+          <table class="tabla-inventario">
+            <thead><tr>${encabezados.map((etiqueta) => `<th>${escaparHtmlReporte(etiqueta)}</th>`).join("")}</tr></thead>
+            <tbody>${filas || '<tr><td colspan="7">Sin bienes registrados</td></tr>'}</tbody>
+          </table>`,
+      });
+    } catch {
+      setErrorReporte("No se pudo descargar el reporte. Inténtalo de nuevo.");
+    } finally {
+      setGenerandoReporte(false);
+    }
   };
 
   return (
     <div className="pagina-admin pagina-responsable">
+      {errorReporte && <p role="alert">{errorReporte}</p>}
       {bodegaSeleccionada && (
         <button className="boton-volver" type="button" onClick={volverABodegas}>
           <ArrowLeft size={18} />
@@ -401,10 +417,11 @@ function BodegasSupervisor() {
             <button
               className="boton-reporte-inventario-responsable"
               type="button"
-              onClick={exportarBodega}
+              onClick={() => void exportarBodega()}
+              disabled={generandoReporte}
             >
               <FileText size={17} />
-              Reporte de inventario
+              {generandoReporte ? "Generando…" : "Reporte de inventario"}
             </button>
           </div>
 
@@ -477,7 +494,6 @@ function BodegasSupervisor() {
               columnas={[
                 "Código",
                 "Bien",
-                "Categoría",
                 "Atributo",
                 ...(mostrarSucursalEnTabla ? ["Sucursal"] : []),
                 "Medida",
@@ -499,8 +515,7 @@ function BodegasSupervisor() {
                     return (
                       <tr key={item.id}>
                         <td>{item.codigo}</td>
-                        <td>{item.descripcion}</td>
-                        <td>{item.categoria}</td>
+                        <td>{nombreConMarca(item.descripcion, item.producto?.marca)}</td>
                         <td>
                           {productos.find((producto) => producto.id === item.productoId)
                             ?.tipoProducto === "no_consumible"

@@ -28,6 +28,7 @@ export interface SolicitudBackend {
       id: string;
       codigo: string;
       nombre: string;
+      marca?: string | null;
       tipoProducto: string;
       atributo: string | null;
       unidad: string;
@@ -47,6 +48,7 @@ export interface ProductoNoCatalogadoPayload {
 }
 
 export interface CrearSolicitudPayload {
+  claveEnvio?: string;
   modalidad?: ModalidadSolicitud;
   solicitudBaseId?: string;
   bodegaSolicitanteId: string;
@@ -59,6 +61,7 @@ export interface CrearSolicitudPayload {
 }
 
 export interface AtenderSolicitudPayload {
+  versionEsperada?: string;
   fechaPrevista?: string;
   detalles: Array<{
     detalleId: string;
@@ -79,8 +82,8 @@ export async function obtenerSolicitudPorIdApi(id: string, signal?: AbortSignal)
   return data;
 }
 
-export async function obtenerSolicitudesRecibidasApi() {
-  const { data } = await clienteApi.get<SolicitudBackend[]>("/solicitudes/recibidas");
+export async function obtenerSolicitudesRecibidasApi(signal?: AbortSignal) {
+  const { data } = await clienteApi.get<SolicitudBackend[]>("/solicitudes/recibidas", { signal });
   return data;
 }
 
@@ -89,7 +92,7 @@ export async function crearSolicitudApi(payload: CrearSolicitudPayload) {
   return data;
 }
 
-type EditarSolicitudPayload = Omit<CrearSolicitudPayload, "solicitudBaseId" | "productosNoCatalogados"> & {
+type EditarSolicitudPayload = Omit<CrearSolicitudPayload, "solicitudBaseId" | "productosNoCatalogados" | "claveEnvio"> & {
   productosNoCatalogados?: Array<ProductoNoCatalogadoPayload & { id?: string }>;
 };
 
@@ -101,10 +104,11 @@ export async function editarSolicitudApi(id: string, payload: EditarSolicitudPay
 export async function rechazarSolicitudApi(
   id: string,
   observacionAtencion: string,
+  versionEsperada?: string,
 ) {
   const { data } = await clienteApi.post<SolicitudBackend>(
     `/solicitudes/${id}/rechazar`,
-    { observacionAtencion },
+    { observacionAtencion, versionEsperada },
   );
 
   return data;

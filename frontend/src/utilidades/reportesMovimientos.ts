@@ -1,3 +1,5 @@
+import { obtenerNumeroReporte } from "../api/numerosDocumentosApi";
+import { ocultarReferenciaSolicitud } from "./referenciasInternas";
 import type { Movimiento } from "../tipos/movimiento";
 import { descargarPdfInstitucional } from "./pdfInstitucional";
 
@@ -12,9 +14,8 @@ const NOMBRES_TIPO: Record<Movimiento["tipo"], string> = {
  * No altera existencias, no crea operaciones ni atribuye firmas.
  */
 export async function generarReporteMovimientoPdf(movimiento: Movimiento, abreviarUnidad: (codigo?: string) => string): Promise<void> {
-  const referencia = String(movimiento.id);
-  const nombreSeguro = referencia.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 50);
   try {
+    const referencia = await obtenerNumeroReporte();
     await descargarPdfInstitucional({
     titulo: "REPORTE DE MOVIMIENTO",
     referencia,
@@ -26,17 +27,16 @@ export async function generarReporteMovimientoPdf(movimiento: Movimiento, abrevi
       { etiqueta: "Origen", valor: movimiento.origen },
       { etiqueta: "Destino", valor: movimiento.destino },
       { etiqueta: "Registrado por", valor: movimiento.usuario },
-      { etiqueta: "Documento de referencia", valor: movimiento.documento || "No registrado" },
     ],
     tabla: {
       columnas: ["Tipo de movimiento", "Bien o material", "Cantidad"],
       anchos: [1.5, 2.7, 0.8],
       filas: [[NOMBRES_TIPO[movimiento.tipo] || movimiento.tipo, movimiento.producto, `${movimiento.cantidad} ${movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}`.trim()]],
     },
-    observacion: movimiento.observacion || "Sin observación registrada.",
+    observacion: ocultarReferenciaSolicitud(movimiento.observacion ?? "") || "Sin observación registrada.",
     firmaEntrega: "Registro por validar",
     firmaRecibe: "Recepción por validar",
-  }, `movimiento-${nombreSeguro}.pdf`);
+  }, `${referencia}.pdf`);
   } catch {
     window.alert("No se pudo generar el reporte PDF del movimiento. Inténtalo nuevamente.");
   }

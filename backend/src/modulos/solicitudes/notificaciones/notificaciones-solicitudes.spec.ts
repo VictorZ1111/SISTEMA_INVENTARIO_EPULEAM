@@ -27,12 +27,13 @@ function prepararTransaccion() {
 }
 
 describe("Avisos de solicitudes", () => {
-  it("envía la solicitud del Responsable solo al Supervisor validado", async () => {
+  it("envía la solicitud del Responsable a los supervisores de la bodega", async () => {
     const { transaccion, insertar, obtenerAdministradores } = prepararTransaccion();
-    await registrarAvisoDeNuevaSolicitud(transaccion, solicitud, "supervisor-de-la-bodega");
+    await registrarAvisoDeNuevaSolicitud(transaccion, solicitud, ["supervisor-de-la-bodega", "otro-supervisor"]);
     expect(obtenerAdministradores).not.toHaveBeenCalled();
     expect(insertar).toHaveBeenCalledWith([
       { solicitudId: solicitud.id, destinatarioId: "supervisor-de-la-bodega", evento: "nueva_responsable" },
+      { solicitudId: solicitud.id, destinatarioId: "otro-supervisor", evento: "nueva_responsable" },
     ]);
   });
 

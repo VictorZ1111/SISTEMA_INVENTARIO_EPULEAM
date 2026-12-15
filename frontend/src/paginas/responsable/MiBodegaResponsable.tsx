@@ -1,3 +1,4 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import FichaInformacion from "../../componentes/FichaInformacion";
 import {
   ArrowDownAZ,
@@ -422,7 +423,6 @@ function MiBodegaResponsable() {
               columnas={[
                 "Código",
                 "Bien",
-                "Categoría",
                 "Atributo",
                 ...(mostrarSucursalEnTabla ? ["Sucursal"] : []),
                 "Medida",
@@ -444,8 +444,7 @@ function MiBodegaResponsable() {
                     return (
                       <tr key={item.id}>
                         <td>{item.codigo}</td>
-                        <td>{item.descripcion}</td>
-                        <td>{item.categoria}</td>
+                        <td>{nombreConMarca(item.descripcion, item.producto?.marca)}</td>
                         <td>
                           {productos.find((producto) => producto.id === item.productoId)
                             ?.tipoProducto === "no_consumible"

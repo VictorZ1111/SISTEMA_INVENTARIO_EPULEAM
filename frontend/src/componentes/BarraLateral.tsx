@@ -56,10 +56,14 @@ function BarraLateral({ abiertoMovil = false, alCerrarMovil }: BarraLateralProps
     };
 
     actualizarPendientes();
+    const reloj = window.setInterval(() => {
+      if (!document.hidden) actualizarPendientes();
+    }, 15_000);
     window.addEventListener("focus", actualizarPendientes);
     window.addEventListener("epuleam:solicitudes-actualizadas", actualizarPendientes);
     return () => {
       vigente = false;
+      window.clearInterval(reloj);
       window.removeEventListener("focus", actualizarPendientes);
       window.removeEventListener("epuleam:solicitudes-actualizadas", actualizarPendientes);
     };
