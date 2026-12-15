@@ -392,9 +392,12 @@ html[data-tema="oscuro"] .uleam-loader__texto {
   color: var(--texto-secundario) !important;
 }
 
-html[data-tema="oscuro"] .sidebar-logo-icono,
-html[data-tema="oscuro"] .barra-movil-logo {
+html[data-tema="oscuro"] .sidebar-logo-icono {
   filter: drop-shadow(0 1px 4px rgba(255, 255, 255, 0.14));
+}
+
+html[data-tema="oscuro"] .barra-movil-logo {
+  filter: brightness(0) invert(1) drop-shadow(0 1px 4px rgba(255, 255, 255, 0.14));
 }
 
 /* ---------- Encabezados y tipografía ---------- */
