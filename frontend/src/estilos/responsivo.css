@@ -624,15 +624,8 @@
   }
 
   /* Login en teléfonos pequeños */
-  .pantalla-login {
-    height: auto;
-    min-height: 100dvh;
-    overflow-y: auto;
-  }
-
   .login-panel-formulario {
-    min-height: 100dvh;
-    padding: 68px 16px 28px;
+    padding: 16px 16px 28px;
   }
 
   .login-boton-tema {

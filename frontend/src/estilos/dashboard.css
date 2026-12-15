@@ -8878,8 +8878,7 @@ textarea,
 
 .movimientos-calendario__dia:disabled { opacity: .4; cursor: not-allowed; }
 
-html[data-tema="oscuro"] .sidebar-logo-imagen,
-html[data-tema="oscuro"] .barra-movil-logo {
+html[data-tema="oscuro"] .sidebar-logo-imagen {
   filter: brightness(0) invert(1);
 }
 
