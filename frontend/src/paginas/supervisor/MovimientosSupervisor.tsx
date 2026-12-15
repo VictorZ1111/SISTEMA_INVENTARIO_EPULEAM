@@ -1,3 +1,4 @@
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { useConfiguracion } from "../../contexto/ConfiguracionContext";
 import FichaInformacion from "../../componentes/FichaInformacion";
@@ -39,7 +40,8 @@ type FiltroTipoMovimiento =
   | "transferencia"
   | "baja"
   | "modificacion"
-  | "devolucion";
+  | "devolucion"
+  | "prestamo";
 type OrdenMovimientos = "recientes" | "antiguos" | "az" | "za";
 
 function limpiarNombreBodega(bodega: string) {
@@ -62,12 +64,10 @@ function obtenerAreaMovimientoStock(texto: string) {
 }
 
 function esMovimientoModificacionDeSolicitud(movimiento: Movimiento) {
-  const documento = movimiento.documento || "";
   const observacion = normalizarTexto(movimiento.observacion || "");
 
   return (
-    /^REV-SOL-/i.test(documento) ||
-    /^SOL-/i.test(documento) ||
+    Boolean(movimiento.solicitudId) ||
     observacion.includes("solicitud") ||
     observacion.includes("atencion") ||
     observacion.includes("reversion")
@@ -238,6 +238,7 @@ function MovimientosSupervisor() {
     );
 
   const esMovimientoConReversa = (movimiento: Movimiento) => {
+    if (movimiento.tipo === "devolucion_prestamo") return false;
     const tipo = normalizarTipoMovimiento(movimiento.tipo);
     return (
       (tipo === "transferencia" ||
@@ -327,6 +328,7 @@ function MovimientosSupervisor() {
               { valor: "todos", texto: "Todos los tipos" },
               { valor: "transferencia", texto: "Transferencias" },
               { valor: "devolucion", texto: "Devoluciones" },
+              { valor: "prestamo", texto: "Préstamos" },
               { valor: "modificacion", texto: "Modificaciones" },
               { valor: "baja", texto: "Bajas" },
             ]}
@@ -402,10 +404,10 @@ function MovimientosSupervisor() {
                         {obtenerTextoMovimiento(movimiento.tipo)}
                       </span>
                     </td>
-                    <td>{movimiento.producto}</td>
+                    <td>{movimiento.productoId ? nombreConMarca(movimiento.producto, movimiento.marca) : movimiento.producto}</td>
                     <td>{limpiarNombreBodega(movimiento.origen)}</td>
                     <td>{limpiarNombreBodega(movimiento.destino)}</td>
-                    <td>{movimiento.cantidad} {movimiento.unidad ? abreviarUnidad(movimiento.unidad) : ""}</td>
+                    <td>{movimiento.cantidad}</td>
                     <td>
                       {productos.find(
                         (producto) =>
@@ -472,7 +474,7 @@ function MovimientosSupervisor() {
         secciones={[
           { titulo: "Datos del movimiento", campos: [
             { etiqueta: "Código ULEAM", valor: productoDetalle?.codigoUleam || "No registrado" },
-            { etiqueta: "Cantidad", valor: `${detalleMovimiento.cantidad} ${detalleMovimiento.unidad ? abreviarUnidad(detalleMovimiento.unidad) : ""}` },
+            { etiqueta: "Cantidad", valor: String(detalleMovimiento.cantidad) },
             { etiqueta: "Fecha", valor: detalleMovimiento.fecha },
             { etiqueta: "Registra", valor: detalleMovimiento.usuario }
           ] },
@@ -521,7 +523,7 @@ function MovimientosSupervisor() {
               </div>
 
               <div className="campo-formulario campo-completo">
-                <label>Motivo de reversión *</label>
+                <label>Motivo de reversión <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                 <textarea
                   rows={3}
                   maxLength={255}

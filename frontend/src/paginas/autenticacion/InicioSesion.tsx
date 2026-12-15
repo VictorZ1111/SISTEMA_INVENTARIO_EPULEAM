@@ -1,3 +1,4 @@
+import { consultarEstadoServidor } from "../../api/clienteApi";
 import { useTema } from "../../contexto/temaContexto";
 import logoEpuleamBlanco from "../../assets/logos/EPULEAM-blanco.png";
 import logoUleamBlanco from "../../assets/logos/ULEAM-blanco.png";
@@ -193,8 +194,10 @@ function InicioSesion() {
               </div>
             </div>
 
-            {mensajeError && (
-              <div className="mensaje-error-login">{mensajeError}</div>
+            {(mensajeError || (!enviando && !consultarEstadoServidor())) && (
+              <div className="mensaje-error-login" role="alert">
+                {mensajeError || "Sistema no disponible. Comprueba tu conexión y vuelve a intentar."}
+              </div>
             )}
 
             {enviando ? (

@@ -18,6 +18,7 @@ import { ProductosModule } from "./modulos/productos/productos.module";
 import { ReportesModule } from "./modulos/reportes/reportes.module";
 import { SolicitudesModule } from "./modulos/solicitudes/solicitudes.module";
 import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
+import * as pg from "pg";
 
 @Module({
   imports: [
@@ -71,6 +72,8 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
         }),
         CRON_SECRET: Joi.string().min(16),
 
+        NOTIFICACIONES_URL_LOGO: Joi.string().trim().uri({ scheme: ["https"] }).empty(""),
+        NOTIFICACIONES_URL_PUBLICA: Joi.string().trim().uri({ scheme: ["https", "http"] }).empty(""),
         FRONTEND_URL: Joi.string().uri().required(),
 
         JWT_SECRET: Joi.string().min(64).required(),
@@ -90,6 +93,7 @@ import { UsuariosModule } from "./modulos/usuarios/usuarios.module";
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         type: "postgres",
+        driver: pg,
         ...configuracionPostgres((nombre) => {
           const valor = configService.get<string | number | boolean>(nombre);
           return valor === undefined ? undefined : String(valor);

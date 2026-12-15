@@ -27,7 +27,7 @@ export class CrearSolicitudProductoNoCatalogadoDto {
   @MaxLength(60)
   unidad!: string;
 
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad debe ser un número con hasta 3 decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad debe ser un entero." })
   @Min(0.001, { message: "La cantidad debe ser mayor que cero." })
   @Max(999999999.999, { message: "La cantidad solicitada supera el máximo permitido." })
   cantidadSolicitada!: number;

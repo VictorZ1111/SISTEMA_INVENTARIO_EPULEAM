@@ -2,7 +2,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -16,12 +15,11 @@ import { EstadoProducto } from "../enums/estado-producto.enum";
 import { TipoProducto } from "../enums/tipo-producto.enum";
 
 @Entity({ name: "productos" })
-@Index("UQ_PRODUCTOS_CODIGO", ["codigo"], { unique: true })
 export class Producto {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
 
-  @Column({ type: "varchar", length: 40 })
+  @Column({ type: "text" })
   codigo!: string;
 
   /**
@@ -143,8 +141,7 @@ export class Producto {
 
   @Column({
     name: "codigo_uleam",
-    type: "varchar",
-    length: 60,
+    type: "text",
     nullable: true,
   })
   codigoUleam!: string | null;

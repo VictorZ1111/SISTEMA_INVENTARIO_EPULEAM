@@ -144,7 +144,7 @@
   }
 }
 
-/* Marcas diagonales pequeñas de contorno; solo durante la carga. */
+/* Marca de agua para la carga y el estado sin conexión. */
 .uleam-apartado-cargando::before {
   content: "";
   position: absolute;
@@ -167,4 +167,31 @@
     stroke-dashoffset: 0;
     opacity: 1;
   }
+}
+
+.pantalla-sin-conexion {
+  padding: 24px;
+  text-align: center;
+  color: #17263e;
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+html[data-tema="oscuro"] .pantalla-sin-conexion {
+  color: var(--texto-principal, #edf4ff);
+}
+
+.pantalla-sin-conexion p {
+  position: relative;
+  z-index: 1;
+  max-width: 22ch;
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background-color: #f8fafc;
+  font-size: clamp(1rem, 3vw, 1.2rem);
+}
+
+html[data-tema="oscuro"] .pantalla-sin-conexion p {
+  background-color: var(--bg-app, #0a1322);
 }

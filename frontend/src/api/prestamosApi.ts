@@ -3,6 +3,7 @@ import { clienteApi } from "./clienteApi";
 export interface Prestamo {
   id: string;
   numero: number;
+  productoId: string;
   bien: string;
   codigo: string;
   unidad: string;

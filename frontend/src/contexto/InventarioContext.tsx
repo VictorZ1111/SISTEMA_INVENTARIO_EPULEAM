@@ -1,3 +1,4 @@
+import { listarPrestamosApi } from "../api/prestamosApi";
 import { anunciarCambioInventario, escucharCambiosInventario } from "../utilidades/actualizacionInventario";
 import { cantidadValida } from "../utilidades/cantidades";
 import axios from "axios";
@@ -105,25 +106,27 @@ interface InventarioContexto {
     id: string | number,
     estado: Producto["estado"],
   ) => Promise<ResultadoOperacionInventario>;
-  eliminarProducto: (datos: { id: string | number; observacion?: string; codigoAdministradorGeneral: string }) => Promise<ResultadoOperacionInventario>;
+  eliminarProducto: (datos: { id: string | number; observacion?: string; codigoAdministradorGeneral: string; cantidad: number; bodegaId: string }) => Promise<ResultadoOperacionInventario>;
 
   distribuirProducto: (datos: DatosDistribucion) => Promise<boolean>;
   distribuirAutomaticamenteConsumible: (
     datos: DatosDistribucionAutomatica
   ) => Promise<boolean>;
 
-  agregarSolicitud: (solicitud: NuevaSolicitud) => Promise<ResultadoAtencionSolicitud>;
+  agregarSolicitud: (solicitud: NuevaSolicitud, claveEnvio?: string) => Promise<ResultadoAtencionSolicitud>;
   editarSolicitud: (id: string | number, solicitud: NuevaSolicitud) => Promise<ResultadoAtencionSolicitud>;
   cambiarEstadoSolicitud: (
     id: string | number,
     estado: EstadoSolicitud,
     observacionAdmin?: string,
+    versionEsperada?: string,
   ) => Promise<ResultadoAtencionSolicitud>;
   atenderSolicitud: (
     id: string | number,
     entregas: EntregaSolicitud[],
     observacionAdmin?: string,
     fechaPrevista?: string,
+    versionEsperada?: string,
   ) => Promise<ResultadoAtencionSolicitud>;
   reversarAtencionSolicitud: (
     id: string | number,
@@ -220,9 +223,10 @@ export function InventarioProvider({ children }: Props) {
     }
 
     try {
-      const [data, ocultos] = await Promise.all([
+      const [data, ocultos, prestamos] = await Promise.all([
         obtenerInventarioFrontendApi(),
         usuarioActual.rol === "admin" ? obtenerProductosOcultosApi() : Promise.resolve([]),
+        usuarioActual.rol === "admin" ? listarPrestamosApi() : Promise.resolve([]),
       ]);
 
       if (lectura !== lecturaInventario.current) return;
@@ -239,6 +243,7 @@ export function InventarioProvider({ children }: Props) {
         if (cantidad <= 0) return 0;
         return esAdmin && bodega === "Inventario General" ? 2 : 1;
       };
+      const prestamosPendientes = new Map(prestamos.filter(p => !p.revertidoEn && p.devuelto < p.cantidad).map(p => [p.productoId, p]));
       const productosInventarioGeneral = Array.from(
         new Map(
           itemsNormalizados
@@ -257,11 +262,8 @@ export function InventarioProvider({ children }: Props) {
             .sort((a, b) => prioridadInventario(a) - prioridadInventario(b))
             .map((item) => [
               item.productoId,
-              convertirProductoBackend(
-                item.producto,
-                item.cantidad,
-                item.bodega,
-              ),
+              { ...convertirProductoBackend(item.producto, item.cantidad, item.bodega), bodegaId: item.bodegaId },
+
             ] as const),
         ).values(),
       );
@@ -299,7 +301,14 @@ export function InventarioProvider({ children }: Props) {
           producto.tipoProducto === "consumible" ? "Inventario General" : producto.ubicacion || "Inventario General",
         ));
 
-      setProductos([...productosInventarioGeneral, ...ocultosSinExistenciaVisible]);
+      setProductos([...productosInventarioGeneral, ...ocultosSinExistenciaVisible].map(producto => {
+        const prestamo = prestamosPendientes.get(String(producto.id));
+        if (!prestamo) return producto;
+        return { ...producto, prestamoActivo: {
+          cantidad: prestamo.cantidad - prestamo.devuelto,
+          bodega: normalizarNombreBodega(prestamo.destino),
+        } };
+      }));
       setInventarioBodegas(otrosInventarios);
     } catch (error) {
       if (lectura !== lecturaInventario.current) return;
@@ -529,6 +538,8 @@ export function InventarioProvider({ children }: Props) {
     id: string | number;
     observacion?: string;
     codigoAdministradorGeneral: string;
+    cantidad: number;
+    bodegaId: string;
   }): Promise<ResultadoOperacionInventario> => {
     try {
       await eliminarProductoApi(
@@ -536,6 +547,8 @@ export function InventarioProvider({ children }: Props) {
         datos.observacion?.trim() ||
           "Bien dado de baja desde Inventario General.",
         datos.codigoAdministradorGeneral,
+        datos.cantidad,
+        datos.bodegaId,
       );
 
       anunciarCambioInventario();
@@ -650,6 +663,7 @@ export function InventarioProvider({ children }: Props) {
 
   const agregarSolicitud = async (
     solicitud: NuevaSolicitud,
+    claveEnvio?: string,
   ): Promise<ResultadoAtencionSolicitud> => {
     try {
       const bodega = await buscarBodegaPorNombre(solicitud.bodega);
@@ -693,6 +707,7 @@ export function InventarioProvider({ children }: Props) {
       }
 
       const enviada = await crearSolicitudApi({
+        claveEnvio,
         solicitudBaseId: solicitud.solicitudBaseId,
         modalidad: solicitud.modalidad,
         bodegaSolicitanteId: bodega.id,
@@ -759,6 +774,7 @@ export function InventarioProvider({ children }: Props) {
     id: string | number,
     estado: EstadoSolicitud,
     observacionAdmin = "",
+    versionEsperada?: string,
   ): Promise<ResultadoAtencionSolicitud> => {
     if (estado !== "rechazada") {
       return {
@@ -771,6 +787,7 @@ export function InventarioProvider({ children }: Props) {
       const data = await rechazarSolicitudApi(
         String(id),
         observacionAdmin.trim(),
+        versionEsperada,
       );
 
       await Promise.all([
@@ -797,6 +814,7 @@ export function InventarioProvider({ children }: Props) {
     entregas: EntregaSolicitud[],
     observacionAdmin = "",
     fechaPrevista?: string,
+    versionEsperada?: string,
   ): Promise<ResultadoAtencionSolicitud> => {
     const detalles = entregas
       .filter((entrega) => (entrega.cantidad > 0 || (entrega.cantidadRechazada || 0) > 0) && entrega.itemId)
@@ -817,6 +835,7 @@ export function InventarioProvider({ children }: Props) {
       const data = await atenderSolicitudApi(String(id), {
         detalles,
         fechaPrevista,
+        versionEsperada,
         observacionAtencion: observacionAdmin.trim() || undefined,
       });
 

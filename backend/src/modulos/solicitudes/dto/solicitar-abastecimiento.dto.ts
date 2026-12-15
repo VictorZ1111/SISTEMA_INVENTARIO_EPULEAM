@@ -5,7 +5,7 @@ class AbastecimientoDetalleDto {
   @IsUUID("4")
   detalleId!: string;
 
-  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsNumber({ maxDecimalPlaces: 0 })
   @Min(0.001)
   cantidadSolicitada!: number;
 }

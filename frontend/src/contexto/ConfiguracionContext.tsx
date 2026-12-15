@@ -107,7 +107,7 @@ export function ConfiguracionProvider({ children }: Props) {
     try { await eliminarUnidadApi(codigo); setUnidades(actuales => actuales.filter(u => u.codigo !== codigo)); }
     catch (error) { throw new Error(obtenerMensajeError(error)); }
   }, []);
-  const permiteDecimales = useCallback((codigo?: string) => unidades.find(u => u.codigo === codigo)?.decimales ?? false, [unidades]);
+  const permiteDecimales = useCallback(() => false, []);
   const abreviarUnidad = useCallback((codigo?: string | null) => unidades.find(u => u.codigo === codigo)?.abreviatura ??
     (codigo && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(codigo) ? "—" : codigo || "Unidad"), [unidades]);
   const [categorias, setCategorias] = useState<CategoriaProducto[]>([]);

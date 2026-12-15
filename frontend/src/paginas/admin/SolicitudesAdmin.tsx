@@ -1,4 +1,4 @@
-import { fechaCalendarioEcuador } from "../../utilidades/fechas";
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaPrestamoLocal } from "../../api/prestamosApi";
 import { convertirSolicitudBackend } from "../../utilidades/mapeadoresInventario";
 import { separarObservacionSolicitud, tituloObservacionRespuesta } from "../../utilidades/observacionesSolicitud";
@@ -197,7 +197,7 @@ function SolicitudesAdmin() {
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
   const [estadoFiltro, setEstadoFiltro] =
     useState<FiltroEstadoSolicitud>("pendiente");
-  const [fechaFiltro, setFechaFiltro] = useState(fechaCalendarioEcuador);
+  const [fechaFiltro, setFechaFiltro] = useState("");
   const [ordenSolicitudes, setOrdenSolicitudes] =
     useState<OrdenSolicitudes>("asc");
   const [solicitudDetalle, setSolicitudDetalle] = useState<Solicitud | null>(
@@ -242,7 +242,6 @@ function SolicitudesAdmin() {
       const items = obtenerItemsSolicitud(solicitud);
       const coincideBusqueda =
         texto === "" ||
-        solicitud.codigo?.toLowerCase().includes(texto) ||
         solicitud.solicitante.toLowerCase().startsWith(texto) ||
         solicitud.bodega.toLowerCase().startsWith(texto) ||
         items.some((item) =>
@@ -356,8 +355,10 @@ function SolicitudesAdmin() {
       solicitud.id,
       "rechazada",
       mostrarObservacionAdmin ? observacionAdmin.trim() : "",
+      solicitud.updatedAt,
     );
     if (!resultado.exito) {
+      void recargarSolicitudes().catch(() => undefined);
       mostrarMensaje("error", resultado.mensaje);
       return;
     }
@@ -426,8 +427,10 @@ function SolicitudesAdmin() {
       entregas,
       mostrarObservacionAdmin ? observacionAdmin.trim() : "",
       solicitudDetalle.modalidad === "prestamo" ? fechaPrevista || undefined : undefined,
+      solicitudDetalle.updatedAt,
     );
     if (!resultado.exito) {
+      void recargarSolicitudes().catch(() => undefined);
       mostrarMensaje("error", resultado.mensaje);
       return;
     }
@@ -634,6 +637,7 @@ function SolicitudesAdmin() {
         {errorListado && <p role="alert">No se pudieron actualizar las solicitudes. {errorListado}</p>}
         <div className="solicitudes-tabla-scroll">
           <TablaBase
+            margenInferior={38}
             columnas={[
             "Bien solicitado",
             "Solicitante",
@@ -731,28 +735,13 @@ function SolicitudesAdmin() {
                 { etiqueta: "Modalidad", valor: solicitudDetalle.modalidad === "prestamo" ? "Préstamo" : "Definitiva" },
                 { etiqueta: "Bodega", valor: solicitudDetalle.bodega.replace("Bodega ", "") },
                 { etiqueta: "Fecha", valor: solicitudDetalle.fecha },
-                { etiqueta: "Código", valor: solicitudDetalle.codigo },
-                ...(separarObservacionSolicitud(solicitudDetalle.descripcion).referencia ? [{ etiqueta: "Basada en", valor: separarObservacionSolicitud(solicitudDetalle.descripcion).referencia }] : []),
               ] }]} observacionLateral={{ titulo: "Observación del solicitante", contenido: separarObservacionSolicitud(solicitudDetalle.descripcion).texto }} />
               {solicitudDetalle.observacionAdmin && <section className="ficha-informacion-panel ficha-observacion-lateral"><h3>{tituloObservacionRespuesta(usuarioActual?.id, solicitudDetalle.usuarioAtencionId)}</h3><p>{solicitudDetalle.observacionAdmin}</p></section>}
             {itemsRevision.length > 0 && <GrupoBienesSolicitud titulo="Bienes del inventario">
-            <div className="tabla-card tabla-solicitud-atencion">
-              <div className="tabla-contenedor">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Bien solicitado</th>
-                      <th>Atributo</th>
-                      <th className="tabla-celda-medida">Medida</th>
-                      <th>Cantidad</th>
-                      {mostrarHistorial && <><th>Entregado</th><th>Rechazado</th><th>Pendiente</th></>}
-                      <th>Disponible</th>
-                      <th>A entregar</th>
-                      <th>A rechazar</th>
-                      <th>Revisión</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+            <div className="tabla-solicitud-atencion">
+              <TablaBase columnas={["Bien solicitado", "Atributo", "Medida", "Cantidad",
+                ...(mostrarHistorial ? ["Entregado", "Rechazado", "Pendiente"] : []),
+                "Disponible", "A entregar", "A rechazar", "Revisión"]}>
                     {itemsRevision.map((item) => {
                       const stockSuficiente =
                         item.pendiente > 0 && item.disponible >= item.pendiente;
@@ -779,7 +768,7 @@ function SolicitudesAdmin() {
                       const revisionCumplida = itemEntregado || stockSuficiente;
                       return (
                         <tr key={item.id || item.productoSolicitado}>
-                          <td>{formatearTextoSolicitud(item.productoSolicitado)}</td>
+                          <td>{nombreConMarca(formatearTextoSolicitud(item.productoSolicitado), item.marca)}</td>
                           <td>
                             {productos.find(
                               (producto) =>
@@ -832,9 +821,7 @@ function SolicitudesAdmin() {
                         </tr>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
+              </TablaBase>
             </div>
             {itemsPendientes.length > 0 && (
               <p className={`solicitud-stock-aviso ${
@@ -855,7 +842,7 @@ function SolicitudesAdmin() {
             {solicitudDetalle.modalidad === "prestamo" &&
               (solicitudDetalle.estado === "pendiente" || solicitudDetalle.estado === "parcial") && (
               <div className="campo-formulario">
-                <label>Fecha de devolución *</label>
+                <label>Fecha de devolución <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                 <SelectorFechaFiltro ariaLabel="Fecha de devolución" fechaMinima={fechaPrestamoLocal(new Date())}
                   valor={fechaPrevista} alCambiar={setFechaPrevista} />
               </div>
@@ -951,7 +938,7 @@ function SolicitudesAdmin() {
             {confirmacionSolicitud.tipo === "reversar" && (
               <div className="formulario-modal formulario-reversion-solicitud">
                 <div className="campo-formulario campo-completo">
-                  <label>Motivo de reversión *</label>
+                  <label>Motivo de reversión <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                   <textarea
                     value={motivoReversion}
                     onChange={(e) => setMotivoReversion(e.target.value)}

@@ -7,7 +7,7 @@ import {
 } from "class-validator";
 
 export class AjustarExistenciaDto {
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad admite un número entero." })
   @Min(0, {
     message: "La nueva cantidad no puede ser negativa.",
   })

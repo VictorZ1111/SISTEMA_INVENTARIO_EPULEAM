@@ -662,3 +662,212 @@
     min-width: 580px !important;
   }
 }
+
+/* Listados y controles para pantallas táctiles. */
+@media (max-width: 640px) {
+  html body .layout-principal .tabla-card:has(.tabla-fichas-movil),
+  html body .layout-principal .tabla-contenedor:has(.tabla-fichas-movil) {
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor table.tabla-fichas-movil {
+    display: block;
+    min-width: 0 !important;
+    width: 100% !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+
+  html body .layout-principal .tabla-fichas-movil thead {
+    position: absolute !important;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px 12px;
+    position: relative;
+    padding: 13px 14px;
+    border: 1px solid var(--borde, #dfe6ef);
+    border-radius: 14px;
+    background: var(--bg-superficie, #fff) !important;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil tbody tr td {
+    display: block !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    position: static !important;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: start !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    overflow-wrap: anywhere;
+    background: transparent !important;
+    font-size: 14px !important;
+    line-height: 1.38 !important;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td[data-campo-movil]::before {
+    display: block;
+    content: attr(data-campo-movil);
+    color: var(--texto-suave, #52617a);
+    font-size: 11px;
+    font-weight: 650;
+    margin-block-end: 3px;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td[data-tipo-movil="principal"] {
+    grid-column: 1 / -1;
+    order: -1;
+    font-weight: 650;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td[data-tipo-movil="acciones"] {
+    grid-column: 1 / -1;
+    padding-top: 8px !important;
+    border-top: 1px solid var(--borde, #dfe6ef) !important;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td[data-tipo-movil="acciones"]::before {
+    content: none;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td[data-tipo-movil="completa"] {
+    grid-column: 1 / -1;
+    text-align: center !important;
+    padding-block: 12px !important;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td :is(.acciones-tabla, .prestamos-acciones, .actas-acciones-documentos) {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-start !important;
+    gap: 7px !important;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil td :is(.boton-icono-tabla, .actas-generar-pdf),
+  html body .layout-principal .encabezado-acciones button,
+  html body .layout-principal .notificaciones-campana,
+  .modal-contenedor .modal-cerrar {
+    min-inline-size: 44px !important;
+    min-block-size: 44px !important;
+  }
+
+  html body .layout-principal .solicitudes-bandeja-tabs {
+    display: flex !important;
+    flex-wrap: wrap;
+  }
+
+  html body .layout-principal .solicitudes-bandeja-tabs > button {
+    flex: 1 1 130px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+  }
+
+  html body .layout-principal .prestamos-acciones-superiores .boton-principal {
+    min-block-size: 44px;
+  }
+
+  html body .layout-principal .prestamos-filtros-secundarios > *,
+  html body .layout-principal .notificaciones-barra {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
+  .modal-contenedor :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]),
+  .pantalla-login input {
+    font-size: 16px !important;
+  }
+
+  .modal-contenedor :is(.solicitud-catalogo-selectores, .solicitud-modalidad-grid) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .modal-contenedor .solicitud-distribucion-dos-paneles > *,
+  .modal-contenedor :is(.solicitud-catalogo-panel, .solicitud-formulario-panel, .ficha-informacion-contenido) {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+  }
+
+  .modal-contenedor :is(.tabla-solicitud-atencion, .solicitud-catalogo-tabla-contenedor,
+      .solicitud-formulario-tabla-contenedor, .tabla-solicitud-items) {
+    max-inline-size: 100% !important;
+    overflow-x: auto !important;
+  }
+
+  .modal-contenedor .solicitud-distribucion-dos-paneles {
+    display: block !important;
+    min-height: 0 !important;
+    overflow-y: auto;
+  }
+}
+
+.solicitud-catalogo-tabla-contenedor > .tabla-card,
+.solicitud-catalogo-tabla-contenedor > .tabla-card > .tabla-contenedor {
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .modal-contenedor .solicitud-catalogo-tabla-contenedor {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: min(320px, 42dvh);
+    overflow-y: auto !important;
+    border: 0;
+    background: transparent;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .solicitud-catalogo-tabla.tabla-fichas-movil tbody tr {
+    padding-right: 62px;
+  }
+
+  html body .layout-principal .tabla-card .tabla-contenedor .tabla-fichas-movil.solicitud-catalogo-tabla td[data-tipo-movil="acciones"] {
+    position: absolute !important;
+    inset-inline-end: 10px;
+    inset-block-start: 12px;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+
+  .solicitud-catalogo-tabla .solicitud-catalogo-agregar {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .modal-contenedor .solicitud-formulario-tabla-contenedor {
+    min-height: 0;
+  }
+}
+
+@media (min-width: 350px) and (max-width: 640px) {
+  html body .layout-principal .barra-filtros-inventario {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  html body .layout-principal .barra-filtros-inventario .inventario-filtros-busqueda {
+    grid-column: 1 / -1;
+  }
+}

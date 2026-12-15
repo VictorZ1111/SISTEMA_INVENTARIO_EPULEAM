@@ -6,8 +6,7 @@ export type TipoMovimientoNormalizado =
   | "modificacion"
   | "baja"
   | "devolucion"
-  | "prestamo"
-  | "devolucion_prestamo";
+  | "prestamo";
 
 export function normalizarTipoMovimiento(
   tipo: TipoMovimiento,
@@ -18,7 +17,8 @@ export function normalizarTipoMovimiento(
   if (tipo === "modificacion") return "modificacion";
   if (tipo === "baja") return "baja";
   if (tipo === "transferencia") return "transferencia";
-  if (tipo === "devolucion" || tipo === "prestamo" || tipo === "devolucion_prestamo") return tipo;
+  if (tipo === "devolucion_prestamo") return "devolucion";
+  if (tipo === "devolucion" || tipo === "prestamo") return tipo;
   return "transferencia";
 }
 
@@ -30,7 +30,6 @@ export function obtenerTextoMovimiento(tipo: TipoMovimiento) {
   if (tipoNormalizado === "baja") return "Baja";
   if (tipoNormalizado === "modificacion") return "Modificación";
   if (tipoNormalizado === "prestamo") return "Préstamo";
-  if (tipoNormalizado === "devolucion_prestamo") return "Devolución de préstamo";
   if (tipoNormalizado === "devolucion") return "Devolución";
   return "Movimiento";
 }

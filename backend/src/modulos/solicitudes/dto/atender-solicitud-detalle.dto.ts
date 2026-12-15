@@ -10,13 +10,13 @@ export class AtenderSolicitudDetalleDto {
   })
   detalleId!: string;
 
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad admite un número entero." })
   @Min(0, {
     message: "La cantidad entregada no puede ser negativa.",
   })
   cantidadEntregada!: number;
 
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad admite un número entero." })
   @Min(0, {
     message: "La cantidad rechazada no puede ser negativa.",
   })

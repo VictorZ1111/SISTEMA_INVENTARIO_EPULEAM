@@ -21,6 +21,7 @@ import { SolicitudProductoNoCatalogado } from "./solicitud-producto-no-catalogad
 export type ModalidadSolicitud = "transferencia" | "prestamo";
 
 @Entity({ name: "solicitudes" })
+@Index("UQ_SOLICITUDES_CLAVE_ENVIO", ["usuarioSolicitanteId", "claveEnvio"], { unique: true, where: "clave_envio IS NOT NULL" })
 @Index("IDX_SOLICITUDES_USUARIO", ["usuarioSolicitanteId"])
 @Index("IDX_SOLICITUDES_BODEGA", ["bodegaSolicitanteId"])
 @Index("IDX_SOLICITUDES_ESTADO", ["estado"])
@@ -28,6 +29,9 @@ export type ModalidadSolicitud = "transferencia" | "prestamo";
 export class Solicitud {
   @PrimaryGeneratedColumn("uuid")
   id!: string;
+
+  @Column({ name: "clave_envio", type: "uuid", nullable: true })
+  claveEnvio!: string | null;
 
   @Column({
     type: "varchar",

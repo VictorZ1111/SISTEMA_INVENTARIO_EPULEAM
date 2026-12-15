@@ -16,6 +16,10 @@ import { CrearSolicitudProductoNoCatalogadoDto } from "./crear-solicitud-product
 
 export class CrearSolicitudDto {
   @IsOptional()
+  @IsUUID("4")
+  claveEnvio?: string;
+
+  @IsOptional()
   @IsIn(["transferencia", "prestamo"])
   modalidad?: ModalidadSolicitud;
 

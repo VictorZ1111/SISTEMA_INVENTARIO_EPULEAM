@@ -78,7 +78,7 @@ export default function ModalConsumoConsumible({ bien, alCerrar, alCompletar }: 
             <div><span>Ubicación</span><strong>{bien.bodega}</strong></div>
             <div><span>Disponible</span><strong>{bien.cantidad} {abreviarUnidad(bien.unidad)}</strong></div>
           </div>
-          <div className="consumo-campo"><label htmlFor="cantidad-consumo">Cantidad utilizada *</label>
+          <div className="consumo-campo"><label htmlFor="cantidad-consumo">Cantidad utilizada <span className="campo-obligatorio" aria-hidden="true">*</span></label>
             <CampoCantidad id="cantidad-consumo" aria-label="Cantidad utilizada"  min={paso} max={bien.cantidad} decimales={permiteDecimales(bien.unidad)} required disabled={procesando || guardado}
               value={cantidad} alCambiar={(valor) => setCantidad(valor)} />
           </div>

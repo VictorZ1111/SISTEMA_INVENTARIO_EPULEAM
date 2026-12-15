@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router-dom";
+import { nombreConMarca } from "../../utilidades/nombreBien";
 import { fechaCalendarioEcuador } from "../../utilidades/fechas";
 import { rechazarSolicitudApi } from "../../api/solicitudesApi";
 import { separarObservacionSolicitud, prefijoSolicitudBase, tituloObservacionRespuesta } from "../../utilidades/observacionesSolicitud";
@@ -20,7 +22,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import CampoDesplegable from "../../componentes/CampoDesplegable";
 import SelectorFechaFiltro from "../../componentes/SelectorFechaFiltro";
@@ -56,6 +58,7 @@ interface ItemFormularioSolicitud {
   id: string;
   productoId: string | number;
   productoSolicitado: string;
+  marca?: string | null;
   cantidad: number;
 }
 
@@ -64,6 +67,7 @@ interface ItemRevisionRecibida {
   detalleId: string;
   productoId: string;
   productoSolicitado: string;
+  marca?: string | null;
   cantidadSolicitada: number;
   pendienteOriginal: number;
   cantidadEntregada: number;
@@ -192,6 +196,7 @@ function obtenerDisponibilidadSupervisor(
 
 function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | "responsable" }) {
   const { usuarioActual } = useAuth();
+  const [parametros, setParametros] = useSearchParams();
   const { unidades, permiteDecimales, abreviarUnidad } = useConfiguracion();
   const esCantidadNoCatalogadaValida = (n: number, unidad: string) => n > 0 && unidades.some(u => u.codigo === unidad) && cantidadValida(n, permiteDecimales(unidad));
   const { solicitudes, productos, agregarSolicitud, editarSolicitud, recargarDatosInventario } = useInventario();
@@ -212,13 +217,13 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
   const [busqueda, setBusqueda] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState<FiltroEstado>("pendiente");
   const [bodegaFiltro, setBodegaFiltro] = useState("todas");
-  const [fechaFiltro, setFechaFiltro] = useState(fechaCalendarioEcuador);
+  const [fechaFiltro, setFechaFiltro] = useState("");
   const [orden, setOrden] = useState<OrdenSolicitudes>("asc");
 
   const [busquedaRecibidas, setBusquedaRecibidas] = useState("");
   const [estadoFiltroRecibidas, setEstadoFiltroRecibidas] = useState<FiltroEstado>("pendiente");
   const [sucursalFiltroRecibidas, setSucursalFiltroRecibidas] = useState("todas");
-  const [fechaFiltroRecibidas, setFechaFiltroRecibidas] = useState(fechaCalendarioEcuador);
+  const [fechaFiltroRecibidas, setFechaFiltroRecibidas] = useState("");
   const [ordenRecibidas, setOrdenRecibidas] = useState<OrdenSolicitudes>("asc");
 
   const [modalNuevaSolicitud, setModalNuevaSolicitud] = useState(false);
@@ -243,6 +248,9 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
   const referenciaObservacion = solicitudBaseReferencia ?? separarObservacionSolicitud(solicitudEditando?.descripcion).referencia;
   const limiteObservacion = referenciaObservacion ? 500 - prefijoSolicitudBase(referenciaObservacion).length - 1 : 500;
   const [bodegaSolicitud, setBodegaSolicitud] = useState("");
+  const envioActivo = useRef(false);
+  const envioAnterior = useRef<{ datos: string; clave: string } | undefined>(undefined);
+  const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
   const [modalidad, setModalidad] = useState<"transferencia" | "prestamo">("transferencia");
   const [busquedaCatalogo, setBusquedaCatalogo] = useState("");
   const [categoriaCatalogo, setCategoriaCatalogo] = useState("todas");
@@ -259,7 +267,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
   }>>([]);
   const [mensajeSistema, setMensajeSistema] = useState<MensajeSistema | null>(null);
 
-  const cargarSolicitudesRecibidas = async () => {
+  const cargarSolicitudesRecibidas = useCallback(async () => {
     setCargandoRecibidas(true);
     try {
       const [solicitudesRecibidas, stock] = await Promise.all([
@@ -274,12 +282,33 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
     } finally {
       setCargandoRecibidas(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (modo !== "supervisor") return;
     void cargarSolicitudesRecibidas();
-  }, [modo]);
+    const controlador = new AbortController();
+    let enCurso = false;
+    const sincronizar = async () => {
+      if (document.hidden || enCurso || controlador.signal.aborted) return;
+      enCurso = true;
+      try {
+        const datos = await obtenerSolicitudesRecibidasApi(controlador.signal);
+        if (!controlador.signal.aborted) setRecibidas(datos);
+      } catch {
+        // La siguiente consulta recupera el listado.
+      } finally {
+        enCurso = false;
+      }
+    };
+    const reloj = window.setInterval(sincronizar, 15_000);
+    window.addEventListener("focus", sincronizar);
+    return () => {
+      controlador.abort();
+      window.clearInterval(reloj);
+      window.removeEventListener("focus", sincronizar);
+    };
+  }, [modo, cargarSolicitudesRecibidas]);
 
   const solicitudesUsuario = useMemo(() => {
     return solicitudes.filter((solicitud) => solicitud.solicitante === usuarioActual?.nombre);
@@ -347,7 +376,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
         ...(solicitud.productosNoCatalogados ?? []).map((detalle) => detalle.nombreSolicitado),
       ].join(" ");
       const textoSolicitud = normalizarTexto(
-        `${solicitud.codigo} ${solicitud.usuarioSolicitante.nombre} ${solicitud.bodegaSolicitante.nombre} ${solicitud.estado} ${productosTexto} ${solicitud.observacionSolicitante || ""}`,
+        `${solicitud.usuarioSolicitante.nombre} ${solicitud.bodegaSolicitante.nombre} ${solicitud.estado} ${productosTexto} ${solicitud.observacionSolicitante || ""}`,
       );
 
       const sucursal = limpiarNombreBodega(solicitud.bodegaSolicitante.nombre);
@@ -414,12 +443,12 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
       .sort((a, b) => a.descripcion.localeCompare(b.descripcion, "es", { sensitivity: "base" }));
   }, [productos, busquedaCatalogo, categoriaCatalogo, tipoCatalogo, estadoCatalogo, modalidad]);
 
-  const limpiarFiltrosCatalogo = () => {
+  const limpiarFiltrosCatalogo = useCallback(() => {
     setBusquedaCatalogo("");
     setCategoriaCatalogo("todas");
     setTipoCatalogo("todos");
     setEstadoCatalogo("todos");
-  };
+  }, []);
 
   const mostrarMensaje = (tipo: MensajeSistema["tipo"], texto: string) => {
     setMensajeSistema({ tipo, texto });
@@ -455,6 +484,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
       id: item.id || `${s.id}-${i}`,
       productoId: item.productoId || "",
       productoSolicitado: item.productoSolicitado,
+      marca: item.marca,
       cantidad: item.cantidad,
     })));
     setBorradoresItem({});
@@ -462,22 +492,34 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
     setModalNuevaSolicitud(true);
   };
 
-  const abrirNuevaSolicitud = () => {
+  const abrirNuevaSolicitud = useCallback((modalidadInicial: "transferencia" | "prestamo" = "transferencia") => {
+    envioAnterior.current = undefined;
     setSolicitudBaseReferencia(null);
     setSolicitudBaseId(undefined);
     setSolicitudEditando(null);
     setBorradoresItem({});
     setBodegaSolicitud(bodegasSolicitudUsuario[0] || "");
-    setModalidad("transferencia");
+    setModalidad(modalidadInicial);
     limpiarFiltrosCatalogo();
     setObservacion("");
     setItemsFormulario([]);
     setItemsNoCatalogados([]);
     setBorradoresNoCatalogados({});
+    setBandeja("mias");
     setModalNuevaSolicitud(true);
-  };
+  }, [bodegasSolicitudUsuario, limpiarFiltrosCatalogo]);
+
+  useEffect(() => {
+    if (modo !== "supervisor" || parametros.get("nueva") !== "prestamo") return;
+    abrirNuevaSolicitud("prestamo");
+    const restantes = new URLSearchParams(parametros);
+    restantes.delete("nueva");
+    setParametros(restantes, { replace: true });
+  }, [modo, parametros, abrirNuevaSolicitud, setParametros]);
 
   const cerrarNuevaSolicitud = () => {
+    if (envioActivo.current) return;
+    envioAnterior.current = undefined;
     setModalNuevaSolicitud(false);
     setSolicitudBaseReferencia(null);
     setSolicitudBaseId(undefined);
@@ -509,6 +551,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
         id: `catalogo-${Date.now()}-${producto.id}`,
         productoId: producto.id,
         productoSolicitado: producto.descripcion,
+        marca: producto.marca,
         cantidad: 1,
       },
     ]);
@@ -542,7 +585,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
   const guardarSolicitud = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!usuarioActual) return;
+    if (!usuarioActual || envioActivo.current) return;
 
     if (!bodegaSolicitud) {
       mostrarMensaje("error", modo === "responsable" ? "Selecciona la sucursal para la solicitud." : "Selecciona la bodega para la solicitud.");
@@ -605,24 +648,43 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
       items: itemsFormulario.map((item) => ({
         productoId: item.productoId,
         productoSolicitado: item.productoSolicitado,
+        marca: item.marca,
         cantidad: item.cantidad,
         cantidadEntregada: 0,
       })),
     };
-    const resultado = solicitudEditando
-      ? await editarSolicitud(solicitudEditando.id, payload)
-      : await agregarSolicitud(payload);
+    envioActivo.current = true;
+    setEnviandoSolicitud(true);
+    try {
+      if (!solicitudEditando) {
+        const datos = JSON.stringify(payload);
+        if (envioAnterior.current?.datos !== datos) envioAnterior.current = { datos, clave: crypto.randomUUID() };
+      }
+      const resultado = solicitudEditando
+        ? await editarSolicitud(solicitudEditando.id, payload)
+        : await agregarSolicitud(payload, envioAnterior.current?.clave);
 
-    if (!resultado.exito) {
-      mostrarMensaje("error", resultado.mensaje);
-      return;
+      if (!resultado.exito) {
+        mostrarMensaje("error", resultado.mensaje);
+        return;
+      }
+
+      const fueBasadaEnOtra = Boolean(solicitudBaseReferencia);
+      envioActivo.current = false;
+      cerrarNuevaSolicitud();
+      mostrarMensaje("exito", fueBasadaEnOtra
+        ? "Nueva solicitud enviada al Administrador. Puedes seguirla en Mis solicitudes."
+        : resultado.mensaje);
+    } finally {
+      envioActivo.current = false;
+      setEnviandoSolicitud(false);
     }
+  };
 
-    const fueBasadaEnOtra = Boolean(solicitudBaseReferencia);
-    cerrarNuevaSolicitud();
-    mostrarMensaje("exito", fueBasadaEnOtra
-      ? "Nueva solicitud enviada al Administrador. Puedes seguirla en Mis solicitudes."
-      : resultado.mensaje);
+  const cambiarEstadoFiltro = (estado: FiltroEstado) => {
+    if (estado === estadoFiltro) return;
+    setEstadoFiltro(estado);
+    setFechaFiltro(estado === "atendida" || estado === "rechazada" ? fechaCalendarioEcuador() : "");
   };
 
   const limpiarFiltros = () => {
@@ -668,6 +730,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
         productoId: detalle.producto.id,
         unidad: detalle.producto.unidad,
         productoSolicitado: detalle.producto.nombre,
+        marca: detalle.producto.marca,
         cantidadSolicitada: detalle.cantidadSolicitada,
         pendienteOriginal: detalle.cantidadPendiente,
         cantidadEntregada: 0,
@@ -740,10 +803,12 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
       id: `base-${item.detalleId}`,
       productoId: item.productoId,
       productoSolicitado: item.productoSolicitado,
+      marca: item.marca,
       cantidad: redondearCantidad(item.pendienteOriginal - item.disponible),
     }));
 
     setSolicitudEditando(null);
+    envioAnterior.current = undefined;
     setSolicitudBaseReferencia(solicitudGestion.codigo);
     setSolicitudBaseId(solicitudGestion.id);
     setBodegaSolicitud(bodegaAsignada);
@@ -882,10 +947,11 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
     try {
       if (confirmacionAtencion === "rechazar") {
         await rechazarSolicitudApi(solicitudGestion.id,
-          observacionAtencion.trim() || "Solicitud rechazada por el Supervisor.");
+          observacionAtencion.trim() || "Solicitud rechazada por el Supervisor.", solicitudGestion.updatedAt);
       } else {
         await atenderSolicitudApi(solicitudGestion.id, {
           detalles,
+          versionEsperada: solicitudGestion.updatedAt,
           observacionAtencion: observacionAtencion.trim() || undefined,
         });
       }
@@ -894,6 +960,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
       window.dispatchEvent(new Event("epuleam:solicitudes-actualizadas"));
       mostrarMensaje("exito", "La solicitud del Responsable fue actualizada correctamente.");
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 409) void cargarSolicitudesRecibidas();
       let mensajeApi: string | null = null;
 
       if (axios.isAxiosError(error)) {
@@ -1037,6 +1104,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
 
           <div className="responsable-tabla-scroll solicitudes-rol-tabla-scroll">
             <TablaBase
+              margenInferior={38}
               columnas={[
                 "Bien solicitado",
                 "Solicitante",
@@ -1073,7 +1141,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                         className="boton-icono-tabla boton-icono-alerta"
                         type="button"
                         title="Ver solicitud y gestionar su atención"
-                        aria-label={`Ver solicitud ${solicitud.codigo}`}
+                        aria-label={`Ver solicitud de ${solicitud.usuarioSolicitante.nombre}`}
                         onClick={() => {
                           if (solicitud.estado === "pendiente" || solicitud.estado === "parcial") {
                             abrirGestionSolicitud(solicitud);
@@ -1107,7 +1175,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                 </p>
               </div>
 
-              <button className="boton-principal" type="button" onClick={abrirNuevaSolicitud}>
+              <button className="boton-principal" type="button" onClick={() => abrirNuevaSolicitud()}>
                 <Plus size={18} /> Nueva solicitud
               </button>
             </div>
@@ -1124,7 +1192,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
 
               <CampoDesplegable
                 valor={estadoFiltro}
-                alCambiar={(valor) => setEstadoFiltro(valor as FiltroEstado)}
+                alCambiar={(valor) => cambiarEstadoFiltro(valor as FiltroEstado)}
                 ariaLabel="Filtrar por estado"
                 opciones={[
                   { valor: "pendiente", texto: "Pendientes" },
@@ -1179,6 +1247,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
 
             <div className="responsable-tabla-scroll solicitudes-rol-tabla-scroll">
               <TablaBase
+                margenInferior={38}
                 columnas={["Bien solicitado", modo === "responsable" ? "Sucursal" : "Bodega", "Fecha", "Estado", "Acciones"]}
                 mensajeVacio="No tienes solicitudes registradas"
               >
@@ -1246,13 +1315,13 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                         : solicitudEditando
                         ? "Puedes agregar bienes, ajustar cantidades o cambiar la observación."
                         : solicitudBaseReferencia
-                        ? `Pedido nuevo basado en ${solicitudBaseReferencia}. Puedes cambiar bienes, cantidades y observación antes de enviarlo al Administrador.`
+                        ? "Pedido nuevo basado en una solicitud recibida. Puedes cambiar bienes, cantidades y observación antes de enviarlo al Administrador."
                         : modo === "responsable"
                         ? "Selecciona tu sucursal y los bienes que solicitarás al Supervisor."
                         : "Selecciona una bodega y agrega los bienes que necesitas."}
                     </p>
                   </div>
-                  <button className="modal-cerrar" type="button" onClick={cerrarNuevaSolicitud}>
+                  <button className="modal-cerrar" type="button" onClick={cerrarNuevaSolicitud} disabled={enviandoSolicitud}>
                     <X size={20} />
                   </button>
                 </div>
@@ -1314,26 +1383,17 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                         </div>
                       </div>
                       <div className="solicitud-catalogo-tabla-contenedor">
-                        <table className="solicitud-catalogo-tabla tabla-con-acciones">
-                          <thead>
-                            <tr>
-                              <th>Código</th>
-                              <th>Bien</th>
-                              <th>Atributo</th>
-                              <th className="tabla-celda-medida">Medida</th>
-                              <th>Estado</th>
-                              <th>Acciones</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {productosCatalogo.length ? productosCatalogo.map((producto) => {
+                        <TablaBase claseTabla="solicitud-catalogo-tabla"
+                          columnas={["Código", "Bien", "Atributo", "Medida", "Estado", "Acciones"]}
+                          mensajeVacio="No hay bienes que coincidan con los filtros.">
+                            {productosCatalogo.map((producto) => {
                               const agregado = itemsFormulario.some((item) => String(item.productoId) === String(producto.id));
                               const bloqueado = agregado || editandoAbastecimientoVinculado;
                               const estadoTexto = producto.estadoBien === "regular" ? "Medio" : producto.estadoBien === "malo" ? "Malo" : "Bueno";
                               return (
                                 <tr key={producto.id}>
                                   <td>{producto.codigo}</td>
-                                  <td title={producto.descripcion}>{producto.descripcion}</td>
+                                  <td title={producto.descripcion}>{nombreConMarca(producto.descripcion, producto.marca)}</td>
                                   <td>{producto.tipoProducto === "no_consumible" ? producto.empresa || "Sin atributo" : "No aplica"}</td>
                                   <td className="tabla-celda-medida">{abreviarUnidad(producto.unidad)}</td>
                                   <td><span className={`estado-bien estado-bien-${producto.estadoBien}`}>{estadoTexto}</span></td>
@@ -1351,11 +1411,8 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                                   </td>
                                 </tr>
                               );
-                            }) : (
-                              <tr><td className="solicitud-catalogo-vacio" colSpan={6}>No hay bienes que coincidan con los filtros.</td></tr>
-                            )}
-                          </tbody>
-                        </table>
+                            })}
+                        </TablaBase>
                       </div>
                     </section>
 
@@ -1369,7 +1426,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                       </div>
                       <div className="solicitud-modalidad-grid">
                       <div className="campo-formulario solicitud-bodega-formulario">
-                        <label>{modo === "responsable" ? "Sucursal solicitante" : "Bodega solicitante"} *</label>
+                        <label>{modo === "responsable" ? "Sucursal solicitante" : "Bodega solicitante"} <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                         <CampoDesplegable
                           valor={bodegaSolicitud}
                           alCambiar={setBodegaSolicitud}
@@ -1385,7 +1442,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                       </div>
                         {modo === "supervisor" && !editandoAbastecimientoVinculado && !itemsNoCatalogados.length && (
                           <div className="campo-formulario">
-                            <label>Modalidad *</label>
+                            <label>Modalidad <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                             <CampoDesplegable valor={modalidad} ariaLabel="Modalidad de la solicitud"
                               mostrarIconoFiltro={false} anchoMinimo={0}
                               opciones={[{ valor: "transferencia", texto: "Definitiva" }, { valor: "prestamo", texto: "Préstamo" }]}
@@ -1405,25 +1462,16 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                         <p className="solicitud-bienes-bloqueados">El abastecimiento vinculado conserva sus bienes; puedes editar las cantidades y la observación.</p>
                       )}
                       <div className="solicitud-grupo-unidades"><h4>Bienes del inventario · {itemsFormulario.length}</h4>
-                      <div className="tabla-card tabla-solicitud-items solicitud-formulario-tabla-contenedor">
-                        <div className="tabla-contenedor">
-                          <table className={editandoAbastecimientoVinculado ? undefined : "tabla-con-acciones"}>
-                            <thead>
-                              <tr>
-                                <th>Código</th>
-                                <th>Bien</th>
-                                <th>Atributo</th><th className="tabla-celda-medida">Medida</th>
-                                <th>Cantidad</th>
-                                {!editandoAbastecimientoVinculado && <th>Acciones</th>}
-                              </tr>
-                            </thead>
-                            <tbody>
+                      <div className="tabla-solicitud-items solicitud-formulario-tabla-contenedor">
+                        <TablaBase
+                          columnas={["Código", "Bien", "Atributo", "Medida", "Cantidad", ...(editandoAbastecimientoVinculado ? [] : ["Acciones"])]}
+                          mensajeVacio="Selecciona bienes del inventario.">
                               {itemsFormulario.map((item) => {
                                 const producto = productos.find((productoActual) => String(productoActual.id) === String(item.productoId));
                                 return (
                                   <tr key={item.id}>
                                     <td>{producto?.codigo || "S/C"}</td>
-                                    <td>{item.productoSolicitado}</td>
+                                    <td>{nombreConMarca(item.productoSolicitado, item.marca)}</td>
                                     <td>{producto?.tipoProducto === "no_consumible" ? producto.empresa || "Sin atributo" : "No aplica"}</td>
                                     <td className="tabla-celda-medida">{abreviarUnidad(producto?.unidad)}</td>
                                     <td>
@@ -1458,8 +1506,8 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                                   </tr>
                                 );
                               })}
-                              {!itemsFormulario.length && <tr><td className="tabla-vacia" colSpan={editandoAbastecimientoVinculado ? 5 : 6}>Selecciona bienes del inventario.</td></tr>}
-                            </tbody></table></div></div></div>
+                        </TablaBase>
+                      </div></div>
                       {!editandoAbastecimientoVinculado && itemsNoCatalogados.length > 0 && <div className="solicitud-grupo-unidades"><h4>Bienes no registrados · {itemsNoCatalogados.length}</h4>
                         <div className="tabla-card tabla-solicitud-items solicitud-formulario-tabla-contenedor"><div className="tabla-contenedor"><table className="tabla-con-acciones"><thead><tr><th>Bien solicitado</th><th className="tabla-celda-medida">Medida</th><th>Cantidad</th><th>Acciones</th></tr></thead><tbody>
                               {itemsNoCatalogados.map((item) => (
@@ -1519,8 +1567,8 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                     </section>
                   </div>
                   <div className="modal-acciones solicitud-catalogo-acciones">
-                    <button className="boton-secundario" type="button" onClick={cerrarNuevaSolicitud}>Cancelar</button>
-                    <button className="boton-principal" type="submit">{solicitudEditando ? "Guardar cambios" : "Enviar solicitud"}</button>
+                    <button className="boton-secundario" type="button" onClick={cerrarNuevaSolicitud} disabled={enviandoSolicitud}>Cancelar</button>
+                    <button className="boton-principal" type="submit" disabled={enviandoSolicitud} aria-busy={enviandoSolicitud}>{enviandoSolicitud ? "Enviando…" : solicitudEditando ? "Guardar cambios" : "Enviar solicitud"}</button>
                   </div>
                 </form>
               </div>
@@ -1538,8 +1586,6 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
               { etiqueta: modo === "responsable" ? "Sucursal" : "Bodega", valor: limpiarNombreBodega(modalDetalle.bodega) },
               { etiqueta: "Fecha", valor: modalDetalle.fecha },
               ...(modo === "supervisor" ? [{ etiqueta: "Modalidad", valor: modalDetalle.modalidad === "prestamo" ? "Préstamo" : "Definitiva" }] : []),
-              { etiqueta: "Código", valor: modalDetalle.codigo },
-              ...(separarObservacionSolicitud(modalDetalle.descripcion).referencia ? [{ etiqueta: "Basada en", valor: separarObservacionSolicitud(modalDetalle.descripcion).referencia }] : []),
             ] },
           ]}
           observacionLateral={{ titulo: "Observación", contenido: separarObservacionSolicitud(modalDetalle.descripcion).texto }}
@@ -1575,7 +1621,6 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
               { etiqueta: "Solicitante", valor: detalleRecibida.usuarioSolicitante.nombre },
               { etiqueta: "Sucursal", valor: limpiarNombreBodega(detalleRecibida.bodegaSolicitante.nombre) },
               { etiqueta: "Fecha", valor: new Date(detalleRecibida.createdAt).toLocaleDateString("es-EC") },
-              { etiqueta: "Código", valor: detalleRecibida.codigo },
             ] },
           ]}
           observacionLateral={{ titulo: "Observación del solicitante", contenido: detalleRecibida.observacionSolicitante }}
@@ -1618,27 +1663,13 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                 { etiqueta: "Solicitante", valor: solicitudGestion.usuarioSolicitante.nombre },
                 { etiqueta: "Sucursal", valor: limpiarNombreBodega(solicitudGestion.bodegaSolicitante.nombre) },
                 { etiqueta: "Fecha", valor: new Date(solicitudGestion.createdAt).toLocaleDateString("es-EC") },
-                { etiqueta: "Código", valor: solicitudGestion.codigo },
               ] }]} observacionLateral={{ titulo: "Observación del solicitante", contenido: solicitudGestion.observacionSolicitante }} />
               {solicitudGestion.observacionAtencion && <section className="ficha-informacion-panel ficha-observacion-lateral"><h3>{tituloObservacionRespuesta(usuarioActual?.id, solicitudGestion.usuarioAtencion?.id)}</h3><p>{solicitudGestion.observacionAtencion}</p></section>}
             {itemsRevision.length > 0 && <GrupoBienesSolicitud titulo="Bienes del inventario">
-            <div className="tabla-card tabla-solicitud-atencion tabla-solicitud-revision-supervisor">
-              <div className="tabla-contenedor">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Bien solicitado</th>
-                      <th>Atributo</th>
-                      <th className="tabla-celda-medida">Medida</th>
-                      <th>Cantidad</th>
-                      {mostrarHistorialRecibida && <><th>Entregado</th><th>Rechazado</th><th>Pendiente</th></>}
-                      <th>Disponible</th>
-                      <th>A entregar</th>
-                      <th>A rechazar</th>
-                      <th>Revisión</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+            <div className="tabla-solicitud-atencion tabla-solicitud-revision-supervisor">
+              <TablaBase columnas={["Bien solicitado", "Atributo", "Medida", "Cantidad",
+                ...(mostrarHistorialRecibida ? ["Entregado", "Rechazado", "Pendiente"] : []),
+                "Disponible", "A entregar", "A rechazar", "Revisión"]}>
                     {itemsRevision.map((item) => {
                       const disponibleCompleto = item.disponible >= item.pendienteOriginal;
                       const textoRevision = item.pendienteOriginal === 0
@@ -1650,7 +1681,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                             : "Sin stock";
                       return (
                         <tr key={item.detalleId}>
-                          <td>{item.productoSolicitado}</td>
+                          <td>{nombreConMarca(item.productoSolicitado, item.marca)}</td>
                           <td>{solicitudGestion.detalles.find(detalle => detalle.id === item.detalleId)?.producto.atributo || "No aplica"}</td>
                           <td className="tabla-celda-medida">{abreviarUnidad(item.unidad)}</td>
                           <td>{formatearCantidadSolicitud(item.cantidadSolicitada)}</td>
@@ -1699,9 +1730,7 @@ function SolicitudesSupervisor({ modo = "supervisor" }: { modo?: "supervisor" | 
                         </tr>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
+              </TablaBase>
             </div>
 
             {itemsRevision.some((item) => item.pendienteOriginal > 0) && (

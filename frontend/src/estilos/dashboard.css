@@ -6296,7 +6296,7 @@ textarea,
 
 .stock-supervisor-tabla-scroll .tabla-contenedor table {
   width: 100% !important;
-  min-width: 940px;
+  min-width: 790px;
 }
 
 .stock-supervisor-tabla-scroll .tabla-contenedor thead th {
@@ -6324,12 +6324,12 @@ textarea,
 
 .stock-supervisor-tabla-scroll .tabla-contenedor th:nth-child(3),
 .stock-supervisor-tabla-scroll .tabla-contenedor td:nth-child(3) {
-  min-width: 185px;
+  min-width: 105px;
 }
 
 .stock-supervisor-tabla-scroll .tabla-contenedor th:nth-child(4),
 .stock-supervisor-tabla-scroll .tabla-contenedor td:nth-child(4) {
-  min-width: 130px;
+  min-width: 80px;
 }
 
 .stock-supervisor-tabla-scroll .tabla-contenedor th:nth-child(5),
@@ -8877,3 +8877,29 @@ textarea,
 .solicitud-modalidad-grid .solicitud-bodega-formulario { grid-column: auto; }
 
 .movimientos-calendario__dia:disabled { opacity: .4; cursor: not-allowed; }
+
+html[data-tema="oscuro"] .sidebar-logo-imagen,
+html[data-tema="oscuro"] .barra-movil-logo {
+  filter: brightness(0) invert(1);
+}
+
+.campo-obligatorio { color: #c32038; font-weight: 700; }
+html[data-tema="oscuro"] .campo-obligatorio { color: #ff8192; }
+
+.badge-movimiento.badge-movimiento-prestamo {
+  color: #62348c;
+  background-color: #eee3ff;
+  width: fit-content;
+}
+html[data-tema="oscuro"] .badge-movimiento.badge-movimiento-prestamo {
+  color: #e0c7ff;
+  background-color: #392254;
+}
+
+.celda-producto .badge-visibilidad-oculta { align-self: flex-start; width: fit-content; }
+
+.pagina-admin .solicitudes-tabla-scroll .tabla-contenedor,
+.pagina-admin.pagina-responsable .responsable-tabla-scroll.solicitudes-rol-tabla-scroll .tabla-contenedor {
+  max-height: var(--altura-tabla-disponible, 50dvh) !important;
+  overflow: auto !important;
+}

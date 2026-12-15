@@ -160,3 +160,22 @@
   display: block;
 }
 .notificacion-stock-grupo + .notificacion-stock-grupo { margin-top: .5rem; }
+
+.notificaciones-lista {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+.notificaciones-lista li { border: 0; }
+.notificaciones-lista li > button {
+  border: 1px solid var(--borde, #dbe4ef);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.notificaciones-lista li > button.notificaciones-sin-leer {
+  border-inline-start: 3px solid #3276b9;
+}
+.notificaciones-lista li > button > small { font-weight: 600; }
+.notificaciones-lista li > button > time { margin-top: 4px; }
+html[data-tema="oscuro"] .notificaciones-lista li > button { border-color: #2c4264; }
+html[data-tema="oscuro"] .notificaciones-lista li > button.notificaciones-sin-leer { border-inline-start-color: #77aeef; }

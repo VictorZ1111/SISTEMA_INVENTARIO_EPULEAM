@@ -1,6 +1,9 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
   Query,
   UseGuards,
 } from "@nestjs/common";
@@ -22,6 +25,17 @@ import {
 @Roles(RolUsuario.ADMINISTRADOR)
 export class ReportesController {
   constructor(private readonly reportesService: ReportesService) {}
+
+  @Post("numeros/reporte")
+  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.SUPERVISOR)
+  numeroReporte() {
+    return this.reportesService.numerarReporte();
+  }
+
+  @Post("numeros/acta/:registroId")
+  numeroActa(@Param("registroId", new ParseUUIDPipe()) registroId: string) {
+    return this.reportesService.numerarActa(registroId);
+  }
 
   @Get("inventario")
   inventario(

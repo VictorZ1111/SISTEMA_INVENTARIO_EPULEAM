@@ -23,7 +23,6 @@ import { obtenerIconoBodega } from "../../dominio/inventarioVisual";
 import "../../estilos/usuarios-administracion.css";
 import "../../estilos/usuario-detalle-ficha.css";
 import TablaBase from "../../componentes/TablaBase";
-import UleamLoader from "../../componentes/UleamLoader";
 
 import { useUsuarios } from "../../contexto/UsuariosContext";
 import { useAuth } from "../../contexto/AuthContext";
@@ -915,7 +914,7 @@ function UsuariosAdmin() {
 
         {cargandoUsuarios && (
           <div className="uleam-carga-en-seccion">
-            <UleamLoader size={93} texto="Cargando usuarios..." />
+            <span role="status">Cargando...</span>
           </div>
         )}
 
@@ -1083,19 +1082,19 @@ function UsuariosAdmin() {
                   <h3>Datos del usuario</h3>
                   <div className="usuario-datos-grid">
                     <div className="campo-formulario">
-                      <label htmlFor="usuario-nombres">Nombres *</label>
+                      <label htmlFor="usuario-nombres">Nombres <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                       <input id="usuario-nombres" required value={formulario.nombres}
                         onChange={(evento) => actualizarCampo("nombres", evento.target.value)}
                         placeholder="Nombres" />
                     </div>
                     <div className="campo-formulario">
-                      <label htmlFor="usuario-apellidos">Apellidos *</label>
+                      <label htmlFor="usuario-apellidos">Apellidos <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                       <input id="usuario-apellidos" required value={formulario.apellidos}
                         onChange={(evento) => actualizarCampo("apellidos", evento.target.value)}
                         placeholder="Apellidos" />
                     </div>
                     <div className="campo-formulario">
-                      <label>Rol *</label>
+                      <label>Rol <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                       <CampoDesplegable mostrarIconoFiltro={false}
                         valor={formulario.rol} anchoMenu={250} ariaLabel="Seleccionar rol"
                         onChange={(valor) => cambiarRolFormulario(valor as RolUsuario)}
@@ -1106,7 +1105,7 @@ function UsuariosAdmin() {
                         ]} />
                     </div>
                     <div className="campo-formulario">
-                      <label htmlFor="usuario-correo-individual">Correo institucional *</label>
+                      <label htmlFor="usuario-correo-individual">Correo institucional <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                       <input
                         id="usuario-correo-individual"
                         type="email"
@@ -1135,7 +1134,7 @@ function UsuariosAdmin() {
                     </div>
                 {!usuarioEditando && (
                   <div className="campo-formulario usuario-datos-ancho">
-                    <label>Código de acceso *</label>
+                    <label>Código de acceso <span className="campo-obligatorio" aria-hidden="true">*</span></label>
 
                     <div
                       style={{
@@ -1249,7 +1248,7 @@ function UsuariosAdmin() {
                     <div className="campo-formulario usuario-datos-ancho panel-cambio-codigo-usuario">
                       <div className="grid-cambio-codigo-usuario">
                         <div className="campo-formulario">
-                          <label>Nuevo código de acceso *</label>
+                          <label>Nuevo código de acceso <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                           <div
                             style={{
                               display: "grid",
@@ -1330,7 +1329,7 @@ function UsuariosAdmin() {
                         </div>
 
                         <div className="campo-formulario">
-                          <label>Código del Administrador General *</label>
+                          <label>Código del Administrador General <span className="campo-obligatorio" aria-hidden="true">*</span></label>
                           <div style={{ position: "relative" }}>
                             <input
                               type={mostrarCodigoAdministrador ? "text" : "password"}

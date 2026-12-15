@@ -5,7 +5,7 @@ export class DevolverDesdeBodegaDto {
   @IsUUID("4", { message: "La existencia seleccionada no es válida." })
   existenciaId!: string;
 
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad admite un número entero." })
   @Min(0.001, { message: "Debes devolver al menos una unidad." })
   cantidad!: number;
 

@@ -1,14 +1,16 @@
+import { Transform } from "class-transformer";
 import {
   IsDateString,
   IsEnum,
   IsNumber,
   IsOptional,
+  IsNotEmpty,
   IsString,
   IsUUID,
-  Matches,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from "class-validator";
 
 import { AtributoProducto } from "../enums/atributo-producto.enum";
@@ -21,18 +23,10 @@ export class ActualizarProductoDto {
   @MaxLength(128)
   codigoAdministradorGeneral!: string;
 
-  @IsOptional()
+  @ValidateIf((_objeto, valor: unknown) => valor !== undefined)
   @IsString()
-  @MinLength(2, {
-    message: "El código debe tener al menos 2 caracteres.",
-  })
-  @MaxLength(40, {
-    message: "El código no puede superar 40 caracteres.",
-  })
-  @Matches(/^[A-Za-z0-9._/-]+$/, {
-    message:
-      "El código solo puede contener letras, números, puntos, guiones, barras y guion bajo.",
-  })
+  @IsNotEmpty({ message: "El código del producto es obligatorio." })
+  @Transform(({ value }: { value: unknown }) => typeof value === "string" ? value.trim() : value)
   codigo?: string;
 
   @IsOptional()
@@ -128,9 +122,10 @@ export class ActualizarProductoDto {
   @MaxLength(150)
   procedencia?: string;
 
-  @IsOptional()
+  @ValidateIf((_objeto, valor: unknown) => valor !== undefined)
   @IsString()
-  @MaxLength(60)
+  @IsNotEmpty({ message: "El código ULEAM es obligatorio." })
+  @Transform(({ value }: { value: unknown }) => typeof value === "string" ? value.trim() : value)
   codigoUleam?: string;
 
   @IsOptional()
@@ -150,7 +145,7 @@ export class ActualizarProductoDto {
   fechaRegistro?: string;
 
   @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "La cantidad admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "La cantidad admite un número entero." })
   @Min(0, {
     message: "La cantidad no puede ser negativa.",
   })
@@ -161,7 +156,7 @@ export class ActualizarProductoDto {
   bodegaAjusteId?: string;
 
   @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 3 }, { message: "El stock mínimo admite hasta tres decimales." })
+  @IsNumber({ maxDecimalPlaces: 0 }, { message: "El stock mínimo admite un número entero." })
   @Min(0, {
     message: "El stock mínimo no puede ser negativo.",
   })

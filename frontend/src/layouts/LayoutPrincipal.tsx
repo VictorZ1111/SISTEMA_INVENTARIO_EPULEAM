@@ -1,5 +1,5 @@
 import { Menu } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import logoEpuleam from "../assets/logos/LOGO_EP2.png";
 import CargaApartado from "../componentes/CargaApartado";
@@ -42,6 +42,7 @@ function LayoutPrincipal({ children }: Props) {
   const [rutaLista, setRutaLista] = useState("");
   const [cargaManual, setCargaManual] = useState<{ ruta: string } | null>(null);
   const [rutaMenuAbierto, setRutaMenuAbierto] = useState<string | null>(null);
+  const botonMenuRef = useRef<HTMLButtonElement>(null);
   const menuMovilAbierto = rutaMenuAbierto === pathname;
   const mostrandoLoader = rutaLista !== pathname || cargaManual?.ruta === pathname;
 
@@ -71,12 +72,20 @@ function LayoutPrincipal({ children }: Props) {
     if (!menuMovilAbierto) return;
     const overflowPrevio = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const cerrarConEscape = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") setRutaMenuAbierto(null);
+    const desktop = window.matchMedia("(min-width: 901px)");
+    const cerrarAlAgrandar = () => {
+      if (desktop.matches) setRutaMenuAbierto(null);
     };
+    const cerrarConEscape = (evento: KeyboardEvent) => {
+      if (evento.key !== "Escape") return;
+      setRutaMenuAbierto(null);
+      botonMenuRef.current?.focus();
+    };
+    desktop.addEventListener("change", cerrarAlAgrandar);
     window.addEventListener("keydown", cerrarConEscape);
     return () => {
       document.body.style.overflow = overflowPrevio;
+      desktop.removeEventListener("change", cerrarAlAgrandar);
       window.removeEventListener("keydown", cerrarConEscape);
     };
   }, [menuMovilAbierto]);
@@ -110,6 +119,7 @@ function LayoutPrincipal({ children }: Props) {
       <header className="barra-movil">
         <button
           type="button"
+          ref={botonMenuRef}
           className="barra-movil-menu"
           onClick={() => setRutaMenuAbierto((actual) => (actual === pathname ? null : pathname))}
           aria-label={menuMovilAbierto ? "Cerrar menú de navegación" : "Abrir menú de navegación"}
@@ -131,7 +141,10 @@ function LayoutPrincipal({ children }: Props) {
 
       <BarraLateral
         abiertoMovil={menuMovilAbierto}
-        alCerrarMovil={() => setRutaMenuAbierto(null)}
+        alCerrarMovil={() => {
+          setRutaMenuAbierto(null);
+          botonMenuRef.current?.focus();
+        }}
       />
 
       <main className="contenido-principal">

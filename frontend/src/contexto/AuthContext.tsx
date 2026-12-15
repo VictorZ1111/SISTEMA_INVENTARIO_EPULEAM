@@ -17,7 +17,7 @@ import {
   type RolBackend,
   type UsuarioBackend,
 } from "../api/authApi";
-import { STORAGE_TOKEN } from "../api/clienteApi";
+import { consultarEstadoServidor, EVENTO_ESTADO_SERVIDOR, STORAGE_TOKEN } from "../api/clienteApi";
 import type {
   RolUsuario,
   UsuarioSesion,
@@ -156,6 +156,7 @@ export function AuthProvider({ children }: Props) {
 
   useEffect(() => {
     let activo = true;
+    let reintentar = false;
 
     async function restaurarSesion() {
       const token = localStorage.getItem(STORAGE_TOKEN);
@@ -172,12 +173,14 @@ export function AuthProvider({ children }: Props) {
         if (!activo) return;
 
         setUsuarioActual(usuario);
-      } catch {
-        limpiarSesionGuardada();
-
-        if (activo) {
-          setUsuarioActual(null);
+      } catch (error) {
+        if (!activo) return;
+        if (axios.isAxiosError(error) && !consultarEstadoServidor()) {
+          reintentar = true;
+          return;
         }
+        limpiarSesionGuardada();
+        setUsuarioActual(null);
       } finally {
         if (activo) {
           setCargandoSesion(false);
@@ -185,10 +188,18 @@ export function AuthProvider({ children }: Props) {
       }
     }
 
+    const recuperar = () => {
+      if (!reintentar || !consultarEstadoServidor()) return;
+      reintentar = false;
+      setCargandoSesion(true);
+      void restaurarSesion();
+    };
+    window.addEventListener(EVENTO_ESTADO_SERVIDOR, recuperar);
     void restaurarSesion();
 
     return () => {
       activo = false;
+      window.removeEventListener(EVENTO_ESTADO_SERVIDOR, recuperar);
     };
   }, []);
 

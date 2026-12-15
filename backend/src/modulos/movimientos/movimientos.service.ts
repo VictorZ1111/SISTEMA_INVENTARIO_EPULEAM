@@ -1,3 +1,4 @@
+import { exigirBienSinPrestamo } from "../prestamos/prestamo-pendiente";
 import { registrarAvisoDeAbastecimiento } from "../solicitudes/notificaciones/notificaciones-solicitudes.service";
 import { redondearCantidad, validarCantidadUnidad } from "../../utilidades/cantidades";
 import {
@@ -59,6 +60,7 @@ export interface MovimientoPublico {
     id: string;
     codigo: string;
     nombre: string;
+    marca: string | null;
     unidad: string;
   } | null;
   bodegaOrigen: {
@@ -245,7 +247,15 @@ export class MovimientosService {
 
     const movimientoId = await this.dataSource.transaction(
       async (administrador) => {
-        await validarCantidadUnidad(administrador, producto.unidad, dto.cantidad);
+        const productoBloqueado = await administrador.getRepository(Producto).findOneOrFail({
+          where: { id: dto.productoId },
+          lock: { mode: "pessimistic_read" },
+        });
+        this.validarProductoActivo(productoBloqueado);
+        if (origen.tipo === TipoBodega.INVENTARIO_GENERAL) {
+          await exigirBienSinPrestamo(administrador, productoBloqueado.id);
+        }
+        await validarCantidadUnidad(administrador, productoBloqueado.unidad, dto.cantidad);
         const existencias = administrador.getRepository(Existencia);
         const movimientos = administrador.getRepository(Movimiento);
 
@@ -1179,6 +1189,7 @@ export class MovimientosService {
             id: movimiento.producto.id,
             codigo: movimiento.producto.codigo,
             nombre: movimiento.producto.nombre,
+            marca: movimiento.producto.marca,
             unidad: movimiento.producto.unidad,
           }
         : null,

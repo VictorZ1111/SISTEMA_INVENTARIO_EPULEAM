@@ -41,6 +41,7 @@ export interface InventarioFrontendBackend {
   unidad: string;
   cantidad: number;
   bodega: string;
+  bodegaId: string;
   fechaAsignacion: string;
   producto: Omit<ProductoBackend, "categoriaId" | "cantidad"> & {
     categoria: { id: string; nombre: string };
@@ -136,9 +137,11 @@ export async function eliminarProductoApi(
   id: string,
   observacion: string,
   codigoAdministradorGeneral: string,
+  cantidad: number,
+  bodegaId: string,
 ) {
   await clienteApi.delete(`/productos/${id}`, {
-    data: { observacion, codigoAdministradorGeneral },
+    data: { observacion, codigoAdministradorGeneral, cantidad, bodegaId },
   });
 }
 
